@@ -16,6 +16,16 @@ from .views.auth_views import (
     signup_view,
     verify_email_view,
 )
+from .views.commercial_views import (
+    workspace_deal_create_invoice_view,
+    workspace_deal_create_job_view,
+    workspace_invoice_issue_view,
+    workspace_invoice_pdf_view,
+    workspace_invoice_status_detail_view,
+    workspace_invoice_statuses_reorder_view,
+    workspace_invoice_statuses_view,
+    workspace_invoice_void_view,
+)
 from .views.crm_views import (
     workspace_crm_options_view,
     workspace_dashboard_view,
@@ -192,6 +202,71 @@ urlpatterns = [
         'workspaces/<slug:slug>/pipelines/stages/<int:stage_id>/',
         workspace_pipeline_stage_detail_view,
         name='workspace_pipeline_stage_detail',
+    ),
+    path(
+        'workspaces/<slug:slug>/invoice-statuses/',
+        workspace_invoice_statuses_view,
+        name='workspace_invoice_statuses',
+    ),
+    path(
+        'workspaces/<slug:slug>/invoice-statuses/reorder/',
+        workspace_invoice_statuses_reorder_view,
+        name='workspace_invoice_statuses_reorder',
+    ),
+    path(
+        'workspaces/<slug:slug>/invoice-statuses/<int:status_id>/',
+        workspace_invoice_status_detail_view,
+        name='workspace_invoice_status_detail',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/invoice/<int:record_id>/pdf/',
+        workspace_invoice_pdf_view,
+        name='workspace_invoice_pdf',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/invoices/<int:record_id>/pdf/',
+        workspace_invoice_pdf_view,
+        name='workspace_invoices_pdf',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/invoice/<int:record_id>/issue/',
+        workspace_invoice_issue_view,
+        name='workspace_invoice_issue',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/invoices/<int:record_id>/issue/',
+        workspace_invoice_issue_view,
+        name='workspace_invoices_issue',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/invoice/<int:record_id>/void/',
+        workspace_invoice_void_view,
+        name='workspace_invoice_void',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/invoices/<int:record_id>/void/',
+        workspace_invoice_void_view,
+        name='workspace_invoices_void',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/deal/<int:record_id>/create-invoice/',
+        workspace_deal_create_invoice_view,
+        name='workspace_deal_create_invoice',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/deals/<int:record_id>/create-invoice/',
+        workspace_deal_create_invoice_view,
+        name='workspace_deals_create_invoice',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/deal/<int:record_id>/create-job/',
+        workspace_deal_create_job_view,
+        name='workspace_deal_create_job',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/deals/<int:record_id>/create-job/',
+        workspace_deal_create_job_view,
+        name='workspace_deals_create_job',
     ),
     path(
         'workspaces/<slug:slug>/records/<str:object_key>/',
