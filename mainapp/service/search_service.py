@@ -26,6 +26,7 @@ from .crm_service import (
     _get_visible_record_label,
     _is_field_visible,
     _resolve_deal_stage_tone,
+    _resolve_invoice_status_tone,
 )
 from .role_service import (
     build_record_visibility_q,
@@ -60,6 +61,9 @@ SEARCH_OBJECT_REGISTRY: tuple[SearchObjectSpec, ...] = (
     SearchObjectSpec('appointment', 'appointments', 'APT'),
     SearchObjectSpec('visit', 'visits', 'VIS'),
     SearchObjectSpec('ticket', 'tickets', 'TCK'),
+    SearchObjectSpec('product', 'products', 'PRD'),
+    SearchObjectSpec('invoice', 'invoicing', 'INV'),
+    SearchObjectSpec('payment', 'invoicing', 'PAY'),
     SearchObjectSpec('activity', None, 'ACT'),
 )
 
@@ -315,6 +319,51 @@ def _build_object_search_queryset(
             query_text=query_text,
         )
 
+    elif object_key == 'product':
+        for field in ('name', 'sku', 'description'):
+            if _is_field_visible(user, workspace, 'product', field):
+                search_q |= Q(**{f'{field}__icontains': query_text})
+
+    elif object_key == 'invoice':
+        for field in ('invoice_number', 'status', 'notes'):
+            if _is_field_visible(user, workspace, 'invoice', field):
+                search_q |= Q(**{f'{field}__icontains': query_text})
+        search_q |= _build_related_name_q(
+            workspace,
+            user,
+            owner_object_key='invoice',
+            rel_field='account',
+            target_object_key='account',
+            enabled_keys=enabled_keys,
+            readable_keys=readable_keys,
+            query_text=query_text,
+        )
+        search_q |= _build_related_name_q(
+            workspace,
+            user,
+            owner_object_key='invoice',
+            rel_field='contact',
+            target_object_key='contact',
+            enabled_keys=enabled_keys,
+            readable_keys=readable_keys,
+            query_text=query_text,
+        )
+
+    elif object_key == 'payment':
+        for field in ('reference', 'method', 'status', 'notes'):
+            if _is_field_visible(user, workspace, 'payment', field):
+                search_q |= Q(**{f'{field}__icontains': query_text})
+        if (
+            'invoice' in enabled_keys
+            and 'invoice' in readable_keys
+            and _is_field_visible(user, workspace, 'payment', 'invoice')
+            and _is_field_visible(user, workspace, 'invoice', 'invoice_number')
+        ):
+            inv_q = Q(invoice__invoice_number__icontains=query_text)
+            if not is_workspace_owner(user, workspace):
+                inv_q &= build_record_visibility_q(user, workspace, prefix='invoice__')
+            search_q |= inv_q
+
     elif object_key == 'activity':
         for field in ('summary', 'activity_type'):
             if _is_field_visible(user, workspace, 'activity', field):
@@ -509,6 +558,55 @@ def _serialize_search_hit(
                 else 'warn'
                 if record.status == 'Pending'
                 else 'info'
+            )
+
+    elif object_key == 'product':
+        if _is_field_visible(user, workspace, 'product', 'sku') and record.sku:
+            subtitle_parts.append(record.sku)
+        if _is_field_visible(user, workspace, 'product', 'unit_price'):
+            subtitle_parts.append(f'GHS {record.unit_price:,.2f}')
+        if _is_field_visible(user, workspace, 'product', 'is_active'):
+            badge = 'Active' if record.is_active else 'Inactive'
+            badge_tone = 'success' if record.is_active else 'neutral'
+
+    elif object_key == 'invoice':
+        acc_name = _visible_account_name(
+            record, 'invoice', user=user, workspace=workspace, readable_keys=readable_keys
+        )
+        if acc_name:
+            subtitle_parts.append(acc_name)
+        if _is_field_visible(user, workspace, 'invoice', 'total_amount'):
+            subtitle_parts.append(f'GHS {record.total_amount:,.2f}')
+        if _is_field_visible(user, workspace, 'invoice', 'due_date') and record.due_date:
+            subtitle_parts.append(f'Due {record.due_date.isoformat()}')
+        if _is_field_visible(user, workspace, 'invoice', 'status') and record.status:
+            badge = record.status
+            badge_tone = _resolve_invoice_status_tone(record)
+
+    elif object_key == 'payment':
+        if (
+            'invoice' in readable_keys
+            and _is_field_visible(user, workspace, 'payment', 'invoice')
+            and record.invoice_id
+            and record.invoice
+            and user_can_see_record(user, workspace, record.invoice)
+        ):
+            inspect_object_type = 'invoice'
+            inspect_record_id = record.invoice_id
+            if _is_field_visible(user, workspace, 'invoice', 'invoice_number'):
+                subtitle_parts.append(record.invoice.invoice_number)
+        if _is_field_visible(user, workspace, 'payment', 'method') and record.method:
+            subtitle_parts.append(record.method)
+        if _is_field_visible(user, workspace, 'payment', 'payment_date') and record.payment_date:
+            subtitle_parts.append(record.payment_date.isoformat())
+        if _is_field_visible(user, workspace, 'payment', 'status') and record.status:
+            badge = record.status
+            badge_tone = (
+                'success'
+                if record.status == 'Recorded'
+                else 'danger'
+                if record.status == 'Reversed'
+                else 'warn'
             )
 
     elif object_key == 'activity':

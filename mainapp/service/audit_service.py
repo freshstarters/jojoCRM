@@ -43,6 +43,7 @@ SYSTEM_OBJECT_LABELS: dict[str, str] = {
     'role': 'Role',
     'pipeline': 'Pipeline',
     'pipeline_stage': 'Pipeline stage',
+    'invoice_status': 'Invoice status',
     'user': 'User',
     'workspace_invite': 'Invite',
     'external_identity': 'Sign-in link',
@@ -58,6 +59,9 @@ INSPECTABLE_CRM_PANE_BY_KEY: dict[str, str] = {
     'appointment': 'appointments',
     'visit': 'visits',
     'ticket': 'tickets',
+    'product': 'products',
+    'invoice': 'invoicing',
+    'payment': 'invoicing',
 }
 
 RECORD_CODE_PREFIX_BY_KEY: dict[str, str] = {
@@ -70,6 +74,10 @@ RECORD_CODE_PREFIX_BY_KEY: dict[str, str] = {
     'appointment': 'APT',
     'visit': 'VIS',
     'ticket': 'TCK',
+    'product': 'PRD',
+    'line_item': 'LI',
+    'invoice': 'INV',
+    'payment': 'PAY',
 }
 
 AUDIT_OBJECT_TYPE_ALIASES: dict[str, str] = {
@@ -82,9 +90,14 @@ AUDIT_OBJECT_TYPE_ALIASES: dict[str, str] = {
     'visits': 'visit',
     'tickets': 'ticket',
     'activities': 'activity',
+    'products': 'product',
+    'line_items': 'line_item',
+    'invoices': 'invoice',
+    'payments': 'payment',
     'roles': 'role',
     'pipelines': 'pipeline',
     'pipeline_stages': 'pipeline_stage',
+    'invoice_statuses': 'invoice_status',
     'invites': 'workspace_invite',
     'users': 'user',
     'passkeys': 'passkey',
@@ -201,8 +214,12 @@ def _get_crm_models_by_key():
         Appointment,
         Contact,
         Deal,
+        Invoice,
         Job,
         Lead,
+        LineItem,
+        Payment,
+        Product,
         Ticket,
         Visit,
     )
@@ -217,6 +234,10 @@ def _get_crm_models_by_key():
         'appointment': Appointment,
         'visit': Visit,
         'ticket': Ticket,
+        'product': Product,
+        'line_item': LineItem,
+        'invoice': Invoice,
+        'payment': Payment,
     }
 
 
@@ -233,6 +254,8 @@ def _build_hidden_audit_field_names(object_key: str, hidden_schema_keys: set[str
             names.update(schema.serialized_keys)
     if object_key == 'deal' and 'stage' in hidden_schema_keys:
         names.update({'stage', 'pipeline_stage', 'pipeline_stage_id'})
+    if object_key == 'invoice' and 'status' in hidden_schema_keys:
+        names.update({'status', 'invoice_status', 'invoice_status_id'})
     return names
 
 
@@ -301,6 +324,8 @@ def _build_scoped_audit_queryset(workspace, user):
     if not deal_readable:
         excluded_object_types.update({'pipeline', 'pipeline_stage'})
         qs = qs.exclude(object_type='lead', field_name='converted_deal')
+    if 'invoice' not in readable_crm_keys:
+        excluded_object_types.add('invoice_status')
 
     if excluded_object_types:
         qs = qs.exclude(object_type__in=excluded_object_types)
@@ -326,7 +351,20 @@ def _build_scoped_audit_queryset(workspace, user):
     user_role_id = user_role.id if user_role is not None else None
 
     hidden_live_ids_by_obj: dict[str, set[str]] = {}
-    for obj_key in ('account', 'contact', 'lead', 'deal', 'job', 'appointment', 'visit', 'ticket'):
+    for obj_key in (
+        'account',
+        'contact',
+        'lead',
+        'deal',
+        'job',
+        'appointment',
+        'visit',
+        'ticket',
+        'product',
+        'line_item',
+        'invoice',
+        'payment',
+    ):
         if obj_key not in readable_crm_keys:
             continue
         model_cls = crm_models[obj_key]

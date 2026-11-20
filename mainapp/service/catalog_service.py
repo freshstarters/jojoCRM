@@ -51,6 +51,10 @@ OBJECT_MODEL_NAMES: dict[str, str] = {
     'appointment': 'Appointment',
     'visit': 'Visit',
     'ticket': 'Ticket',
+    'product': 'Product',
+    'line_item': 'LineItem',
+    'invoice': 'Invoice',
+    'payment': 'Payment',
 }
 
 
@@ -275,6 +279,14 @@ def initialize_workspace_catalog(
                 },
             )
         seed_business_type_starter_roles(workspace, bt, actor_user=actor_user)
+        if 'deal' in bt.pack_objects:
+            from .pipeline_service import ensure_workspace_pipeline
+
+            ensure_workspace_pipeline(workspace, require_enabled=False)
+        if 'invoice' in bt.pack_objects:
+            from .invoice_status_service import ensure_workspace_invoice_statuses
+
+            ensure_workspace_invoice_statuses(workspace, require_enabled=False)
     return bt
 
 
@@ -380,6 +392,10 @@ def enable_pack_for_workspace(workspace, pack_key: str, *, actor_user) -> dict:
                 from .pipeline_service import ensure_workspace_pipeline
 
                 ensure_workspace_pipeline(workspace, require_enabled=False)
+            if 'invoice' in newly_enabled_keys:
+                from .invoice_status_service import ensure_workspace_invoice_statuses
+
+                ensure_workspace_invoice_statuses(workspace, require_enabled=False)
             record_audit_event(
                 workspace=workspace,
                 object_type='workspace_pack',
@@ -490,6 +506,10 @@ def set_workspace_table_enabled(
                 from .pipeline_service import ensure_workspace_pipeline
 
                 ensure_workspace_pipeline(workspace, require_enabled=False)
+            elif normalized_key == 'invoice':
+                from .invoice_status_service import ensure_workspace_invoice_statuses
+
+                ensure_workspace_invoice_statuses(workspace, require_enabled=False)
             record_audit_event(
                 workspace=workspace,
                 object_type='workspace_table',

@@ -19,9 +19,14 @@ from ..models import (
     AuditLog,
     Contact,
     Deal,
+    Invoice,
+    InvoiceStatus,
     Job,
     Lead,
+    LineItem,
+    Payment,
     PipelineStage,
+    Product,
     Role,
     Ticket,
     User,
@@ -40,6 +45,23 @@ from .cache_service import (
     get_or_set_workspace_cache_bundle,
 )
 from .catalog_service import ensure_workspace_catalog, get_workspace_table_record_counts
+from .commercial_service import (
+    ACTIVE_INVOICE_CATEGORIES,
+    assert_account_can_be_deleted,
+    assert_invoice_editable_for_lines,
+    assert_product_can_be_deleted,
+    generate_next_invoice_number,
+    prepare_line_item_values,
+    recalculate_deal_amount,
+    recalculate_invoice_totals_and_status,
+    reject_forbidden_card_fields,
+    replace_invoice_line_items,
+)
+from .invoice_status_service import (
+    ensure_workspace_invoice_statuses,
+    resolve_invoice_status,
+    serialize_invoice_status,
+)
 from .pipeline_service import (
     ensure_workspace_pipeline,
     get_ordered_pipeline_stages,
@@ -86,6 +108,16 @@ OBJECT_KEY_ALIASES: dict[str, str] = {
     'visits': 'visit',
     'ticket': 'ticket',
     'tickets': 'ticket',
+    'product': 'product',
+    'products': 'product',
+    'line_item': 'line_item',
+    'line_items': 'line_item',
+    'line-item': 'line_item',
+    'line-items': 'line_item',
+    'invoice': 'invoice',
+    'invoices': 'invoice',
+    'payment': 'payment',
+    'payments': 'payment',
 }
 
 RECORD_CODE_PREFIXES: dict[str, str] = {
@@ -98,6 +130,10 @@ RECORD_CODE_PREFIXES: dict[str, str] = {
     'appointment': 'APT',
     'visit': 'VIS',
     'ticket': 'TCK',
+    'product': 'PRD',
+    'line_item': 'LI',
+    'invoice': 'INV',
+    'payment': 'PAY',
 }
 
 CRM_MODELS_BY_KEY = {
@@ -110,6 +146,10 @@ CRM_MODELS_BY_KEY = {
     'appointment': Appointment,
     'visit': Visit,
     'ticket': Ticket,
+    'product': Product,
+    'line_item': LineItem,
+    'invoice': Invoice,
+    'payment': Payment,
 }
 
 
@@ -359,6 +399,10 @@ REQUIRED_CREATE_FIELDS_BY_OBJECT: dict[str, tuple[str, ...]] = {
     'visit': ('contact', 'date', 'reason'),
     'ticket': ('title',),
     'activity': ('activity_type', 'summary'),
+    'product': ('name',),
+    'line_item': ('quantity',),
+    'invoice': ('issue_date', 'due_date'),
+    'payment': ('invoice', 'amount', 'payment_date'),
 }
 
 FORBIDDEN_VISIT_CLINICAL_KEYS: frozenset[str] = frozenset(
@@ -604,12 +648,20 @@ def _validate_choice(value: str, valid_choices: tuple[str, ...], *, field_name: 
 
 def get_record_label(record, object_key: str) -> str:
     """Return a concise human-readable label for a CRM record."""
-    if object_key in ('account', 'contact', 'lead'):
+    if object_key in ('account', 'contact', 'lead', 'product'):
         return record.name
     if object_key in ('deal', 'job', 'appointment', 'ticket'):
         return record.title
     if object_key == 'visit':
         return record.reason
+    if object_key == 'invoice':
+        return record.invoice_number
+    if object_key == 'line_item':
+        return record.product_name or record.description or f'Line #{record.id}'
+    if object_key == 'payment':
+        if record.reference:
+            return f'{record.reference} (GHS {record.amount:.2f})'
+        return f'{record.method} · GHS {record.amount:.2f}'
     if object_key == 'activity':
         snippet = (record.summary or '').strip()
         if len(snippet) > 60:
@@ -804,6 +856,95 @@ def _serialize_lead_ref(lead: Lead | None, *, user=None, workspace=None) -> dict
 _STARTER_STAGE_TONES = {
     name.lower(): tone for name, tone in PipelineStage.STARTER_STAGE_SPECS
 }
+
+_STARTER_INVOICE_TONES = {
+    name.lower(): tone for name, tone, _cat in InvoiceStatus.STARTER_STATUS_SPECS
+}
+
+
+def _resolve_invoice_status_tone(invoice: Invoice) -> str:
+    if getattr(invoice, 'invoice_status_id', None) and getattr(invoice, 'invoice_status', None):
+        return invoice.invoice_status.tone
+    return _STARTER_INVOICE_TONES.get(
+        (invoice.status or '').strip().lower(),
+        PipelineStage.TONE_NEUTRAL,
+    )
+
+
+def _serialize_product_ref(product: Product | None, *, user=None, workspace=None) -> dict | None:
+    if product is None:
+        return None
+    if user is not None and workspace is not None:
+        if not user_can_see_record(user, workspace, product):
+            return None
+        ref = {
+            'id': product.id,
+            'record_code': f'{RECORD_CODE_PREFIXES["product"]}-{product.id}',
+            'name': (
+                product.name
+                if get_field_right(user, workspace, 'product', 'name') != FIELD_RIGHT_HIDDEN
+                else f'{RECORD_CODE_PREFIXES["product"]}-{product.id}'
+            ),
+        }
+        if get_field_right(user, workspace, 'product', 'sku') != FIELD_RIGHT_HIDDEN:
+            ref['sku'] = product.sku
+        if get_field_right(user, workspace, 'product', 'unit_price') != FIELD_RIGHT_HIDDEN:
+            ref['unit_price'] = f'{product.unit_price:.2f}'
+        return ref
+    return {
+        'id': product.id,
+        'record_code': f'{RECORD_CODE_PREFIXES["product"]}-{product.id}',
+        'name': product.name,
+        'sku': product.sku,
+        'unit_price': f'{product.unit_price:.2f}',
+    }
+
+
+def _serialize_invoice_ref(invoice: Invoice | None, *, user=None, workspace=None) -> dict | None:
+    if invoice is None:
+        return None
+    if user is not None and workspace is not None:
+        if not user_can_see_record(user, workspace, invoice):
+            return None
+        ref = {
+            'id': invoice.id,
+            'record_code': f'{RECORD_CODE_PREFIXES["invoice"]}-{invoice.id}',
+            'invoice_number': (
+                invoice.invoice_number
+                if get_field_right(user, workspace, 'invoice', 'invoice_number') != FIELD_RIGHT_HIDDEN
+                else f'{RECORD_CODE_PREFIXES["invoice"]}-{invoice.id}'
+            ),
+        }
+        if get_field_right(user, workspace, 'invoice', 'status') != FIELD_RIGHT_HIDDEN:
+            ref['status'] = invoice.status
+            ref['status_tone'] = _resolve_invoice_status_tone(invoice)
+            ref['status_category'] = invoice.status_category
+        if get_field_right(user, workspace, 'invoice', 'total_amount') != FIELD_RIGHT_HIDDEN:
+            ref['total_amount'] = f'{invoice.total_amount:.2f}'
+            ref['amount_paid'] = f'{invoice.amount_paid:.2f}'
+            ref['balance_due'] = f'{invoice.balance_due:.2f}'
+        if (
+            get_field_right(user, workspace, 'invoice', 'account') != FIELD_RIGHT_HIDDEN
+            and invoice.account_id
+            and invoice.account
+            and user_can_see_record(user, workspace, invoice.account)
+        ):
+            ref['account_name'] = _get_visible_record_label(
+                invoice.account, 'account', user=user, workspace=workspace
+            )
+        return ref
+    return {
+        'id': invoice.id,
+        'record_code': f'{RECORD_CODE_PREFIXES["invoice"]}-{invoice.id}',
+        'invoice_number': invoice.invoice_number,
+        'status': invoice.status,
+        'status_tone': _resolve_invoice_status_tone(invoice),
+        'status_category': invoice.status_category,
+        'total_amount': f'{invoice.total_amount:.2f}',
+        'amount_paid': f'{invoice.amount_paid:.2f}',
+        'balance_due': f'{invoice.balance_due:.2f}',
+        'account_name': invoice.account.name if invoice.account_id and invoice.account else '',
+    }
 
 
 def _resolve_deal_stage_tone(deal: Deal) -> str:
@@ -1110,6 +1251,91 @@ def serialize_crm_record(
                 'description': record.description,
             }
         )
+    elif object_key == 'product':
+        data.update(
+            {
+                'name': record.name,
+                'sku': record.sku,
+                'unit_price': f'{record.unit_price:.2f}',
+                'description': record.description,
+                'is_active': bool(record.is_active),
+            }
+        )
+    elif object_key == 'line_item':
+        product_ref = _serialize_product_ref(record.product, user=user, workspace=ws)
+        data.update(
+            {
+                'product_id': product_ref['id'] if product_ref else None,
+                'product': product_ref,
+                'product_name': record.product_name,
+                'product_sku': record.product_sku,
+                'description': record.description,
+                'deal_id': record.deal_id,
+                'invoice_id': record.invoice_id,
+                'quantity': f'{record.quantity:.2f}',
+                'unit_price': f'{record.unit_price:.2f}',
+                'line_total': f'{record.line_total:.2f}',
+                'position': record.position,
+            }
+        )
+    elif object_key == 'invoice':
+        account_ref = _serialize_account_ref(record.account, user=user, workspace=ws)
+        contact_ref = _serialize_contact_ref(record.contact, user=user, workspace=ws)
+        deal_ref = _serialize_deal_ref(record.source_deal, user=user, workspace=ws)
+        today = timezone.localdate()
+        is_overdue = bool(
+            record.due_date
+            and record.due_date < today
+            and record.status_category in (
+                InvoiceStatus.CATEGORY_ISSUED,
+                InvoiceStatus.CATEGORY_PARTIALLY_PAID,
+            )
+            and record.balance_due > Decimal('0.00')
+        )
+        data.update(
+            {
+                'invoice_number': record.invoice_number,
+                'account_id': account_ref['id'] if account_ref else None,
+                'account': account_ref,
+                'contact_id': contact_ref['id'] if contact_ref else None,
+                'contact': contact_ref,
+                'source_deal_id': deal_ref['id'] if deal_ref else None,
+                'source_deal': deal_ref,
+                'issue_date': record.issue_date.isoformat() if record.issue_date else None,
+                'due_date': record.due_date.isoformat() if record.due_date else None,
+                'is_overdue': is_overdue,
+                'status': record.status,
+                'status_tone': _resolve_invoice_status_tone(record),
+                'status_category': record.status_category,
+                'invoice_status_id': record.invoice_status_id,
+                'subtotal': f'{record.subtotal:.2f}',
+                'total_amount': f'{record.total_amount:.2f}',
+                'amount_paid': f'{record.amount_paid:.2f}',
+                'balance_due': f'{record.balance_due:.2f}',
+                'notes': record.notes,
+                'issued_at': record.issued_at.isoformat() if record.issued_at else None,
+                'voided_at': record.voided_at.isoformat() if record.voided_at else None,
+                'line_items_count': getattr(
+                    record,
+                    'line_items_count',
+                    record.line_items.count(),
+                ),
+            }
+        )
+    elif object_key == 'payment':
+        inv_ref = _serialize_invoice_ref(record.invoice, user=user, workspace=ws)
+        data.update(
+            {
+                'invoice_id': inv_ref['id'] if inv_ref else record.invoice_id,
+                'invoice': inv_ref,
+                'amount': f'{record.amount:.2f}',
+                'payment_date': record.payment_date.isoformat() if record.payment_date else None,
+                'method': record.method,
+                'status': record.status,
+                'reference': record.reference,
+                'notes': record.notes,
+            }
+        )
     elif object_key == 'activity':
         data.update(
             {
@@ -1163,6 +1389,63 @@ def serialize_crm_record(
                 data['has_more_activities'] = False
 
         data['linked_records'] = _serialize_linked_records(record, object_key, user=user, workspace=ws)
+
+        if object_key in ('deal', 'invoice'):
+            can_read_lines = _is_enabled_and_readable(user, ws, 'line_item')
+            data['line_items_readable'] = can_read_lines
+            if can_read_lines:
+                parent_filter = {'deal': record} if object_key == 'deal' else {'invoice': record}
+                lines_qs = (
+                    LineItem.objects.filter(workspace=ws, **parent_filter)
+                    .filter(build_record_visibility_q(user, ws))
+                    .select_related('product', 'owner', 'created_by', 'shared_role')
+                    .order_by('position', 'id')
+                )
+                data['line_items'] = [
+                    serialize_crm_record(li, 'line_item', user=user, workspace=ws)
+                    for li in lines_qs[:200]
+                ]
+            else:
+                data['line_items'] = []
+
+        if object_key == 'invoice':
+            can_read_payments = _is_enabled_and_readable(user, ws, 'payment')
+            data['payments_readable'] = can_read_payments
+            if can_read_payments:
+                pay_qs = (
+                    Payment.objects.filter(workspace=ws, invoice=record)
+                    .filter(build_record_visibility_q(user, ws))
+                    .select_related('invoice', 'invoice__account', 'invoice__invoice_status', 'owner', 'created_by', 'shared_role')
+                    .order_by('-payment_date', '-id')
+                )
+                data['payments'] = [
+                    serialize_crm_record(pay, 'payment', user=user, workspace=ws)
+                    for pay in pay_qs[:200]
+                ]
+            else:
+                data['payments'] = []
+            has_recorded_payment = Payment.objects.filter(
+                workspace=ws,
+                invoice=record,
+                status=Payment.STATUS_RECORDED,
+            ).exists()
+            data['can_edit_lines'] = record.status_category == InvoiceStatus.CATEGORY_DRAFT
+            data['can_issue'] = record.status_category == InvoiceStatus.CATEGORY_DRAFT
+            data['can_record_payment'] = (
+                record.status_category in (
+                    InvoiceStatus.CATEGORY_ISSUED,
+                    InvoiceStatus.CATEGORY_PARTIALLY_PAID,
+                )
+                and record.balance_due > Decimal('0.00')
+            )
+            data['can_void'] = (
+                record.status_category in (
+                    InvoiceStatus.CATEGORY_DRAFT,
+                    InvoiceStatus.CATEGORY_ISSUED,
+                )
+                and not has_recorded_payment
+                and (record.amount_paid or Decimal('0.00')) == Decimal('0.00')
+            )
 
     return data
 
@@ -1244,6 +1527,19 @@ def _serialize_linked_records(record, object_key: str, *, user, workspace) -> di
             item['follow_up'] = v.follow_up
         return item
 
+    def _linked_invoice_item(inv: Invoice) -> dict:
+        item = {
+            'id': inv.id,
+            'invoice_number': _get_visible_record_label(inv, 'invoice', user=user, workspace=workspace),
+        }
+        if get_field_right(user, workspace, 'invoice', 'status') != FIELD_RIGHT_HIDDEN:
+            item['status'] = inv.status
+            item['status_tone'] = _resolve_invoice_status_tone(inv)
+        if get_field_right(user, workspace, 'invoice', 'total_amount') != FIELD_RIGHT_HIDDEN:
+            item['total_amount'] = f'{inv.total_amount:.2f}'
+            item['balance_due'] = f'{inv.balance_due:.2f}'
+        return item
+
     if object_key == 'account':
         _attach_source_leads(linked, record, user=user, workspace=workspace)
         if _is_enabled_and_readable(user, workspace, 'contact'):
@@ -1255,6 +1551,11 @@ def _serialize_linked_records(record, object_key: str, *, user, workspace) -> di
             linked['deals'] = [
                 _linked_deal_item(d)
                 for d in record.deals.filter(workspace=workspace).filter(vis_q).order_by('-updated_at', '-id')[:50]
+            ]
+        if _is_enabled_and_readable(user, workspace, 'invoice'):
+            linked['invoices'] = [
+                _linked_invoice_item(inv)
+                for inv in record.invoices.select_related('invoice_status').filter(workspace=workspace).filter(vis_q).order_by('-issue_date', '-id')[:50]
             ]
         if _is_enabled_and_readable(user, workspace, 'job'):
             linked['jobs'] = [
@@ -1277,6 +1578,11 @@ def _serialize_linked_records(record, object_key: str, *, user, workspace) -> di
             linked['deals'] = [
                 _linked_deal_item(d)
                 for d in record.deals.filter(workspace=workspace).filter(vis_q).order_by('-updated_at', '-id')[:50]
+            ]
+        if _is_enabled_and_readable(user, workspace, 'invoice'):
+            linked['invoices'] = [
+                _linked_invoice_item(inv)
+                for inv in record.invoices.select_related('invoice_status').filter(workspace=workspace).filter(vis_q).order_by('-issue_date', '-id')[:50]
             ]
         if _is_enabled_and_readable(user, workspace, 'job'):
             linked['jobs'] = [
@@ -1314,9 +1620,24 @@ def _serialize_linked_records(record, object_key: str, *, user, workspace) -> di
                 linked['deal'] = deal_ref
                 linked['deals'] = [deal_ref]
 
-    elif object_key in ('deal', 'job', 'ticket'):
+    elif object_key in ('deal', 'job', 'ticket', 'invoice'):
         if object_key == 'deal':
             _attach_source_leads(linked, record, user=user, workspace=workspace)
+            if _is_enabled_and_readable(user, workspace, 'invoice'):
+                linked['invoices'] = [
+                    _linked_invoice_item(inv)
+                    for inv in record.invoices.select_related('invoice_status').filter(workspace=workspace).filter(vis_q).order_by('-issue_date', '-id')[:50]
+                ]
+            if _is_enabled_and_readable(user, workspace, 'job'):
+                linked['jobs'] = [
+                    _linked_job_item(j)
+                    for j in record.jobs.filter(workspace=workspace).filter(vis_q).order_by('-updated_at', '-id')[:50]
+                ]
+        elif object_key in ('job', 'invoice') and getattr(record, 'source_deal_id', None) and _is_enabled_and_readable(user, workspace, 'deal'):
+            deal_ref = _serialize_deal_ref(record.source_deal, user=user, workspace=workspace)
+            if deal_ref is not None:
+                linked['deal'] = deal_ref
+                linked['deals'] = [deal_ref]
         if record.account_id and _is_enabled_and_readable(user, workspace, 'account'):
             acc_ref = _serialize_account_ref(record.account, user=user, workspace=workspace)
             if acc_ref is not None:
@@ -1461,6 +1782,14 @@ def _build_base_queryset(workspace, object_key: str, *, user=None):
         qs = qs.select_related('contact', 'assignee')
     elif object_key == 'ticket':
         qs = qs.select_related('account', 'contact', 'assignee')
+    elif object_key == 'line_item':
+        qs = qs.select_related('product', 'deal', 'invoice')
+    elif object_key == 'invoice':
+        qs = qs.select_related('account', 'contact', 'source_deal', 'invoice_status').annotate(
+            line_items_count=Count('line_items', distinct=True)
+        )
+    elif object_key == 'payment':
+        qs = qs.select_related('invoice', 'invoice__account', 'invoice__invoice_status')
     elif object_key == 'activity':
         qs = qs.select_related('assignee')
     return qs
@@ -1622,6 +1951,98 @@ def list_crm_records(
         if query_params.get('contact_id') and _is_field_visible(user, workspace, 'ticket', 'contact'):
             qs = qs.filter(contact_id=_parse_fk_id(query_params.get('contact_id'), field_name='Contact'))
 
+    elif object_key == 'product':
+        if q:
+            search_q = Q()
+            for f in ('name', 'sku', 'description'):
+                if _is_field_visible(user, workspace, 'product', f):
+                    search_q |= Q(**{f'{f}__icontains': q})
+            qs = qs.filter(search_q) if search_q else qs.none()
+        raw_active = (query_params.get('is_active') or '').strip().lower()
+        if raw_active and _is_field_visible(user, workspace, 'product', 'is_active'):
+            if raw_active in ('true', '1', 'yes', 'active'):
+                qs = qs.filter(is_active=True)
+            elif raw_active in ('false', '0', 'no', 'inactive'):
+                qs = qs.filter(is_active=False)
+
+    elif object_key == 'line_item':
+        if q:
+            search_q = Q()
+            if _is_field_visible(user, workspace, 'line_item', 'product'):
+                search_q |= Q(product_name__icontains=q) | Q(product_sku__icontains=q)
+            if _is_field_visible(user, workspace, 'line_item', 'description'):
+                search_q |= Q(description__icontains=q)
+            qs = qs.filter(search_q) if search_q else qs.none()
+        if query_params.get('deal_id'):
+            qs = qs.filter(deal_id=_parse_fk_id(query_params.get('deal_id'), field_name='Deal'))
+        if query_params.get('invoice_id'):
+            qs = qs.filter(invoice_id=_parse_fk_id(query_params.get('invoice_id'), field_name='Invoice'))
+        if query_params.get('product_id') and _is_field_visible(user, workspace, 'line_item', 'product'):
+            qs = qs.filter(product_id=_parse_fk_id(query_params.get('product_id'), field_name='Product'))
+
+    elif object_key == 'invoice':
+        if q:
+            search_q = Q()
+            if _is_field_visible(user, workspace, 'invoice', 'invoice_number'):
+                search_q |= Q(invoice_number__icontains=q)
+            if _is_field_visible(user, workspace, 'invoice', 'account') and _is_field_visible(user, workspace, 'account', 'name'):
+                search_q |= Q(account__name__icontains=q)
+            if _is_field_visible(user, workspace, 'invoice', 'contact') and _is_field_visible(user, workspace, 'contact', 'name'):
+                search_q |= Q(contact__name__icontains=q)
+            if _is_field_visible(user, workspace, 'invoice', 'notes'):
+                search_q |= Q(notes__icontains=q)
+            qs = qs.filter(search_q) if search_q else qs.none()
+        status_filter = (query_params.get('status') or '').strip()
+        if status_filter and status_filter.upper() != 'ALL' and _is_field_visible(user, workspace, 'invoice', 'status'):
+            qs = qs.filter(status__iexact=status_filter)
+        if query_params.get('invoice_status_id') and _is_field_visible(user, workspace, 'invoice', 'status'):
+            qs = qs.filter(
+                invoice_status_id=_parse_fk_id(
+                    query_params.get('invoice_status_id'),
+                    field_name='Invoice status',
+                )
+            )
+        if query_params.get('account_id') and _is_field_visible(user, workspace, 'invoice', 'account'):
+            qs = qs.filter(account_id=_parse_fk_id(query_params.get('account_id'), field_name='Account'))
+        if query_params.get('contact_id') and _is_field_visible(user, workspace, 'invoice', 'contact'):
+            qs = qs.filter(contact_id=_parse_fk_id(query_params.get('contact_id'), field_name='Contact'))
+        if query_params.get('source_deal_id'):
+            qs = qs.filter(source_deal_id=_parse_fk_id(query_params.get('source_deal_id'), field_name='Deal'))
+        raw_overdue = (query_params.get('overdue') or '').strip().lower()
+        if raw_overdue in ('true', '1', 'yes') and _is_field_visible(user, workspace, 'invoice', 'due_date'):
+            today = timezone.localdate()
+            qs = qs.filter(
+                due_date__lt=today,
+                invoice_status__category__in=(
+                    InvoiceStatus.CATEGORY_ISSUED,
+                    InvoiceStatus.CATEGORY_PARTIALLY_PAID,
+                ),
+            )
+
+    elif object_key == 'payment':
+        if q:
+            search_q = Q()
+            if _is_field_visible(user, workspace, 'payment', 'reference'):
+                search_q |= Q(reference__icontains=q)
+            if _is_field_visible(user, workspace, 'payment', 'method'):
+                search_q |= Q(method__icontains=q)
+            if _is_field_visible(user, workspace, 'payment', 'notes'):
+                search_q |= Q(notes__icontains=q)
+            if _is_field_visible(user, workspace, 'payment', 'invoice'):
+                if _is_field_visible(user, workspace, 'invoice', 'invoice_number'):
+                    search_q |= Q(invoice__invoice_number__icontains=q)
+                if _is_field_visible(user, workspace, 'invoice', 'account') and _is_field_visible(user, workspace, 'account', 'name'):
+                    search_q |= Q(invoice__account__name__icontains=q)
+            qs = qs.filter(search_q) if search_q else qs.none()
+        if query_params.get('invoice_id') and _is_field_visible(user, workspace, 'payment', 'invoice'):
+            qs = qs.filter(invoice_id=_parse_fk_id(query_params.get('invoice_id'), field_name='Invoice'))
+        status_filter = (query_params.get('status') or '').strip()
+        if status_filter and _is_field_visible(user, workspace, 'payment', 'status'):
+            qs = qs.filter(status__iexact=status_filter)
+        method_filter = (query_params.get('method') or '').strip()
+        if method_filter and _is_field_visible(user, workspace, 'payment', 'method'):
+            qs = qs.filter(method__iexact=method_filter)
+
     elif object_key == 'activity':
         if q:
             if _is_field_visible(user, workspace, 'activity', 'summary'):
@@ -1744,6 +2165,85 @@ def _compute_list_summary(workspace, object_key: str, qs, *, user=None) -> dict:
                 priority_counts[row['priority']] = row['cnt']
             result['priority_counts'] = priority_counts
         return result
+    if object_key == 'product':
+        active_vis = _is_field_visible(user, workspace, 'product', 'is_active')
+        return {
+            'active_count': qs.filter(is_active=True).count() if active_vis else qs.count(),
+            'inactive_count': qs.filter(is_active=False).count() if active_vis else 0,
+        }
+    if object_key == 'invoice':
+        statuses = ensure_workspace_invoice_statuses(workspace, require_enabled=False)
+        total_vis = _is_field_visible(user, workspace, 'invoice', 'total_amount')
+        status_vis = _is_field_visible(user, workspace, 'invoice', 'status')
+        due_vis = _is_field_visible(user, workspace, 'invoice', 'due_date')
+
+        clean_qs = Invoice.objects.filter(id__in=qs.values('id'))
+        agg = clean_qs.aggregate(
+            total_val=Sum('total_amount'),
+            paid_val=Sum('amount_paid'),
+        )
+        total_invoiced = (agg['total_val'] or Decimal('0.00')) if total_vis else None
+        total_collected = (agg['paid_val'] or Decimal('0.00')) if total_vis else None
+        total_outstanding = (
+            max(Decimal('0.00'), total_invoiced - total_collected)
+            if total_invoiced is not None and total_collected is not None
+            else None
+        )
+        counts_by_id: dict[int, int] = {s.id: 0 for s in statuses}
+        amounts_by_id: dict[int, Decimal] = {s.id: Decimal('0.00') for s in statuses}
+        by_lower = {s.name.lower(): s for s in statuses}
+        if status_vis:
+            for row in clean_qs.values('invoice_status_id', 'status').annotate(
+                cnt=Count('id'),
+                val=Sum('total_amount'),
+            ):
+                sid = row['invoice_status_id']
+                if sid not in counts_by_id:
+                    matched = by_lower.get((row['status'] or '').strip().lower())
+                    sid = matched.id if matched else None
+                if sid is not None:
+                    counts_by_id[sid] += int(row['cnt'] or 0)
+                    if total_vis:
+                        amounts_by_id[sid] += row['val'] or Decimal('0.00')
+        today = timezone.localdate()
+        overdue_count = (
+            clean_qs.filter(
+                due_date__lt=today,
+                invoice_status__category__in=(
+                    InvoiceStatus.CATEGORY_ISSUED,
+                    InvoiceStatus.CATEGORY_PARTIALLY_PAID,
+                ),
+            ).count()
+            if (due_vis and status_vis)
+            else 0
+        )
+        return {
+            'total_invoiced': f'{total_invoiced:.2f}' if total_invoiced is not None else None,
+            'total_collected': f'{total_collected:.2f}' if total_collected is not None else None,
+            'total_outstanding': f'{total_outstanding:.2f}' if total_outstanding is not None else None,
+            'overdue_count': overdue_count,
+            'statuses': [serialize_invoice_status(s) for s in statuses],
+            'status_counts': {s.name: counts_by_id[s.id] for s in statuses} if status_vis else {},
+            'status_amounts': (
+                {s.name: f'{amounts_by_id[s.id]:.2f}' for s in statuses}
+                if (status_vis and total_vis)
+                else {}
+            ),
+        }
+    if object_key == 'payment':
+        amount_vis = _is_field_visible(user, workspace, 'payment', 'amount')
+        status_vis = _is_field_visible(user, workspace, 'payment', 'status')
+        recorded_qs = qs.filter(status=Payment.STATUS_RECORDED) if status_vis else qs
+        total_collected = (
+            (recorded_qs.aggregate(total=Sum('amount'))['total'] or Decimal('0.00'))
+            if amount_vis
+            else None
+        )
+        return {
+            'total_collected': f'{total_collected:.2f}' if total_collected is not None else None,
+            'recorded_count': qs.filter(status=Payment.STATUS_RECORDED).count() if status_vis else qs.count(),
+            'reversed_count': qs.filter(status=Payment.STATUS_REVERSED).count() if status_vis else 0,
+        }
     return {}
 
 
@@ -2060,6 +2560,252 @@ def create_crm_record(workspace, user, object_key: str, payload: dict) -> dict:
                     label='Description',
                     preserve_newlines=True,
                 ),
+            )
+
+        elif object_key == 'product':
+            name = _parse_required_str(payload, 'name', label='Product name', max_length=255)
+            sku = _parse_optional_str(payload, 'sku', label='SKU', max_length=80)
+            if sku and Product.objects.filter(workspace=workspace, sku__iexact=sku).exists():
+                raise CrmDomainError(
+                    f'A Product with SKU "{sku}" already exists in this workspace.',
+                    status_code=400,
+                )
+            unit_price = _parse_decimal(
+                payload.get('unit_price'),
+                field_name='Unit price',
+                allow_null=False,
+                default=Decimal('0.00'),
+            )
+            record = Product.objects.create(
+                workspace=workspace,
+                owner=user,
+                created_by=user,
+                visibility=visibility,
+                shared_role=shared_role,
+                name=name,
+                sku=sku,
+                unit_price=unit_price,
+                description=_parse_optional_str(
+                    payload,
+                    'description',
+                    label='Description',
+                    preserve_newlines=True,
+                ),
+                is_active=_parse_bool(
+                    payload.get('is_active'),
+                    field_name='Active',
+                    default=True,
+                ),
+            )
+
+        elif object_key == 'line_item':
+            deal_id = _parse_fk_id(payload.get('deal_id'), field_name='Deal')
+            invoice_id = _parse_fk_id(payload.get('invoice_id'), field_name='Invoice')
+            if bool(deal_id) == bool(invoice_id):
+                raise CrmDomainError(
+                    'A Line item must belong to either one Deal or one Invoice.',
+                    status_code=400,
+                )
+            parent_deal = None
+            parent_invoice = None
+            if deal_id is not None:
+                ensure_object_permission(user, workspace, 'deal', 'update')
+                parent_deal = Deal.objects.filter(workspace=workspace, id=deal_id).first()
+                if parent_deal is None or not user_can_see_record(user, workspace, parent_deal):
+                    raise CrmDomainError('Selected Deal was not found in this workspace.', status_code=404)
+                next_pos = LineItem.objects.filter(workspace=workspace, deal=parent_deal).count() + 1
+            else:
+                ensure_object_permission(user, workspace, 'invoice', 'update')
+                parent_invoice = (
+                    Invoice.objects.select_for_update()
+                    .filter(workspace=workspace, id=invoice_id)
+                    .first()
+                )
+                if parent_invoice is None or not user_can_see_record(user, workspace, parent_invoice):
+                    raise CrmDomainError('Selected Invoice was not found in this workspace.', status_code=404)
+                assert_invoice_editable_for_lines(parent_invoice, action_label='add line items')
+                next_pos = LineItem.objects.filter(workspace=workspace, invoice=parent_invoice).count() + 1
+
+            line_vals = prepare_line_item_values(workspace, user, payload)
+            record = LineItem.objects.create(
+                workspace=workspace,
+                owner=user,
+                created_by=user,
+                visibility=visibility,
+                shared_role=shared_role,
+                deal=parent_deal,
+                invoice=parent_invoice,
+                position=next_pos,
+                **line_vals,
+            )
+            if parent_deal is not None:
+                recalculate_deal_amount(parent_deal, user=user)
+            elif parent_invoice is not None:
+                recalculate_invoice_totals_and_status(
+                    parent_invoice,
+                    user=user,
+                    recompute_lines=True,
+                    sync_payment_status=False,
+                )
+
+        elif object_key == 'invoice':
+            ensure_workspace_invoice_statuses(workspace, require_enabled=True)
+            account, contact = _resolve_account_and_contact_pair(workspace, payload, user=user)
+            source_deal_id = _parse_fk_id(payload.get('source_deal_id'), field_name='Source deal')
+            source_deal = None
+            if source_deal_id is not None:
+                source_deal = Deal.objects.filter(workspace=workspace, id=source_deal_id).first()
+                if source_deal is None or not user_can_see_record(user, workspace, source_deal):
+                    raise CrmDomainError('Selected Deal was not found in this workspace.', status_code=404)
+
+            today = timezone.localdate()
+            issue_date = (
+                _parse_optional_date(payload.get('issue_date'), field_name='Issue date')
+                or today
+            )
+            due_date = (
+                _parse_optional_date(payload.get('due_date'), field_name='Due date')
+                or (issue_date + timedelta(days=14))
+            )
+            if due_date < issue_date:
+                raise CrmDomainError('Due date cannot be earlier than issue date.', status_code=400)
+
+            raw_number = _parse_optional_str(payload, 'invoice_number', label='Invoice #', max_length=64)
+            invoice_number = raw_number or generate_next_invoice_number(workspace, year=issue_date.year)
+            if Invoice.objects.filter(workspace=workspace, invoice_number__iexact=invoice_number).exists():
+                raise CrmDomainError(
+                    f'Invoice number "{invoice_number}" already exists in this workspace.',
+                    status_code=400,
+                )
+
+            status_obj = resolve_invoice_status(
+                workspace,
+                payload.get('status'),
+                status_id=payload.get('invoice_status_id'),
+                allow_default=True,
+                prefer_category=InvoiceStatus.CATEGORY_DRAFT,
+            )
+            if status_obj.category in (
+                InvoiceStatus.CATEGORY_PARTIALLY_PAID,
+                InvoiceStatus.CATEGORY_PAID,
+            ):
+                raise CrmDomainError(
+                    'Create the invoice as Draft or Issued first, then record payments to mark it paid.',
+                    status_code=400,
+                )
+
+            manual_total = _parse_decimal(
+                _first_present(payload, 'total_amount', 'subtotal'),
+                field_name='Total (GHS)',
+                allow_null=False,
+                default=Decimal('0.00'),
+            )
+            raw_lines = payload.get('line_items')
+            if status_obj.category == InvoiceStatus.CATEGORY_ISSUED:
+                has_lines = isinstance(raw_lines, list) and len(raw_lines) > 0
+                if not has_lines and manual_total <= Decimal('0.00'):
+                    raise CrmDomainError(
+                        'Add at least one line item or positive total before issuing an invoice.',
+                        status_code=400,
+                    )
+
+            now = timezone.now()
+            record = Invoice.objects.create(
+                workspace=workspace,
+                owner=user,
+                created_by=user,
+                visibility=visibility,
+                shared_role=shared_role,
+                invoice_number=invoice_number,
+                account=account,
+                contact=contact,
+                source_deal=source_deal,
+                issue_date=issue_date,
+                due_date=due_date,
+                invoice_status=status_obj,
+                status=status_obj.name,
+                subtotal=manual_total,
+                total_amount=manual_total,
+                amount_paid=Decimal('0.00'),
+                notes=_parse_optional_str(payload, 'notes', label='Notes', preserve_newlines=True),
+                issued_at=now if status_obj.category == InvoiceStatus.CATEGORY_ISSUED else None,
+                voided_at=now if status_obj.category == InvoiceStatus.CATEGORY_VOID else None,
+            )
+            if raw_lines is not None:
+                replace_invoice_line_items(record, workspace, user, raw_lines, is_create=True)
+
+        elif object_key == 'payment':
+            reject_forbidden_card_fields(payload)
+            ensure_workspace_invoice_statuses(workspace, require_enabled=True)
+            invoice_id = _parse_fk_id(_first_present(payload, 'invoice_id', 'invoice'), field_name='Invoice')
+            if invoice_id is None:
+                raise CrmDomainError('Invoice is required.', status_code=400)
+            invoice = (
+                Invoice.objects.select_for_update(of=('self',))
+                .select_related('invoice_status')
+                .filter(workspace=workspace, id=invoice_id)
+                .first()
+            )
+            if invoice is None or not user_can_see_record(user, workspace, invoice):
+                raise CrmDomainError('Selected Invoice was not found in this workspace.', status_code=404)
+
+            if invoice.status_category == InvoiceStatus.CATEGORY_DRAFT:
+                raise CrmDomainError(
+                    'Cannot record a payment against a Draft invoice. Issue the invoice first.',
+                    status_code=409,
+                )
+            if invoice.status_category == InvoiceStatus.CATEGORY_VOID:
+                raise CrmDomainError(
+                    'Cannot record a payment against a Void invoice.',
+                    status_code=409,
+                )
+
+            amount = _parse_decimal(
+                payload.get('amount'),
+                field_name='Amount (GHS)',
+                allow_null=False,
+            )
+            if amount <= Decimal('0.00'):
+                raise CrmDomainError('Payment amount must be greater than zero.', status_code=400)
+
+            pay_status = _validate_choice(
+                payload.get('status', Payment.STATUS_RECORDED),
+                Payment.DEFAULT_STATUSES,
+                field_name='Status',
+            )
+            if pay_status == Payment.STATUS_RECORDED and amount > invoice.balance_due:
+                raise CrmDomainError(
+                    f'Payment of GHS {amount:.2f} exceeds remaining unpaid balance of GHS {invoice.balance_due:.2f}.',
+                    status_code=400,
+                )
+
+            payment_date = (
+                _parse_optional_date(payload.get('payment_date'), field_name='Payment date')
+                or timezone.localdate()
+            )
+            method = (
+                _parse_optional_str(payload, 'method', label='Payment method', max_length=64)
+                or 'Bank Transfer'
+            )
+            record = Payment.objects.create(
+                workspace=workspace,
+                owner=user,
+                created_by=user,
+                visibility=visibility,
+                shared_role=shared_role,
+                invoice=invoice,
+                amount=amount,
+                payment_date=payment_date,
+                method=method,
+                status=pay_status,
+                reference=_parse_optional_str(payload, 'reference', label='Reference', max_length=120),
+                notes=_parse_optional_str(payload, 'notes', label='Notes', preserve_newlines=True),
+            )
+            recalculate_invoice_totals_and_status(
+                invoice,
+                user=user,
+                recompute_lines=False,
+                sync_payment_status=True,
             )
 
         elif object_key == 'activity':
@@ -2682,6 +3428,302 @@ def update_crm_record(workspace, user, object_key: str, record_id: int, payload:
                 _apply_field_update(record, 'account', next_account, changes)
                 _apply_field_update(record, 'contact', next_contact, changes)
 
+        elif object_key == 'product':
+            if 'name' in payload:
+                _apply_field_update(
+                    record,
+                    'name',
+                    _parse_required_str(payload, 'name', label='Product name', max_length=255),
+                    changes,
+                )
+            if 'sku' in payload:
+                next_sku = _parse_optional_str(payload, 'sku', label='SKU', max_length=80)
+                if (
+                    next_sku
+                    and Product.objects.filter(workspace=workspace, sku__iexact=next_sku)
+                    .exclude(pk=record.pk)
+                    .exists()
+                ):
+                    raise CrmDomainError(
+                        f'A Product with SKU "{next_sku}" already exists in this workspace.',
+                        status_code=400,
+                    )
+                _apply_field_update(record, 'sku', next_sku, changes)
+            if 'unit_price' in payload:
+                _apply_field_update(
+                    record,
+                    'unit_price',
+                    _parse_decimal(
+                        payload.get('unit_price'),
+                        field_name='Unit price',
+                        allow_null=False,
+                        default=Decimal('0.00'),
+                    ),
+                    changes,
+                )
+            if 'description' in payload:
+                _apply_field_update(
+                    record,
+                    'description',
+                    _parse_optional_str(
+                        payload,
+                        'description',
+                        label='Description',
+                        preserve_newlines=True,
+                    ),
+                    changes,
+                )
+            if 'is_active' in payload:
+                _apply_field_update(
+                    record,
+                    'is_active',
+                    _parse_bool(payload.get('is_active'), field_name='Active'),
+                    changes,
+                )
+
+        elif object_key == 'line_item':
+            if record.deal_id is not None:
+                ensure_object_permission(user, workspace, 'deal', 'update')
+            elif record.invoice_id is not None:
+                ensure_object_permission(user, workspace, 'invoice', 'update')
+                assert_invoice_editable_for_lines(record.invoice, action_label='edit line items')
+
+            line_vals = prepare_line_item_values(workspace, user, payload, existing=record)
+            for field_name in (
+                'product',
+                'product_name',
+                'product_sku',
+                'description',
+                'quantity',
+                'unit_price',
+                'line_total',
+            ):
+                if field_name in line_vals:
+                    _apply_field_update(record, field_name, line_vals[field_name], changes)
+
+            if changes:
+                record.save()
+                if record.deal_id is not None:
+                    recalculate_deal_amount(record.deal, user=user)
+                elif record.invoice_id is not None:
+                    recalculate_invoice_totals_and_status(
+                        record.invoice,
+                        user=user,
+                        recompute_lines=True,
+                        sync_payment_status=False,
+                    )
+
+        elif object_key == 'invoice':
+            ensure_workspace_invoice_statuses(workspace, require_enabled=True)
+            if 'invoice_number' in payload:
+                next_num = _parse_required_str(
+                    payload,
+                    'invoice_number',
+                    label='Invoice #',
+                    max_length=64,
+                )
+                if next_num != record.invoice_number:
+                    if record.status_category != InvoiceStatus.CATEGORY_DRAFT:
+                        raise CrmDomainError(
+                            'Invoice number can only be edited while the invoice is in Draft.',
+                            status_code=409,
+                        )
+                    if (
+                        Invoice.objects.filter(workspace=workspace, invoice_number__iexact=next_num)
+                        .exclude(pk=record.pk)
+                        .exists()
+                    ):
+                        raise CrmDomainError(
+                            f'Invoice number "{next_num}" already exists in this workspace.',
+                            status_code=400,
+                        )
+                    _apply_field_update(record, 'invoice_number', next_num, changes)
+
+            if _has_any_key(payload, 'account_id', 'account', 'contact_id', 'contact'):
+                next_account, next_contact = _resolve_account_and_contact_pair(
+                    workspace,
+                    payload,
+                    existing=record,
+                    user=user,
+                )
+                _apply_field_update(record, 'account', next_account, changes)
+                _apply_field_update(record, 'contact', next_contact, changes)
+
+            next_issue_date = record.issue_date
+            next_due_date = record.due_date
+            if 'issue_date' in payload:
+                parsed_issue = _parse_optional_date(payload.get('issue_date'), field_name='Issue date')
+                if parsed_issue is None:
+                    raise CrmDomainError('Issue date is required.', status_code=400)
+                next_issue_date = parsed_issue
+            if 'due_date' in payload:
+                parsed_due = _parse_optional_date(payload.get('due_date'), field_name='Due date')
+                if parsed_due is None:
+                    raise CrmDomainError('Due date is required.', status_code=400)
+                next_due_date = parsed_due
+            if next_due_date < next_issue_date:
+                raise CrmDomainError('Due date cannot be earlier than issue date.', status_code=400)
+            _apply_field_update(record, 'issue_date', next_issue_date, changes)
+            _apply_field_update(record, 'due_date', next_due_date, changes)
+
+            if 'notes' in payload:
+                _apply_field_update(
+                    record,
+                    'notes',
+                    _parse_optional_str(payload, 'notes', label='Notes', preserve_newlines=True),
+                    changes,
+                )
+
+            if 'line_items' in payload:
+                replace_invoice_line_items(
+                    record,
+                    workspace,
+                    user,
+                    payload.get('line_items'),
+                    is_create=False,
+                )
+                link_synced = True
+            elif _has_any_key(payload, 'total_amount', 'subtotal'):
+                assert_invoice_editable_for_lines(record, action_label='edit invoice totals')
+                if record.line_items.exists():
+                    raise CrmDomainError(
+                        'Invoice total is calculated from its line items.',
+                        status_code=400,
+                    )
+                next_total = _parse_decimal(
+                    _first_present(payload, 'total_amount', 'subtotal'),
+                    field_name='Total (GHS)',
+                    allow_null=False,
+                    default=Decimal('0.00'),
+                )
+                _apply_field_update(record, 'subtotal', next_total, changes)
+                _apply_field_update(record, 'total_amount', next_total, changes)
+
+            if _has_any_key(payload, 'status', 'invoice_status_id'):
+                target_status = resolve_invoice_status(
+                    workspace,
+                    payload.get('status'),
+                    status_id=payload.get('invoice_status_id'),
+                    allow_default=False,
+                )
+                if (
+                    record.invoice_status_id != target_status.id
+                    or record.status != target_status.name
+                ):
+                    has_recorded_payments = Payment.objects.filter(
+                        workspace=workspace,
+                        invoice=record,
+                        status=Payment.STATUS_RECORDED,
+                    ).exists()
+                    if target_status.category == InvoiceStatus.CATEGORY_VOID and (
+                        has_recorded_payments or (record.amount_paid or Decimal('0.00')) > Decimal('0.00')
+                    ):
+                        raise CrmDomainError(
+                            f'Cannot void invoice {record.invoice_number} while active payments exist.',
+                            status_code=409,
+                        )
+                    if target_status.category == InvoiceStatus.CATEGORY_DRAFT and has_recorded_payments:
+                        raise CrmDomainError(
+                            'Cannot move an invoice back to Draft while recorded payments exist.',
+                            status_code=409,
+                        )
+                    if (
+                        record.status_category == InvoiceStatus.CATEGORY_DRAFT
+                        and target_status.category in ACTIVE_INVOICE_CATEGORIES
+                    ):
+                        if not record.line_items.exists() and (record.total_amount or Decimal('0.00')) <= Decimal('0.00'):
+                            raise CrmDomainError(
+                                'Add at least one line item or positive total before issuing this invoice.',
+                                status_code=400,
+                            )
+                        if record.issued_at is None:
+                            record.issued_at = timezone.now()
+                            link_synced = True
+                    if target_status.category == InvoiceStatus.CATEGORY_VOID and record.voided_at is None:
+                        record.voided_at = timezone.now()
+                        link_synced = True
+                    record.invoice_status = target_status
+                    link_synced = True
+                    _apply_field_update(record, 'status', target_status.name, changes)
+
+        elif object_key == 'payment':
+            reject_forbidden_card_fields(payload)
+            if _has_any_key(payload, 'invoice_id', 'invoice'):
+                req_inv_id = _parse_fk_id(_first_present(payload, 'invoice_id', 'invoice'), field_name='Invoice')
+                if req_inv_id != record.invoice_id:
+                    raise CrmDomainError(
+                        'A Payment cannot be moved to a different Invoice.',
+                        status_code=400,
+                    )
+            if 'amount' in payload:
+                req_amount = _parse_decimal(
+                    payload.get('amount'),
+                    field_name='Amount (GHS)',
+                    allow_null=False,
+                )
+                if req_amount <= Decimal('0.00'):
+                    raise CrmDomainError('Payment amount must be greater than zero.', status_code=400)
+                if req_amount != record.amount:
+                    if record.status == Payment.STATUS_RECORDED:
+                        raise CrmDomainError(
+                            'Recorded payment amounts cannot be edited. Reverse this payment and record a new one instead.',
+                            status_code=409,
+                        )
+                    _apply_field_update(record, 'amount', req_amount, changes)
+
+            if 'status' in payload:
+                next_pay_status = _validate_choice(
+                    payload.get('status'),
+                    Payment.DEFAULT_STATUSES,
+                    field_name='Status',
+                )
+                if (
+                    next_pay_status == Payment.STATUS_RECORDED
+                    and record.status != Payment.STATUS_RECORDED
+                ):
+                    inv = record.invoice
+                    if inv.status_category in (
+                        InvoiceStatus.CATEGORY_DRAFT,
+                        InvoiceStatus.CATEGORY_VOID,
+                    ):
+                        raise CrmDomainError(
+                            f'Cannot mark payment Recorded because invoice {inv.invoice_number} is {inv.status}.',
+                            status_code=409,
+                        )
+                    if record.amount > inv.balance_due:
+                        raise CrmDomainError(
+                            f'Payment of GHS {record.amount:.2f} exceeds remaining unpaid balance of GHS {inv.balance_due:.2f}.',
+                            status_code=400,
+                        )
+                _apply_field_update(record, 'status', next_pay_status, changes)
+
+            if 'payment_date' in payload:
+                parsed_pd = _parse_optional_date(payload.get('payment_date'), field_name='Payment date')
+                if parsed_pd is None:
+                    raise CrmDomainError('Payment date is required.', status_code=400)
+                _apply_field_update(record, 'payment_date', parsed_pd, changes)
+            if 'method' in payload:
+                _apply_field_update(
+                    record,
+                    'method',
+                    _parse_required_str(payload, 'method', label='Payment method', max_length=64),
+                    changes,
+                )
+            if 'reference' in payload:
+                _apply_field_update(
+                    record,
+                    'reference',
+                    _parse_optional_str(payload, 'reference', label='Reference', max_length=120),
+                    changes,
+                )
+            if 'notes' in payload:
+                _apply_field_update(
+                    record,
+                    'notes',
+                    _parse_optional_str(payload, 'notes', label='Notes', preserve_newlines=True),
+                    changes,
+                )
+
         elif object_key == 'activity':
             if _has_any_key(payload, 'target_object_type', 'record_type', 'object_type', 'target_object_id', 'record_id', 'object_id'):
                 req_type = _first_present(payload, 'target_object_type', 'record_type', 'object_type')
@@ -2775,6 +3817,13 @@ def update_crm_record(workspace, user, object_key: str, record_id: int, payload:
                     actor_user=user,
                     record=record,
                 )
+        if object_key == 'payment' and (changes or link_synced):
+            recalculate_invoice_totals_and_status(
+                record.invoice,
+                user=user,
+                recompute_lines=False,
+                sync_payment_status=True,
+            )
 
     fresh = _build_base_queryset(workspace, object_key).get(pk=record.pk)
     return {
@@ -2810,6 +3859,7 @@ def delete_crm_record(workspace, user, object_key: str, record_id: int) -> dict:
             raise CrmDomainError(f'{OBJECTS_BY_KEY[object_key].label} not found.', status_code=404)
 
         if object_key == 'account':
+            assert_account_can_be_deleted(workspace, record)
             if Job.objects.filter(
                 workspace=workspace,
                 account=record,
@@ -2817,6 +3867,29 @@ def delete_crm_record(workspace, user, object_key: str, record_id: int) -> dict:
             ).exists():
                 raise CrmDomainError(
                     'Cannot delete this Account because one or more Jobs link only to it.',
+                    status_code=409,
+                )
+        elif object_key == 'product':
+            assert_product_can_be_deleted(workspace, record)
+        elif object_key == 'line_item':
+            if record.deal_id is not None:
+                ensure_object_permission(user, workspace, 'deal', 'update')
+            elif record.invoice_id is not None:
+                ensure_object_permission(user, workspace, 'invoice', 'update')
+                assert_invoice_editable_for_lines(record.invoice, action_label='delete line items')
+        elif object_key == 'invoice':
+            if record.status_category in ACTIVE_INVOICE_CATEGORIES:
+                raise CrmDomainError(
+                    f'Cannot delete invoice {record.invoice_number} because its status is "{record.status}". Void unpaid issued invoices instead.',
+                    status_code=409,
+                )
+            if Payment.objects.filter(
+                workspace=workspace,
+                invoice=record,
+                status=Payment.STATUS_RECORDED,
+            ).exists():
+                raise CrmDomainError(
+                    f'Cannot delete invoice {record.invoice_number} while recorded payments exist.',
                     status_code=409,
                 )
         elif object_key == 'contact':
@@ -2859,7 +3932,23 @@ def delete_crm_record(workspace, user, object_key: str, record_id: int) -> dict:
                 target_object_id=deleted_id,
             ).delete()
 
+        parent_deal_after_delete = record.deal if object_key == 'line_item' and record.deal_id else None
+        parent_invoice_after_delete = (
+            record.invoice
+            if (object_key == 'line_item' and record.invoice_id) or object_key == 'payment'
+            else None
+        )
+
         record.delete()
+        if parent_deal_after_delete is not None:
+            recalculate_deal_amount(parent_deal_after_delete, user=user)
+        elif parent_invoice_after_delete is not None:
+            recalculate_invoice_totals_and_status(
+                parent_invoice_after_delete,
+                user=user,
+                recompute_lines=(object_key == 'line_item'),
+                sync_payment_status=(object_key == 'payment'),
+            )
         record_audit_event(
             workspace=workspace,
             object_type=object_key,
@@ -2959,6 +4048,26 @@ def _compute_crm_options(workspace, user) -> dict:
         if pipeline is not None
         else []
     )
+    invoice_statuses = ensure_workspace_invoice_statuses(workspace, require_enabled=False)
+
+    products = []
+    products_total_count = 0
+    if _is_enabled_and_readable(user, workspace, 'product'):
+        prod_qs = Product.objects.filter(workspace=workspace, is_active=True).filter(vis_q).order_by('name', 'id')
+        products_total_count = prod_qs.count()
+        show_prod_sku = _is_field_visible(user, workspace, 'product', 'sku')
+        show_prod_price = _is_field_visible(user, workspace, 'product', 'unit_price')
+        for prod in prod_qs[:250]:
+            item = {
+                'id': prod.id,
+                'name': _get_visible_record_label(prod, 'product', user=user, workspace=workspace),
+            }
+            if show_prod_sku:
+                item['sku'] = prod.sku
+            if show_prod_price:
+                item['unit_price'] = f'{prod.unit_price:.2f}'
+            products.append(item)
+
     return {
         'assignees': assignees,
         'roles': roles,
@@ -2968,6 +4077,9 @@ def _compute_crm_options(workspace, user) -> dict:
         'contacts': contacts,
         'contacts_total_count': contacts_total_count,
         'contacts_truncated': contacts_total_count > len(contacts),
+        'products': products,
+        'products_total_count': products_total_count,
+        'products_truncated': products_total_count > len(products),
         'lead_conversion_available': conversion_cap['conversion_available'],
         'can_convert_lead': conversion_cap['can_convert_lead'],
         'constants': {
@@ -2978,6 +4090,9 @@ def _compute_crm_options(workspace, user) -> dict:
             ),
             'deal_stages': [stage.name for stage in pipeline_stages],
             'deal_pipeline_stages': [serialize_pipeline_stage(stage) for stage in pipeline_stages],
+            'invoice_statuses': [serialize_invoice_status(s) for s in invoice_statuses],
+            'payment_methods': list(Payment.DEFAULT_METHODS),
+            'payment_statuses': list(Payment.DEFAULT_STATUSES),
             'job_statuses': list(Job.DEFAULT_STATUSES),
             'appointment_statuses': list(Appointment.DEFAULT_STATUSES),
             'ticket_statuses': list(Ticket.DEFAULT_STATUSES),
@@ -3051,6 +4166,8 @@ _DASHBOARD_PANE_MAP: dict[str, str] = {
     'contact': 'contacts',
     'lead': 'leads',
     'deal': 'deals',
+    'product': 'products',
+    'invoice': 'invoicing',
     'job': 'jobs',
     'appointment': 'appointments',
     'visit': 'visits',
@@ -3215,7 +4332,20 @@ def _compute_workspace_dashboard_summary(workspace, user) -> dict:
         .values_list('object_key', flat=True)
     )
 
-    s21_keys = ('account', 'contact', 'lead', 'deal', 'job', 'appointment', 'visit', 'ticket', 'activity')
+    s21_keys = (
+        'account',
+        'contact',
+        'lead',
+        'deal',
+        'job',
+        'appointment',
+        'visit',
+        'ticket',
+        'activity',
+        'product',
+        'invoice',
+        'payment',
+    )
     readable_object_keys = [
         obj_key
         for obj_key in s21_keys
@@ -3534,6 +4664,16 @@ def _compute_workspace_dashboard_summary(workspace, user) -> dict:
                     meta_parts.append(row.status)
                 if _is_field_visible(user, workspace, 'ticket', 'priority'):
                     meta_parts.append(row.priority)
+            elif obj_key == 'product':
+                if _is_field_visible(user, workspace, 'product', 'sku') and row.sku:
+                    meta_parts.append(row.sku)
+                if _is_field_visible(user, workspace, 'product', 'unit_price'):
+                    meta_parts.append(f'GHS {row.unit_price:.2f}')
+            elif obj_key == 'invoice':
+                if _is_field_visible(user, workspace, 'invoice', 'status'):
+                    meta_parts.append(row.status)
+                if _is_field_visible(user, workspace, 'invoice', 'total_amount'):
+                    meta_parts.append(f'GHS {row.total_amount:.2f}')
 
             meta = ' · '.join(meta_parts) or OBJECTS_BY_KEY[obj_key].label
             recent_candidates.append(
@@ -3554,12 +4694,43 @@ def _compute_workspace_dashboard_summary(workspace, user) -> dict:
     recent_candidates.sort(key=lambda item: (item[0], item[1]['id']), reverse=True)
     recent_records = [item[1] for item in recent_candidates[:8]]
 
+    invoice_summary = None
+    if 'invoice' in readable_object_keys:
+        inv_qs = Invoice.objects.filter(workspace=workspace).filter(vis_q)
+        inv_agg = inv_qs.aggregate(
+            total_invoiced=Sum('total_amount'),
+            total_collected=Sum('amount_paid'),
+        )
+        inv_total_vis = _is_field_visible(user, workspace, 'invoice', 'total_amount')
+        inv_status_vis = _is_field_visible(user, workspace, 'invoice', 'status')
+        inv_due_vis = _is_field_visible(user, workspace, 'invoice', 'due_date')
+        inv_tot = inv_agg['total_invoiced'] or Decimal('0.00')
+        inv_paid = inv_agg['total_collected'] or Decimal('0.00')
+        invoice_summary = {
+            'total_count': counts_by_object.get('invoice', 0),
+            'total_invoiced': f'{inv_tot:.2f}' if inv_total_vis else None,
+            'total_collected': f'{inv_paid:.2f}' if inv_total_vis else None,
+            'total_outstanding': f'{max(Decimal("0.00"), inv_tot - inv_paid):.2f}' if inv_total_vis else None,
+            'overdue_count': (
+                inv_qs.filter(
+                    due_date__lt=today,
+                    invoice_status__category__in=(
+                        InvoiceStatus.CATEGORY_ISSUED,
+                        InvoiceStatus.CATEGORY_PARTIALLY_PAID,
+                    ),
+                ).count()
+                if (inv_due_vis and inv_status_vis)
+                else 0
+            ),
+        }
+
     return {
         'total_records': total_records,
         'counts_by_object': counts_by_object,
         'readable_object_keys': readable_object_keys,
         'open_counts': open_counts,
         'deal_summary': deal_summary,
+        'invoice_summary': invoice_summary,
         'task_summary': task_summary,
         'activity_breakdown': activity_breakdown,
         'active_deals': active_deals,

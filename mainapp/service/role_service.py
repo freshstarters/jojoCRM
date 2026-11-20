@@ -11,8 +11,12 @@ from ..models import (
     AuditLog,
     Contact,
     Deal,
+    Invoice,
     Job,
     Lead,
+    LineItem,
+    Payment,
+    Product,
     Role,
     Ticket,
     Visit,
@@ -66,6 +70,10 @@ S2_4_CONFIGURABLE_OBJECT_KEYS: tuple[str, ...] = (
     'appointment',
     'ticket',
     'visit',
+    'product',
+    'line_item',
+    'invoice',
+    'payment',
 )
 ALL_OBJECT_KEYS: tuple[str, ...] = tuple(obj.key for obj in ALL_OBJECTS)
 
@@ -192,6 +200,60 @@ OBJECT_FIELD_SCHEMAS: dict[str, tuple[FieldSchema, ...]] = {
         FieldSchema('notes', 'Notes', ('notes',), ('notes',)),
         FieldSchema('follow_up', 'Follow-up', ('follow_up',), ('follow_up',)),
     ),
+    'product': (
+        FieldSchema('name', 'Product name', ('name',), ('name',)),
+        FieldSchema('sku', 'SKU', ('sku',), ('sku',)),
+        FieldSchema('unit_price', 'Unit price (GHS)', ('unit_price',), ('unit_price',)),
+        FieldSchema('description', 'Description', ('description',), ('description',)),
+        FieldSchema('is_active', 'Active', ('is_active',), ('is_active',)),
+    ),
+    'line_item': (
+        FieldSchema(
+            'product',
+            'Product',
+            ('product_id', 'product'),
+            ('product_id', 'product', 'product_name', 'product_sku'),
+        ),
+        FieldSchema('description', 'Description', ('description',), ('description',)),
+        FieldSchema('quantity', 'Quantity', ('quantity',), ('quantity',)),
+        FieldSchema('unit_price', 'Unit price (GHS)', ('unit_price',), ('unit_price',)),
+        FieldSchema('line_total', 'Line total (GHS)', ('line_total',), ('line_total',)),
+    ),
+    'invoice': (
+        FieldSchema('invoice_number', 'Invoice #', ('invoice_number',), ('invoice_number',)),
+        FieldSchema('account', 'Account', ('account_id', 'account'), ('account_id', 'account')),
+        FieldSchema(
+            'contact',
+            'Contact',
+            ('contact_id', 'contact'),
+            ('contact_id', 'contact'),
+            uses_contact_label=True,
+        ),
+        FieldSchema('issue_date', 'Issue date', ('issue_date',), ('issue_date',)),
+        FieldSchema('due_date', 'Due date', ('due_date',), ('due_date',)),
+        FieldSchema(
+            'status',
+            'Status',
+            ('status', 'invoice_status_id'),
+            ('status', 'status_tone', 'status_category', 'invoice_status_id'),
+        ),
+        FieldSchema(
+            'total_amount',
+            'Total (GHS)',
+            ('total_amount', 'subtotal'),
+            ('subtotal', 'total_amount', 'amount_paid', 'balance_due'),
+        ),
+        FieldSchema('notes', 'Notes', ('notes',), ('notes',)),
+    ),
+    'payment': (
+        FieldSchema('invoice', 'Invoice', ('invoice_id', 'invoice'), ('invoice_id', 'invoice')),
+        FieldSchema('amount', 'Amount (GHS)', ('amount',), ('amount',)),
+        FieldSchema('payment_date', 'Payment date', ('payment_date',), ('payment_date',)),
+        FieldSchema('method', 'Method', ('method',), ('method',)),
+        FieldSchema('status', 'Status', ('status',), ('status',)),
+        FieldSchema('reference', 'Reference', ('reference',), ('reference',)),
+        FieldSchema('notes', 'Notes', ('notes',), ('notes',)),
+    ),
 }
 
 PRIMARY_LABEL_FIELD_BY_OBJECT: dict[str, str] = {
@@ -204,6 +266,10 @@ PRIMARY_LABEL_FIELD_BY_OBJECT: dict[str, str] = {
     'visit': 'reason',
     'ticket': 'title',
     'activity': 'summary',
+    'product': 'name',
+    'line_item': 'product_name',
+    'invoice': 'invoice_number',
+    'payment': 'reference',
 }
 
 _SHARED_RECORD_MODELS = (
@@ -216,6 +282,10 @@ _SHARED_RECORD_MODELS = (
     ('visit', Visit),
     ('ticket', Ticket),
     ('activity', Activity),
+    ('product', Product),
+    ('line_item', LineItem),
+    ('invoice', Invoice),
+    ('payment', Payment),
 )
 
 
