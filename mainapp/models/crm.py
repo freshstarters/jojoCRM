@@ -375,6 +375,13 @@ class Job(WorkspaceRecordBase):
         on_delete=models.SET_NULL,
         related_name='jobs',
     )
+    source_deal = models.ForeignKey(
+        Deal,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='jobs',
+    )
     notes = models.TextField(blank=True, default='')
 
     class Meta:
@@ -526,6 +533,9 @@ class Activity(WorkspaceRecordBase):
         'appointment',
         'visit',
         'ticket',
+        'product',
+        'invoice',
+        'payment',
     )
 
     activity_type = models.CharField(

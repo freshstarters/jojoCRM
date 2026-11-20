@@ -6,3 +6,6 @@ class MainappConfig(AppConfig):
 
     def ready(self):
         from . import signals  # noqa: F401
+        from .service.commercial_seed_service import register_commercial_seed_extension
+
+        register_commercial_seed_extension()

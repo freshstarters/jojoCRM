@@ -7,11 +7,16 @@ from .models import (
     Contact,
     Deal,
     ExternalIdentity,
+    Invoice,
+    InvoiceStatus,
     Job,
     Lead,
+    LineItem,
     PasskeyCredential,
+    Payment,
     Pipeline,
     PipelineStage,
+    Product,
     Role,
     Ticket,
     User,
@@ -42,3 +47,8 @@ admin.site.register(Appointment)
 admin.site.register(Visit)
 admin.site.register(Ticket)
 admin.site.register(Activity)
+admin.site.register(Product)
+admin.site.register(InvoiceStatus)
+admin.site.register(Invoice)
+admin.site.register(LineItem)
+admin.site.register(Payment)
