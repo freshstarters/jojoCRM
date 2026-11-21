@@ -740,3 +740,53 @@ class ResponseAndWorkspaceCachingTests(TestCase):
         self.assertEqual(i3.status_code, 200)
         self.assertEqual(i3["X-Cache"], "MISS")
         self.assertNotEqual(i3["ETag"], i_etag)
+
+    def test_customer_subscriptions_caching_etag_304_and_invalidation(self):
+        from ..models import Account, Product
+
+        ws, _owner, _ = self._create_verified_workspace()
+        pack_res = self.client.post(
+            f"/api/v1/workspaces/{ws.slug}/packs/",
+            data=json.dumps({"pack_key": "healthcare_wellness"}),
+            content_type="application/json",
+        )
+        self.assertEqual(pack_res.status_code, 200)
+
+        acc = Account.objects.create(workspace=ws, name="Accra Wellness")
+        prod = Product.objects.create(workspace=ws, name="Monthly Checkup", unit_price="120.00")
+
+        url = f"/api/v1/workspaces/{ws.slug}/customer-subscriptions/"
+        r1 = self.client.get(url)
+        self.assertEqual(r1.status_code, 200)
+        self.assertEqual(r1["X-Cache"], "MISS")
+        self.assertEqual(r1["Cache-Control"], "private, no-cache")
+        self.assertIn("Cookie", r1["Vary"])
+        etag = r1["ETag"]
+
+        r2 = self.client.get(url)
+        self.assertEqual(r2.status_code, 200)
+        self.assertEqual(r2["X-Cache"], "HIT")
+        self.assertEqual(r2["ETag"], etag)
+
+        r304 = self.client.get(url, HTTP_IF_NONE_MATCH=etag)
+        self.assertEqual(r304.status_code, 304)
+
+        create_res = self.client.post(
+            url,
+            data=json.dumps(
+                {
+                    "account_id": acc.id,
+                    "product_id": prod.id,
+                    "amount": "120.00",
+                    "interval": "month",
+                }
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(create_res.status_code, 201)
+
+        r3 = self.client.get(url)
+        self.assertEqual(r3.status_code, 200)
+        self.assertEqual(r3["X-Cache"], "MISS")
+        self.assertNotEqual(r3["ETag"], etag)
+        self.assertEqual(len(r3.json()["results"]), 1)

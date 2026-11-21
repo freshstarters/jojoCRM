@@ -315,3 +315,89 @@ class CustomerSubscriptionStoryTests(TestCase):
         sub_table = next(t for t in packs if t['key'] == 'customer_subscription')
         self.assertEqual(sub_table['record_count'], 1)
         self.assertFalse(sub_table['can_disable'])
+
+    def test_dashboard_recent_records_includes_subscription(self):
+        client, _ws, base, account, product, _wh = self._setup_clinic()
+        sub = self._create_sub(client, base, account, product).json()['record']
+        dash = client.get(f'{base}/dashboard/').json()
+        self.assertIn('customer_subscription', dash['readable_object_keys'])
+        self.assertTrue(
+            any(
+                r['object_key'] == 'customer_subscription'
+                and r['id'] == sub['id']
+                and r['pane_id'] == 'invoicing'
+                for r in dash['recent_records']
+            )
+        )
+
+    def test_field_rights_and_inspector_metadata(self):
+        import json
+        from ..models import Role, User
+
+        client, ws, base, account, product, _wh = self._setup_clinic()
+        sub = self._create_sub(client, base, account, product, notes='Original note').json()['record']
+
+        role = Role.objects.create(
+            workspace=ws,
+            name='Billing Viewer',
+            object_rights={
+                'customer_subscription': {'read': True, 'create': True, 'update': True, 'delete': False},
+                'account': {'read': True, 'create': False, 'update': False, 'delete': False},
+                'product': {'read': True, 'create': False, 'update': False, 'delete': False},
+                'activity': {'read': True, 'create': True, 'update': True, 'delete': False},
+            },
+            field_rights={
+                'customer_subscription': {
+                    'amount': 'hidden',
+                    'account': 'hidden',
+                    'notes': 'read_only',
+                }
+            },
+        )
+        staff = User.objects.create_user(
+            email='sub_staff@clinic.gh',
+            password='Password123!',
+            workspace=ws,
+            role=role,
+            is_active=True,
+            email_verified=True,
+        )
+        staff_client = self.client_class()
+        staff_client.force_login(staff)
+
+        listed = staff_client.get(f'{base}/customer-subscriptions/').json()
+        self.assertIsNone(listed['summary']['active_amount'])
+        self.assertEqual(listed['permissions']['field_rights']['amount'], 'hidden')
+        self.assertEqual(listed['permissions']['field_rights']['notes'], 'read_only')
+        row = listed['results'][0]
+        self.assertNotIn('amount', row)
+        self.assertNotIn('account_name', row)
+        self.assertEqual(row['notes'], 'Original note')
+        self.assertNotIn(account['name'], row['display_label'])
+
+        detail = staff_client.get(f'{base}/customer-subscriptions/{sub["id"]}/').json()['record']
+        self.assertFalse(detail['can_manage_sharing'])
+        self.assertIn('linked_records', detail)
+        self.assertTrue(detail['activities_readable'])
+        self.assertNotIn('amount', detail)
+
+        ro_patch = staff_client.patch(
+            f'{base}/customer-subscriptions/{sub["id"]}/',
+            data=json.dumps({'notes': 'Tampered'}),
+            content_type='application/json',
+        )
+        self.assertEqual(ro_patch.status_code, 403)
+
+        hidden_patch = staff_client.patch(
+            f'{base}/customer-subscriptions/{sub["id"]}/',
+            data=json.dumps({'amount': '999.00'}),
+            content_type='application/json',
+        )
+        self.assertEqual(hidden_patch.status_code, 403)
+
+        ok_patch = staff_client.patch(
+            f'{base}/customer-subscriptions/{sub["id"]}/',
+            data=json.dumps({'status': 'Paused'}),
+            content_type='application/json',
+        )
+        self.assertEqual(ok_patch.status_code, 200)
