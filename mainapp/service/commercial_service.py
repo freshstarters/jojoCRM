@@ -12,16 +12,24 @@ from ..models import (
     AuditLog,
     Contact,
     Deal,
+    InventoryStock,
     Invoice,
     InvoiceStatus,
     Job,
     LineItem,
     Payment,
     Product,
+    StockTransfer,
+    Warehouse,
     WorkspaceTable,
 )
 from .audit_service import record_audit_event
 from .catalog_service import ensure_workspace_catalog
+from .inventory_service import (
+    deduct_stock_for_invoice,
+    is_inventory_enabled,
+    restore_stock_for_invoice,
+)
 from .invoice_status_service import (
     ensure_workspace_invoice_statuses,
     resolve_invoice_status,
@@ -169,7 +177,7 @@ def assert_invoice_editable_for_lines(invoice: Invoice, *, action_label: str = '
 
 
 def assert_product_can_be_deleted(workspace, product: Product) -> None:
-    """Refuse deleting a Product referenced by an issued, partially paid, or paid invoice."""
+    """Refuse deleting a Product referenced by issued invoices, non-zero stock, or stock transfers."""
     linked_items = LineItem.objects.filter(
         workspace=workspace,
         product=product,
@@ -188,6 +196,20 @@ def assert_product_can_be_deleted(workspace, product: Product) -> None:
     if linked_items.exists():
         raise CrmDomainError(
             f'Cannot delete Product "{product.name}" because it is referenced by one or more issued invoices.',
+            status_code=409,
+        )
+    if InventoryStock.objects.filter(
+        workspace=workspace,
+        product=product,
+        quantity_on_hand__gt=Decimal('0.00'),
+    ).exists():
+        raise CrmDomainError(
+            f'Cannot delete Product "{product.name}" because it still holds warehouse stock on hand.',
+            status_code=409,
+        )
+    if StockTransfer.objects.filter(workspace=workspace, product=product).exists():
+        raise CrmDomainError(
+            f'Cannot delete Product "{product.name}" because it has stock transfer history.',
             status_code=409,
         )
 
@@ -214,18 +236,32 @@ def resolve_product_for_line(workspace, raw_product, *, user=None) -> Product | 
     return product
 
 
+def resolve_warehouse_for_line(workspace, raw_warehouse) -> Warehouse | None:
+    pk = _parse_fk_id(raw_warehouse, field_name='Warehouse')
+    if pk is None:
+        return None
+    wh = Warehouse.objects.filter(workspace=workspace, id=pk).first()
+    if wh is None:
+        raise CrmDomainError('Selected warehouse was not found in this workspace.', status_code=400)
+    if not wh.is_active:
+        raise CrmDomainError(f'Warehouse "{wh.name}" is inactive. Select an active warehouse.', status_code=400)
+    return wh
+
+
 def prepare_line_item_values(
     workspace,
     user,
     payload: dict,
     *,
     existing: LineItem | None = None,
+    is_invoice_line: bool = False,
 ) -> dict:
     """Validate and compute normalized fields for a LineItem on a Deal or Draft Invoice."""
     product_required = (
         is_table_enabled(workspace, 'product')
         and is_table_enabled(workspace, 'line_item')
     )
+    inventory_enabled = is_inventory_enabled(workspace)
 
     if 'product_id' in payload or 'product' in payload:
         raw_prod = payload['product_id'] if 'product_id' in payload else payload['product']
@@ -237,6 +273,31 @@ def prepare_line_item_values(
 
     if product_required and product is None:
         raise CrmDomainError('Select a Product for each line item.', status_code=400)
+
+    warehouse = None
+    warehouse_name = ''
+    has_wh_key = 'warehouse_id' in payload or 'warehouse' in payload
+    if is_invoice_line and inventory_enabled and product is not None:
+        if has_wh_key:
+            raw_wh = payload['warehouse_id'] if 'warehouse_id' in payload else payload['warehouse']
+            warehouse = resolve_warehouse_for_line(workspace, raw_wh)
+        elif existing is not None:
+            warehouse = existing.warehouse
+            if warehouse is not None and not warehouse.is_active:
+                raise CrmDomainError(
+                    f'Warehouse "{warehouse.name}" is inactive. Select an active warehouse.',
+                    status_code=400,
+                )
+        if warehouse is None:
+            raise CrmDomainError(
+                'Select an active warehouse for each product line item.',
+                status_code=400,
+            )
+        warehouse_name = warehouse.name
+    elif has_wh_key:
+        raw_wh = payload['warehouse_id'] if 'warehouse_id' in payload else payload['warehouse']
+        if raw_wh not in (None, '') and not inventory_enabled:
+            raise CrmDomainError('Warehouses are not enabled in this workspace.', status_code=400)
 
     raw_desc = payload.get('description')
     if raw_desc is not None:
@@ -293,6 +354,8 @@ def prepare_line_item_values(
         'product': product,
         'product_name': product_name,
         'product_sku': product_sku,
+        'warehouse': warehouse,
+        'warehouse_name': warehouse_name,
         'description': description,
         'quantity': quantity,
         'unit_price': unit_price,
@@ -420,7 +483,7 @@ def replace_invoice_line_items(
     for position, raw_item in enumerate(raw_items, start=1):
         if not isinstance(raw_item, dict):
             raise CrmDomainError('Each line item must be a JSON object.', status_code=400)
-        vals = prepare_line_item_values(workspace, user, raw_item)
+        vals = prepare_line_item_values(workspace, user, raw_item, is_invoice_line=True)
         created_items.append(
             LineItem(
                 workspace=workspace,
@@ -444,7 +507,7 @@ def replace_invoice_line_items(
 
 
 def issue_invoice_record(workspace, user, invoice_id: int) -> dict:
-    """Transition a Draft invoice to Issued (without touching warehouse stock in S3.1)."""
+    """Transition a Draft invoice to Issued and deduct stock from each line's chosen warehouse."""
     from .crm_service import ensure_object_permission, get_crm_record_detail
 
     ensure_object_permission(user, workspace, 'invoice', 'update')
@@ -485,6 +548,8 @@ def issue_invoice_record(workspace, user, invoice_id: int) -> dict:
                 status_code=400,
             )
 
+        deduct_stock_for_invoice(invoice, user)
+
         old_status = invoice.status
         now = timezone.now()
         invoice.invoice_status = issued_status
@@ -513,7 +578,7 @@ def issue_invoice_record(workspace, user, invoice_id: int) -> dict:
 
 
 def void_invoice_record(workspace, user, invoice_id: int) -> dict:
-    """Void a Draft or unpaid Issued invoice; refuses voiding when active payments exist."""
+    """Void a Draft or unpaid Issued invoice (restores deducted stock; refuses if active payments exist)."""
     from .crm_service import ensure_object_permission, get_crm_record_detail
 
     ensure_object_permission(user, workspace, 'invoice', 'update')
@@ -539,7 +604,14 @@ def void_invoice_record(workspace, user, invoice_id: int) -> dict:
             invoice=invoice,
             status=Payment.STATUS_RECORDED,
         ).exists()
-        if has_active_payments or (invoice.amount_paid or Decimal('0.00')) > Decimal('0.00'):
+        if (
+            invoice.status_category in (
+                InvoiceStatus.CATEGORY_PARTIALLY_PAID,
+                InvoiceStatus.CATEGORY_PAID,
+            )
+            or has_active_payments
+            or (invoice.amount_paid or Decimal('0.00')) > Decimal('0.00')
+        ):
             raise CrmDomainError(
                 f'Cannot void invoice {invoice.invoice_number} while active payments exist. Reverse recorded payments first.',
                 status_code=409,
@@ -551,6 +623,8 @@ def void_invoice_record(workspace, user, invoice_id: int) -> dict:
                 'Configure a Void-category invoice status in Settings before voiding invoices.',
                 status_code=400,
             )
+
+        restore_stock_for_invoice(invoice, user)
 
         old_status = invoice.status
         now = timezone.now()
