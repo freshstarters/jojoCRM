@@ -65,8 +65,15 @@ SEARCH_OBJECT_REGISTRY: tuple[SearchObjectSpec, ...] = (
     SearchObjectSpec('invoice', 'invoicing', 'INV'),
     SearchObjectSpec('payment', 'invoicing', 'PAY'),
     SearchObjectSpec('contract', 'contracts', 'CTR'),
+    SearchObjectSpec('customer_subscription', 'invoicing', 'SUB'),
     SearchObjectSpec('activity', None, 'ACT'),
 )
+
+SEARCH_SUBTAB_BY_KEY: dict[str, str] = {
+    'invoice': 'invoices',
+    'payment': 'payments',
+    'customer_subscription': 'subscriptions',
+}
 
 SEARCH_SPEC_BY_KEY: dict[str, SearchObjectSpec] = {
     spec.key: spec for spec in SEARCH_OBJECT_REGISTRY
@@ -390,6 +397,31 @@ def _build_object_search_queryset(
             query_text=query_text,
         )
 
+    elif object_key == 'customer_subscription':
+        for field in ('interval', 'status', 'notes'):
+            if _is_field_visible(user, workspace, 'customer_subscription', field):
+                search_q |= Q(**{f'{field}__icontains': query_text})
+        search_q |= _build_related_name_q(
+            workspace,
+            user,
+            owner_object_key='customer_subscription',
+            rel_field='account',
+            target_object_key='account',
+            enabled_keys=enabled_keys,
+            readable_keys=readable_keys,
+            query_text=query_text,
+        )
+        search_q |= _build_related_name_q(
+            workspace,
+            user,
+            owner_object_key='customer_subscription',
+            rel_field='product',
+            target_object_key='product',
+            enabled_keys=enabled_keys,
+            readable_keys=readable_keys,
+            query_text=query_text,
+        )
+
     elif object_key == 'activity':
         for field in ('summary', 'activity_type'):
             if _is_field_visible(user, workspace, 'activity', field):
@@ -664,6 +696,42 @@ def _serialize_search_hit(
                 else 'neutral'
             )
 
+    elif object_key == 'customer_subscription':
+        acc_name = _visible_account_name(
+            record,
+            'customer_subscription',
+            user=user,
+            workspace=workspace,
+            readable_keys=readable_keys,
+        )
+        if acc_name:
+            subtitle_parts.append(acc_name)
+        if (
+            'product' in readable_keys
+            and _is_field_visible(user, workspace, 'customer_subscription', 'product')
+            and record.product_id
+            and record.product
+            and user_can_see_record(user, workspace, record.product)
+        ):
+            subtitle_parts.append(
+                _get_visible_record_label(record.product, 'product', user=user, workspace=workspace)
+            )
+        elif _is_field_visible(user, workspace, 'customer_subscription', 'product') and record.product_name:
+            subtitle_parts.append(record.product_name)
+        if _is_field_visible(user, workspace, 'customer_subscription', 'amount'):
+            subtitle_parts.append(f'GHS {record.amount:,.2f}')
+        if _is_field_visible(user, workspace, 'customer_subscription', 'interval') and record.interval:
+            subtitle_parts.append(f'{record.interval}ly')
+        if _is_field_visible(user, workspace, 'customer_subscription', 'status') and record.status:
+            badge = record.status
+            badge_tone = (
+                'success'
+                if record.status == 'Active'
+                else 'danger'
+                if record.status == 'Cancelled'
+                else 'warn'
+            )
+
     elif object_key == 'activity':
         parent_key = record.target_object_type
         parent_spec = SEARCH_SPEC_BY_KEY.get(parent_key)
@@ -694,6 +762,7 @@ def _serialize_search_hit(
         'updated_at': record.updated_at.isoformat(),
         'inspect_object_type': inspect_object_type,
         'inspect_pane_id': inspect_pane_id,
+        'inspect_subtab_id': SEARCH_SUBTAB_BY_KEY.get(inspect_object_type, '') if inspect_pane_id else '',
         'inspect_record_id': inspect_record_id,
     }
 

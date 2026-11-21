@@ -19,6 +19,7 @@ from ..models import (
     AuditLog,
     Contact,
     Contract,
+    CustomerSubscription,
     Deal,
     Invoice,
     InvoiceStatus,
@@ -130,6 +131,10 @@ OBJECT_KEY_ALIASES: dict[str, str] = {
     'payments': 'payment',
     'contract': 'contract',
     'contracts': 'contract',
+    'customer_subscription': 'customer_subscription',
+    'customer_subscriptions': 'customer_subscription',
+    'subscription': 'customer_subscription',
+    'subscriptions': 'customer_subscription',
 }
 
 RECORD_CODE_PREFIXES: dict[str, str] = {
@@ -147,6 +152,7 @@ RECORD_CODE_PREFIXES: dict[str, str] = {
     'invoice': 'INV',
     'payment': 'PAY',
     'contract': 'CTR',
+    'customer_subscription': 'SUB',
 }
 
 CRM_MODELS_BY_KEY = {
@@ -164,6 +170,7 @@ CRM_MODELS_BY_KEY = {
     'invoice': Invoice,
     'payment': Payment,
     'contract': Contract,
+    'customer_subscription': CustomerSubscription,
 }
 
 
@@ -671,6 +678,12 @@ def get_record_label(record, object_key: str) -> str:
         return record.reason
     if object_key == 'invoice':
         return record.invoice_number
+    if object_key == 'customer_subscription':
+        acc_label = record.account.name if record.account_id and record.account else record.account_name
+        prod_label = record.product.name if record.product_id and record.product else record.product_name
+        if acc_label and prod_label:
+            return f'{acc_label} · {prod_label}'
+        return acc_label or prod_label or f'SUB-{record.id}'
     if object_key == 'line_item':
         return record.product_name or record.description or f'Line #{record.id}'
     if object_key == 'payment':
@@ -1352,6 +1365,17 @@ def serialize_crm_record(
                 'balance_due': f'{record.balance_due:.2f}',
                 'notes': record.notes,
                 'stock_deducted': bool(record.stock_deducted),
+                'source_subscription_id': record.source_subscription_id,
+                'source_subscription': (
+                    {'id': record.source_subscription_id, 'code': f'SUB-{record.source_subscription_id}'}
+                    if record.source_subscription_id and _is_field_visible(user, ws, 'invoice', 'status')
+                    else None
+                ),
+                'subscription_period_date': (
+                    record.subscription_period_date.isoformat()
+                    if record.subscription_period_date
+                    else None
+                ),
                 'warehouse_summary': warehouse_summary,
                 'issued_at': record.issued_at.isoformat() if record.issued_at else None,
                 'voided_at': record.voided_at.isoformat() if record.voided_at else None,
@@ -1518,6 +1542,23 @@ def serialize_crm_record(
                 status=Payment.STATUS_RECORDED,
             ).exists()
             data['can_edit_lines'] = record.status_category == InvoiceStatus.CATEGORY_DRAFT
+            if record.source_subscription_id:
+                data['subscription_lines'] = [
+                    {
+                        'id': li.id,
+                        'product_id': li.product_id,
+                        'product_name': li.product_name,
+                        'quantity': f'{li.quantity:.2f}',
+                        'line_total': f'{li.line_total:.2f}',
+                        'warehouse_id': li.warehouse_id,
+                        'warehouse_name': (
+                            li.warehouse.name if li.warehouse_id and li.warehouse else li.warehouse_name
+                        ),
+                    }
+                    for li in LineItem.objects.filter(workspace=ws, invoice=record)
+                    .select_related('warehouse')
+                    .order_by('position', 'id')[:50]
+                ]
             data['can_issue'] = record.status_category == InvoiceStatus.CATEGORY_DRAFT
             data['can_record_payment'] = (
                 record.status_category in (
@@ -1641,6 +1682,20 @@ def _serialize_linked_records(record, object_key: str, *, user, workspace) -> di
             item['renewal_date'] = ctr.renewal_date.isoformat() if ctr.renewal_date else None
         return item
 
+    def _linked_subscription_item(sub: CustomerSubscription) -> dict:
+        item = {
+            'id': sub.id,
+            'code': f'SUB-{sub.id}',
+            'label': _get_visible_record_label(sub, 'customer_subscription', user=user, workspace=workspace),
+        }
+        if get_field_right(user, workspace, 'customer_subscription', 'status') != FIELD_RIGHT_HIDDEN:
+            item['status'] = sub.status
+        if get_field_right(user, workspace, 'customer_subscription', 'interval') != FIELD_RIGHT_HIDDEN:
+            item['interval'] = sub.interval
+        if get_field_right(user, workspace, 'customer_subscription', 'amount') != FIELD_RIGHT_HIDDEN:
+            item['amount'] = f'{sub.amount:.2f}'
+        return item
+
     if object_key == 'account':
         _attach_source_leads(linked, record, user=user, workspace=workspace)
         if _is_enabled_and_readable(user, workspace, 'contact'):
@@ -1662,6 +1717,11 @@ def _serialize_linked_records(record, object_key: str, *, user, workspace) -> di
             linked['contracts'] = [
                 _linked_contract_item(ctr)
                 for ctr in record.contracts.filter(workspace=workspace).filter(vis_q).order_by('-start_date', '-id')[:50]
+            ]
+        if _is_enabled_and_readable(user, workspace, 'customer_subscription'):
+            linked['customer_subscriptions'] = [
+                _linked_subscription_item(sub)
+                for sub in record.customer_subscriptions.select_related('account', 'product').filter(workspace=workspace).filter(vis_q).order_by('next_billing_date', '-id')[:50]
             ]
         if _is_enabled_and_readable(user, workspace, 'job'):
             linked['jobs'] = [
@@ -1754,6 +1814,14 @@ def _serialize_linked_records(record, object_key: str, *, user, workspace) -> di
             if deal_ref is not None:
                 linked['deal'] = deal_ref
                 linked['deals'] = [deal_ref]
+        if (
+            object_key == 'invoice'
+            and getattr(record, 'source_subscription_id', None)
+            and record.source_subscription is not None
+            and user_can_see_record(user, workspace, record.source_subscription)
+            and _is_enabled_and_readable(user, workspace, 'customer_subscription')
+        ):
+            linked['customer_subscription'] = _linked_subscription_item(record.source_subscription)
         if record.account_id and _is_enabled_and_readable(user, workspace, 'account'):
             acc_ref = _serialize_account_ref(record.account, user=user, workspace=workspace)
             if acc_ref is not None:
@@ -1768,6 +1836,13 @@ def _serialize_linked_records(record, object_key: str, *, user, workspace) -> di
             con_ref = _serialize_contact_ref(record.contact, user=user, workspace=workspace)
             if con_ref is not None:
                 linked['contact'] = con_ref
+
+    elif object_key == 'product':
+        if _is_enabled_and_readable(user, workspace, 'customer_subscription'):
+            linked['customer_subscriptions'] = [
+                _linked_subscription_item(sub)
+                for sub in record.customer_subscriptions.select_related('account', 'product').filter(workspace=workspace).filter(vis_q).order_by('next_billing_date', '-id')[:50]
+            ]
 
     return linked
 
@@ -1902,7 +1977,7 @@ def _build_base_queryset(workspace, object_key: str, *, user=None):
         qs = qs.select_related('product', 'warehouse', 'deal', 'invoice', 'contract')
     elif object_key == 'invoice':
         qs = (
-            qs.select_related('account', 'contact', 'source_deal', 'invoice_status')
+            qs.select_related('account', 'contact', 'source_deal', 'source_subscription', 'invoice_status')
             .prefetch_related('line_items__warehouse')
             .annotate(line_items_count=Count('line_items', distinct=True))
         )
@@ -1913,6 +1988,8 @@ def _build_base_queryset(workspace, object_key: str, *, user=None):
             qs.select_related('account', 'contact', 'source_deal')
             .annotate(line_items_count=Count('line_items', distinct=True))
         )
+    elif object_key == 'customer_subscription':
+        qs = qs.select_related('account', 'product', 'warehouse')
     elif object_key == 'activity':
         qs = qs.select_related('assignee')
     return qs
@@ -4493,6 +4570,7 @@ def _compute_crm_options(workspace, user) -> dict:
         _is_enabled_and_readable(user, workspace, 'inventory')
         or _is_enabled_and_readable(user, workspace, 'invoice')
         or _is_enabled_and_readable(user, workspace, 'line_item')
+        or _is_enabled_and_readable(user, workspace, 'customer_subscription')
     ):
         warehouses = [
             serialize_warehouse_ref(wh)

@@ -11,7 +11,7 @@ from ..models import (
     AuditLog,
     Contact,
     Contract,
-    Deal,
+    CustomerSubscription,    Deal,
     Invoice,
     Job,
     Lead,
@@ -76,6 +76,7 @@ S2_4_CONFIGURABLE_OBJECT_KEYS: tuple[str, ...] = (
     'invoice',
     'payment',
     'contract',
+    'customer_subscription',
 )
 ALL_OBJECT_KEYS: tuple[str, ...] = tuple(obj.key for obj in ALL_OBJECTS)
 
@@ -279,6 +280,17 @@ OBJECT_FIELD_SCHEMAS: dict[str, tuple[FieldSchema, ...]] = {
         FieldSchema('value', 'Value (GHS)', ('value',), ('value',)),
         FieldSchema('notes', 'Notes', ('notes',), ('notes',)),
     ),
+    'customer_subscription': (
+        FieldSchema('account', 'Account', ('account_id', 'account'), ('account_id', 'account', 'account_name')),
+        FieldSchema('product', 'Product', ('product_id', 'product'), ('product_id', 'product', 'product_name', 'product_sku')),
+        FieldSchema('quantity', 'Quantity', ('quantity',), ('quantity',)),
+        FieldSchema('amount', 'Amount (GHS)', ('amount',), ('amount',)),
+        FieldSchema('interval', 'Interval', ('interval',), ('interval',)),
+        FieldSchema('status', 'Status', ('status',), ('status',)),
+        FieldSchema('next_billing_date', 'Next billing date', ('next_billing_date',), ('next_billing_date',)),
+        FieldSchema('warehouse', 'Warehouse', ('warehouse_id', 'warehouse'), ('warehouse_id', 'warehouse_name')),
+        FieldSchema('notes', 'Notes', ('notes',), ('notes',)),
+    ),
 }
 
 PRIMARY_LABEL_FIELD_BY_OBJECT: dict[str, str] = {
@@ -296,6 +308,7 @@ PRIMARY_LABEL_FIELD_BY_OBJECT: dict[str, str] = {
     'invoice': 'invoice_number',
     'payment': 'reference',
     'contract': 'title',
+    'customer_subscription': 'account_name',
 }
 
 _SHARED_RECORD_MODELS = (
@@ -313,6 +326,7 @@ _SHARED_RECORD_MODELS = (
     ('invoice', Invoice),
     ('payment', Payment),
     ('contract', Contract),
+    ('customer_subscription', CustomerSubscription),
 )
 
 

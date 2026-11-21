@@ -12,6 +12,7 @@ from ..models import (
     AuditLog,
     Contact,
     Contract,
+    CustomerSubscription,
     Deal,
     InventoryStock,
     Invoice,
@@ -208,6 +209,15 @@ def assert_product_can_be_deleted(workspace, product: Product) -> None:
             f'Cannot delete Product "{product.name}" because it is referenced by one or more contracts.',
             status_code=409,
         )
+    if CustomerSubscription.objects.filter(
+        workspace=workspace,
+        product=product,
+        status=CustomerSubscription.STATUS_ACTIVE,
+    ).exists():
+        raise CrmDomainError(
+            f'Cannot delete Product "{product.name}" because it is referenced by an active customer subscription.',
+            status_code=409,
+        )
     if InventoryStock.objects.filter(
         workspace=workspace,
         product=product,
@@ -234,6 +244,15 @@ def assert_account_can_be_deleted(workspace, account: Account) -> None:
     if Contract.objects.filter(workspace=workspace, account=account).exists():
         raise CrmDomainError(
             f'Cannot delete Account "{account.name}" because it is referenced by one or more contracts.',
+            status_code=409,
+        )
+    if CustomerSubscription.objects.filter(
+        workspace=workspace,
+        account=account,
+        status=CustomerSubscription.STATUS_ACTIVE,
+    ).exists():
+        raise CrmDomainError(
+            f'Cannot delete Account "{account.name}" because it is referenced by an active customer subscription.',
             status_code=409,
         )
 

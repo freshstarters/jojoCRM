@@ -65,6 +65,13 @@ INSPECTABLE_CRM_PANE_BY_KEY: dict[str, str] = {
     'invoice': 'invoicing',
     'payment': 'invoicing',
     'contract': 'contracts',
+    'customer_subscription': 'invoicing',
+}
+
+INSPECTABLE_CRM_SUBTAB_BY_KEY: dict[str, str] = {
+    'invoice': 'invoices',
+    'payment': 'payments',
+    'customer_subscription': 'subscriptions',
 }
 
 RECORD_CODE_PREFIX_BY_KEY: dict[str, str] = {
@@ -82,6 +89,7 @@ RECORD_CODE_PREFIX_BY_KEY: dict[str, str] = {
     'invoice': 'INV',
     'payment': 'PAY',
     'contract': 'CTR',
+    'customer_subscription': 'SUB',
     'inventory': 'STK',
     'warehouse': 'WH',
     'stock_transfer': 'XFR',
@@ -102,6 +110,9 @@ AUDIT_OBJECT_TYPE_ALIASES: dict[str, str] = {
     'invoices': 'invoice',
     'payments': 'payment',
     'contracts': 'contract',
+    'customer_subscriptions': 'customer_subscription',
+    'subscriptions': 'customer_subscription',
+    'subscription': 'customer_subscription',
     'warehouses': 'warehouse',
     'stock_transfers': 'stock_transfer',
     'transfers': 'stock_transfer',
@@ -226,6 +237,7 @@ def _get_crm_models_by_key():
         Appointment,
         Contact,
         Contract,
+        CustomerSubscription,
         Deal,
         Invoice,
         Job,
@@ -252,6 +264,7 @@ def _get_crm_models_by_key():
         'invoice': Invoice,
         'payment': Payment,
         'contract': Contract,
+        'customer_subscription': CustomerSubscription,
     }
 
 
@@ -381,6 +394,7 @@ def _build_scoped_audit_queryset(workspace, user):
         'invoice',
         'payment',
         'contract',
+        'customer_subscription',
     ):
         if obj_key not in readable_crm_keys:
             continue
@@ -582,6 +596,7 @@ def _serialize_scoped_audit_entry(
     )
     payload['can_inspect'] = can_inspect
     payload['inspect_pane_id'] = INSPECTABLE_CRM_PANE_BY_KEY[obj_type] if can_inspect else None
+    payload['inspect_subtab_id'] = INSPECTABLE_CRM_SUBTAB_BY_KEY.get(obj_type, '') if can_inspect else ''
     return payload
 
 
@@ -601,6 +616,7 @@ def _build_available_object_types(workspace, scope_ctx: dict, *, user=None) -> l
         'invoice',
         'payment',
         'contract',
+        'customer_subscription',
         'job',
         'appointment',
         'visit',

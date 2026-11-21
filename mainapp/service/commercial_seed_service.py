@@ -6,6 +6,7 @@ from django.utils import timezone
 from ..models import (
     AuditLog,
     Contract,
+    CustomerSubscription,
     InventoryStock,
     Invoice,
     InvoiceStatus,
@@ -126,6 +127,7 @@ def seed_commercial_demo_data(ctx: DemoSeedContext) -> dict[str, int]:
     created_invoices = 0
     created_payments = 0
     created_contracts = 0
+    created_subscriptions = 0
     created_line_items = 0
 
     products: list[Product] = []
@@ -545,6 +547,60 @@ def seed_commercial_demo_data(ctx: DemoSeedContext) -> dict[str, int]:
         )
         created_transfers += 2
 
+    if (
+        'customer_subscription' in enabled
+        and accounts
+        and products
+        and not CustomerSubscription.objects.filter(workspace=ws).exists()
+    ):
+        default_wh = warehouses[0] if warehouses else None
+        sub_specs = [
+            ('week', Decimal('1.00'), CustomerSubscription.STATUS_ACTIVE, 3, 'Weekly care & supply schedule.'),
+            ('month', Decimal('2.00'), CustomerSubscription.STATUS_ACTIVE, 7, 'Monthly recurring wellness plan.'),
+            ('year', Decimal('1.00'), CustomerSubscription.STATUS_PAUSED, 45, 'Annual preventive screening plan.'),
+        ]
+        for idx, (interval, qty, status_val, next_delta, note_text) in enumerate(sub_specs):
+            acc = _acct(idx)
+            prod = products[idx % len(products)]
+            if acc is None:
+                continue
+            amount = (prod.unit_price * qty).quantize(Decimal('0.01'))
+            sub = CustomerSubscription.objects.create(
+                workspace=ws,
+                owner=owner,
+                created_by=owner,
+                visibility='workspace',
+                account=acc,
+                account_name=acc.name,
+                product=prod,
+                product_name=prod.name,
+                product_sku=prod.sku,
+                warehouse=default_wh,
+                warehouse_name=default_wh.name if default_wh else '',
+                quantity=qty,
+                amount=amount,
+                interval=interval,
+                status=status_val,
+                start_date=today - timedelta(days=14),
+                next_billing_date=today + timedelta(days=next_delta),
+                notes=note_text,
+            )
+            created_subscriptions += 1
+            record_audit_event(
+                workspace=ws,
+                object_type='customer_subscription',
+                object_id=sub.id,
+                record_label=f'SUB-{sub.id}',
+                action=AuditLog.ACTION_CREATE,
+                field_name='record',
+                previous_value=None,
+                new_value=f'SUB-{sub.id} {acc.name} / {prod.name}',
+                actor_kind=AuditLog.ACTOR_KIND_PERSON,
+                actor_user=owner,
+                record=sub,
+                created_at=now - timedelta(days=7),
+            )
+
     return {
         'products': created_products,
         'warehouses': created_warehouses,
@@ -553,6 +609,7 @@ def seed_commercial_demo_data(ctx: DemoSeedContext) -> dict[str, int]:
         'invoices': created_invoices,
         'payments': created_payments,
         'contracts': created_contracts,
+        'customer_subscriptions': created_subscriptions,
         'line_items': created_line_items,
     }
 
