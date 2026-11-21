@@ -18,6 +18,7 @@ from ..models import (
     Appointment,
     AuditLog,
     Contact,
+    Contract,
     Deal,
     Invoice,
     InvoiceStatus,
@@ -56,6 +57,7 @@ from .commercial_service import (
     recalculate_deal_amount,
     recalculate_invoice_totals_and_status,
     reject_forbidden_card_fields,
+    replace_contract_line_items,
     replace_invoice_line_items,
 )
 from .inventory_service import (
@@ -126,6 +128,8 @@ OBJECT_KEY_ALIASES: dict[str, str] = {
     'invoices': 'invoice',
     'payment': 'payment',
     'payments': 'payment',
+    'contract': 'contract',
+    'contracts': 'contract',
 }
 
 RECORD_CODE_PREFIXES: dict[str, str] = {
@@ -142,6 +146,7 @@ RECORD_CODE_PREFIXES: dict[str, str] = {
     'line_item': 'LI',
     'invoice': 'INV',
     'payment': 'PAY',
+    'contract': 'CTR',
 }
 
 CRM_MODELS_BY_KEY = {
@@ -158,6 +163,7 @@ CRM_MODELS_BY_KEY = {
     'line_item': LineItem,
     'invoice': Invoice,
     'payment': Payment,
+    'contract': Contract,
 }
 
 
@@ -411,6 +417,7 @@ REQUIRED_CREATE_FIELDS_BY_OBJECT: dict[str, tuple[str, ...]] = {
     'line_item': ('quantity',),
     'invoice': ('issue_date', 'due_date'),
     'payment': ('invoice', 'amount', 'payment_date'),
+    'contract': ('title', 'account', 'contact', 'start_date', 'end_date'),
 }
 
 FORBIDDEN_VISIT_CLINICAL_KEYS: frozenset[str] = frozenset(
@@ -658,7 +665,7 @@ def get_record_label(record, object_key: str) -> str:
     """Return a concise human-readable label for a CRM record."""
     if object_key in ('account', 'contact', 'lead', 'product'):
         return record.name
-    if object_key in ('deal', 'job', 'appointment', 'ticket'):
+    if object_key in ('deal', 'job', 'appointment', 'ticket', 'contract'):
         return record.title
     if object_key == 'visit':
         return record.reason
@@ -1285,6 +1292,7 @@ def serialize_crm_record(
                 'description': record.description,
                 'deal_id': record.deal_id,
                 'invoice_id': record.invoice_id,
+                'contract_id': record.contract_id,
                 'quantity': f'{record.quantity:.2f}',
                 'unit_price': f'{record.unit_price:.2f}',
                 'line_total': f'{record.line_total:.2f}',
@@ -1368,6 +1376,32 @@ def serialize_crm_record(
                 'notes': record.notes,
             }
         )
+    elif object_key == 'contract':
+        account_ref = _serialize_account_ref(record.account, user=user, workspace=ws)
+        contact_ref = _serialize_contact_ref(record.contact, user=user, workspace=ws)
+        deal_ref = _serialize_deal_ref(record.source_deal, user=user, workspace=ws)
+        data.update(
+            {
+                'title': record.title,
+                'account_id': account_ref['id'] if account_ref else None,
+                'account': account_ref,
+                'contact_id': contact_ref['id'] if contact_ref else None,
+                'contact': contact_ref,
+                'source_deal_id': deal_ref['id'] if deal_ref else None,
+                'source_deal': deal_ref,
+                'status': record.status,
+                'start_date': record.start_date.isoformat() if record.start_date else None,
+                'end_date': record.end_date.isoformat() if record.end_date else None,
+                'renewal_date': record.renewal_date.isoformat() if record.renewal_date else None,
+                'value': f'{record.value:.2f}',
+                'notes': record.notes,
+                'line_items_count': getattr(
+                    record,
+                    'line_items_count',
+                    record.line_items.count(),
+                ),
+            }
+        )
     elif object_key == 'activity':
         data.update(
             {
@@ -1422,23 +1456,38 @@ def serialize_crm_record(
 
         data['linked_records'] = _serialize_linked_records(record, object_key, user=user, workspace=ws)
 
-        if object_key in ('deal', 'invoice'):
+        if object_key in ('deal', 'invoice', 'contract'):
             can_read_lines = _is_enabled_and_readable(user, ws, 'line_item')
             data['line_items_readable'] = can_read_lines
             if can_read_lines:
-                parent_filter = {'deal': record} if object_key == 'deal' else {'invoice': record}
+                parent_filter = (
+                    {'deal': record}
+                    if object_key == 'deal'
+                    else {'invoice': record}
+                    if object_key == 'invoice'
+                    else {'contract': record}
+                )
                 lines_qs = (
                     LineItem.objects.filter(workspace=ws, **parent_filter)
                     .filter(build_record_visibility_q(user, ws))
                     .select_related('product', 'warehouse', 'owner', 'created_by', 'shared_role')
                     .order_by('position', 'id')
                 )
-                data['line_items'] = [
+                serialized_lines = [
                     serialize_crm_record(li, 'line_item', user=user, workspace=ws)
                     for li in lines_qs[:200]
                 ]
+                data['line_items'] = serialized_lines
+                if object_key == 'contract':
+                    lines_sum = sum(
+                        (Decimal(str(item.get('line_total') or '0.00')) for item in serialized_lines),
+                        Decimal('0.00'),
+                    )
+                    data['line_items_total'] = f'{lines_sum:.2f}'
             else:
                 data['line_items'] = []
+                if object_key == 'contract':
+                    data['line_items_total'] = '0.00'
 
         if object_key == 'product':
             can_read_inv = _is_enabled_and_readable(user, ws, 'inventory')
@@ -1579,6 +1628,19 @@ def _serialize_linked_records(record, object_key: str, *, user, workspace) -> di
             item['balance_due'] = f'{inv.balance_due:.2f}'
         return item
 
+    def _linked_contract_item(ctr: Contract) -> dict:
+        item = {
+            'id': ctr.id,
+            'title': _get_visible_record_label(ctr, 'contract', user=user, workspace=workspace),
+        }
+        if get_field_right(user, workspace, 'contract', 'status') != FIELD_RIGHT_HIDDEN:
+            item['status'] = ctr.status
+        if get_field_right(user, workspace, 'contract', 'value') != FIELD_RIGHT_HIDDEN:
+            item['value'] = f'{ctr.value:.2f}'
+        if get_field_right(user, workspace, 'contract', 'renewal_date') != FIELD_RIGHT_HIDDEN:
+            item['renewal_date'] = ctr.renewal_date.isoformat() if ctr.renewal_date else None
+        return item
+
     if object_key == 'account':
         _attach_source_leads(linked, record, user=user, workspace=workspace)
         if _is_enabled_and_readable(user, workspace, 'contact'):
@@ -1595,6 +1657,11 @@ def _serialize_linked_records(record, object_key: str, *, user, workspace) -> di
             linked['invoices'] = [
                 _linked_invoice_item(inv)
                 for inv in record.invoices.select_related('invoice_status').filter(workspace=workspace).filter(vis_q).order_by('-issue_date', '-id')[:50]
+            ]
+        if _is_enabled_and_readable(user, workspace, 'contract'):
+            linked['contracts'] = [
+                _linked_contract_item(ctr)
+                for ctr in record.contracts.filter(workspace=workspace).filter(vis_q).order_by('-start_date', '-id')[:50]
             ]
         if _is_enabled_and_readable(user, workspace, 'job'):
             linked['jobs'] = [
@@ -1622,6 +1689,11 @@ def _serialize_linked_records(record, object_key: str, *, user, workspace) -> di
             linked['invoices'] = [
                 _linked_invoice_item(inv)
                 for inv in record.invoices.select_related('invoice_status').filter(workspace=workspace).filter(vis_q).order_by('-issue_date', '-id')[:50]
+            ]
+        if _is_enabled_and_readable(user, workspace, 'contract'):
+            linked['contracts'] = [
+                _linked_contract_item(ctr)
+                for ctr in record.contracts.filter(workspace=workspace).filter(vis_q).order_by('-start_date', '-id')[:50]
             ]
         if _is_enabled_and_readable(user, workspace, 'job'):
             linked['jobs'] = [
@@ -1659,7 +1731,7 @@ def _serialize_linked_records(record, object_key: str, *, user, workspace) -> di
                 linked['deal'] = deal_ref
                 linked['deals'] = [deal_ref]
 
-    elif object_key in ('deal', 'job', 'ticket', 'invoice'):
+    elif object_key in ('deal', 'job', 'ticket', 'invoice', 'contract'):
         if object_key == 'deal':
             _attach_source_leads(linked, record, user=user, workspace=workspace)
             if _is_enabled_and_readable(user, workspace, 'invoice'):
@@ -1667,12 +1739,17 @@ def _serialize_linked_records(record, object_key: str, *, user, workspace) -> di
                     _linked_invoice_item(inv)
                     for inv in record.invoices.select_related('invoice_status').filter(workspace=workspace).filter(vis_q).order_by('-issue_date', '-id')[:50]
                 ]
+            if _is_enabled_and_readable(user, workspace, 'contract'):
+                linked['contracts'] = [
+                    _linked_contract_item(ctr)
+                    for ctr in record.contracts.filter(workspace=workspace).filter(vis_q).order_by('-start_date', '-id')[:50]
+                ]
             if _is_enabled_and_readable(user, workspace, 'job'):
                 linked['jobs'] = [
                     _linked_job_item(j)
                     for j in record.jobs.filter(workspace=workspace).filter(vis_q).order_by('-updated_at', '-id')[:50]
                 ]
-        elif object_key in ('job', 'invoice') and getattr(record, 'source_deal_id', None) and _is_enabled_and_readable(user, workspace, 'deal'):
+        elif object_key in ('job', 'invoice', 'contract') and getattr(record, 'source_deal_id', None) and _is_enabled_and_readable(user, workspace, 'deal'):
             deal_ref = _serialize_deal_ref(record.source_deal, user=user, workspace=workspace)
             if deal_ref is not None:
                 linked['deal'] = deal_ref
@@ -1822,7 +1899,7 @@ def _build_base_queryset(workspace, object_key: str, *, user=None):
     elif object_key == 'ticket':
         qs = qs.select_related('account', 'contact', 'assignee')
     elif object_key == 'line_item':
-        qs = qs.select_related('product', 'warehouse', 'deal', 'invoice')
+        qs = qs.select_related('product', 'warehouse', 'deal', 'invoice', 'contract')
     elif object_key == 'invoice':
         qs = (
             qs.select_related('account', 'contact', 'source_deal', 'invoice_status')
@@ -1831,6 +1908,11 @@ def _build_base_queryset(workspace, object_key: str, *, user=None):
         )
     elif object_key == 'payment':
         qs = qs.select_related('invoice', 'invoice__account', 'invoice__invoice_status')
+    elif object_key == 'contract':
+        qs = (
+            qs.select_related('account', 'contact', 'source_deal')
+            .annotate(line_items_count=Count('line_items', distinct=True))
+        )
     elif object_key == 'activity':
         qs = qs.select_related('assignee')
     return qs
@@ -2018,6 +2100,8 @@ def list_crm_records(
             qs = qs.filter(deal_id=_parse_fk_id(query_params.get('deal_id'), field_name='Deal'))
         if query_params.get('invoice_id'):
             qs = qs.filter(invoice_id=_parse_fk_id(query_params.get('invoice_id'), field_name='Invoice'))
+        if query_params.get('contract_id'):
+            qs = qs.filter(contract_id=_parse_fk_id(query_params.get('contract_id'), field_name='Contract'))
         if query_params.get('product_id') and _is_field_visible(user, workspace, 'line_item', 'product'):
             qs = qs.filter(product_id=_parse_fk_id(query_params.get('product_id'), field_name='Product'))
 
@@ -2084,6 +2168,30 @@ def list_crm_records(
         if method_filter and _is_field_visible(user, workspace, 'payment', 'method'):
             qs = qs.filter(method__iexact=method_filter)
 
+    elif object_key == 'contract':
+        if q:
+            search_q = Q()
+            if _is_field_visible(user, workspace, 'contract', 'title'):
+                search_q |= Q(title__icontains=q)
+            if _is_field_visible(user, workspace, 'contract', 'status'):
+                search_q |= Q(status__icontains=q)
+            if _is_field_visible(user, workspace, 'contract', 'notes'):
+                search_q |= Q(notes__icontains=q)
+            if _is_field_visible(user, workspace, 'contract', 'account') and _is_field_visible(user, workspace, 'account', 'name'):
+                search_q |= Q(account__name__icontains=q)
+            if _is_field_visible(user, workspace, 'contract', 'contact') and _is_field_visible(user, workspace, 'contact', 'name'):
+                search_q |= Q(contact__name__icontains=q)
+            qs = qs.filter(search_q) if search_q else qs.none()
+        status_filter = (query_params.get('status') or '').strip()
+        if status_filter and status_filter.upper() != 'ALL' and _is_field_visible(user, workspace, 'contract', 'status'):
+            qs = qs.filter(status__iexact=status_filter)
+        if query_params.get('account_id') and _is_field_visible(user, workspace, 'contract', 'account'):
+            qs = qs.filter(account_id=_parse_fk_id(query_params.get('account_id'), field_name='Account'))
+        if query_params.get('contact_id') and _is_field_visible(user, workspace, 'contract', 'contact'):
+            qs = qs.filter(contact_id=_parse_fk_id(query_params.get('contact_id'), field_name='Contact'))
+        if query_params.get('source_deal_id'):
+            qs = qs.filter(source_deal_id=_parse_fk_id(query_params.get('source_deal_id'), field_name='Deal'))
+
     elif object_key == 'activity':
         if q:
             if _is_field_visible(user, workspace, 'activity', 'summary'):
@@ -2107,7 +2215,7 @@ def list_crm_records(
         if query_params.get('assignee_id') and _is_field_visible(user, workspace, 'activity', 'assignee'):
             qs = qs.filter(assignee_id=_parse_fk_id(query_params.get('assignee_id'), field_name='Assignee'))
 
-    summary = _compute_list_summary(workspace, object_key, qs, user=user)
+    summary = _compute_list_summary(workspace, object_key, qs, user=user, query_params=query_params)
     total_count = qs.count()
     total_pages = max(1, math.ceil(total_count / page_size)) if total_count else 1
     offset = (page - 1) * page_size
@@ -2141,7 +2249,14 @@ def list_crm_records(
     }
 
 
-def _compute_list_summary(workspace, object_key: str, qs, *, user=None) -> dict:
+def _compute_list_summary(
+    workspace,
+    object_key: str,
+    qs,
+    *,
+    user=None,
+    query_params=None,
+) -> dict:
     if object_key == 'account':
         if not _is_field_visible(user, workspace, 'account', 'city'):
             return {'cities': [], 'city_counts': []}
@@ -2218,18 +2333,45 @@ def _compute_list_summary(workspace, object_key: str, qs, *, user=None) -> dict:
         status_vis = _is_field_visible(user, workspace, 'invoice', 'status')
         due_vis = _is_field_visible(user, workspace, 'invoice', 'due_date')
 
+        include_draft_void = str(
+            (query_params or {}).get('include_draft_void') or ''
+        ).strip().lower() in ('1', 'true', 'yes')
+
         clean_qs = Invoice.objects.filter(id__in=qs.values('id'))
-        agg = clean_qs.aggregate(
+        receivable_q = ~(
+            Q(invoice_status__category__in=(InvoiceStatus.CATEGORY_DRAFT, InvoiceStatus.CATEGORY_VOID))
+            | Q(invoice_status__isnull=True, status__iexact='Draft')
+            | Q(invoice_status__isnull=True, status__iexact='Void')
+        )
+        all_agg = clean_qs.aggregate(
             total_val=Sum('total_amount'),
             paid_val=Sum('amount_paid'),
         )
-        total_invoiced = (agg['total_val'] or Decimal('0.00')) if total_vis else None
-        total_collected = (agg['paid_val'] or Decimal('0.00')) if total_vis else None
-        total_outstanding = (
-            max(Decimal('0.00'), total_invoiced - total_collected)
-            if total_invoiced is not None and total_collected is not None
+        rec_agg = clean_qs.filter(receivable_q).aggregate(
+            total_val=Sum('total_amount'),
+            paid_val=Sum('amount_paid'),
+        )
+
+        rec_inv = (rec_agg['total_val'] or Decimal('0.00')) if total_vis else None
+        rec_paid = (rec_agg['paid_val'] or Decimal('0.00')) if total_vis else None
+        rec_out = (
+            max(Decimal('0.00'), rec_inv - rec_paid)
+            if rec_inv is not None and rec_paid is not None
             else None
         )
+
+        all_inv = (all_agg['total_val'] or Decimal('0.00')) if total_vis else None
+        all_paid = (all_agg['paid_val'] or Decimal('0.00')) if total_vis else None
+        all_out = (
+            max(Decimal('0.00'), all_inv - all_paid)
+            if all_inv is not None and all_paid is not None
+            else None
+        )
+
+        total_invoiced = all_inv if include_draft_void else rec_inv
+        total_collected = all_paid if include_draft_void else rec_paid
+        total_outstanding = all_out if include_draft_void else rec_out
+
         counts_by_id: dict[int, int] = {s.id: 0 for s in statuses}
         amounts_by_id: dict[int, Decimal] = {s.id: Decimal('0.00') for s in statuses}
         by_lower = {s.name.lower(): s for s in statuses}
@@ -2259,9 +2401,16 @@ def _compute_list_summary(workspace, object_key: str, qs, *, user=None) -> dict:
             else 0
         )
         return {
+            'include_draft_void': include_draft_void,
             'total_invoiced': f'{total_invoiced:.2f}' if total_invoiced is not None else None,
             'total_collected': f'{total_collected:.2f}' if total_collected is not None else None,
             'total_outstanding': f'{total_outstanding:.2f}' if total_outstanding is not None else None,
+            'receivable_total_invoiced': f'{rec_inv:.2f}' if rec_inv is not None else None,
+            'receivable_total_collected': f'{rec_paid:.2f}' if rec_paid is not None else None,
+            'receivable_total_outstanding': f'{rec_out:.2f}' if rec_out is not None else None,
+            'all_total_invoiced': f'{all_inv:.2f}' if all_inv is not None else None,
+            'all_total_collected': f'{all_paid:.2f}' if all_paid is not None else None,
+            'all_total_outstanding': f'{all_out:.2f}' if all_out is not None else None,
             'overdue_count': overdue_count,
             'statuses': [serialize_invoice_status(s) for s in statuses],
             'status_counts': {s.name: counts_by_id[s.id] for s in statuses} if status_vis else {},
@@ -2284,6 +2433,43 @@ def _compute_list_summary(workspace, object_key: str, qs, *, user=None) -> dict:
             'total_collected': f'{total_collected:.2f}' if total_collected is not None else None,
             'recorded_count': qs.filter(status=Payment.STATUS_RECORDED).count() if status_vis else qs.count(),
             'reversed_count': qs.filter(status=Payment.STATUS_REVERSED).count() if status_vis else 0,
+        }
+    if object_key == 'contract':
+        value_vis = _is_field_visible(user, workspace, 'contract', 'value')
+        status_vis = _is_field_visible(user, workspace, 'contract', 'status')
+        renewal_vis = _is_field_visible(user, workspace, 'contract', 'renewal_date')
+        clean_qs = Contract.objects.filter(id__in=qs.values('id'))
+        status_counts = {s: 0 for s in Contract.DEFAULT_STATUSES}
+        status_values = {s: Decimal('0.00') for s in Contract.DEFAULT_STATUSES}
+        if status_vis:
+            for row in clean_qs.values('status').annotate(cnt=Count('id'), val=Sum('value')):
+                key = row['status']
+                if key in status_counts:
+                    status_counts[key] += int(row['cnt'] or 0)
+                    if value_vis:
+                        status_values[key] += row['val'] or Decimal('0.00')
+        active_value = (
+            status_values[Contract.STATUS_ACTIVE]
+            if (status_vis and value_vis)
+            else None
+        )
+        current_year = timezone.localdate().year
+        renewing_this_year_count = (
+            clean_qs.filter(renewal_date__year=current_year).count()
+            if renewal_vis
+            else 0
+        )
+        return {
+            'total_count': clean_qs.count(),
+            'active_value': f'{active_value:.2f}' if active_value is not None else None,
+            'renewing_this_year_count': renewing_this_year_count,
+            'renewing_year': current_year,
+            'status_counts': status_counts if status_vis else {},
+            'status_values': (
+                {s: f'{status_values[s]:.2f}' for s in Contract.DEFAULT_STATUSES}
+                if (status_vis and value_vis)
+                else {}
+            ),
         }
     return {}
 
@@ -2642,20 +2828,22 @@ def create_crm_record(workspace, user, object_key: str, payload: dict) -> dict:
         elif object_key == 'line_item':
             deal_id = _parse_fk_id(payload.get('deal_id'), field_name='Deal')
             invoice_id = _parse_fk_id(payload.get('invoice_id'), field_name='Invoice')
-            if bool(deal_id) == bool(invoice_id):
+            contract_id = _parse_fk_id(payload.get('contract_id'), field_name='Contract')
+            if sum(bool(x) for x in (deal_id, invoice_id, contract_id)) != 1:
                 raise CrmDomainError(
-                    'A Line item must belong to either one Deal or one Invoice.',
+                    'A Line item must belong to either one Deal, one Invoice, or one Contract.',
                     status_code=400,
                 )
             parent_deal = None
             parent_invoice = None
+            parent_contract = None
             if deal_id is not None:
                 ensure_object_permission(user, workspace, 'deal', 'update')
                 parent_deal = Deal.objects.filter(workspace=workspace, id=deal_id).first()
                 if parent_deal is None or not user_can_see_record(user, workspace, parent_deal):
                     raise CrmDomainError('Selected Deal was not found in this workspace.', status_code=404)
                 next_pos = LineItem.objects.filter(workspace=workspace, deal=parent_deal).count() + 1
-            else:
+            elif invoice_id is not None:
                 ensure_object_permission(user, workspace, 'invoice', 'update')
                 parent_invoice = (
                     Invoice.objects.select_for_update()
@@ -2666,6 +2854,16 @@ def create_crm_record(workspace, user, object_key: str, payload: dict) -> dict:
                     raise CrmDomainError('Selected Invoice was not found in this workspace.', status_code=404)
                 assert_invoice_editable_for_lines(parent_invoice, action_label='add line items')
                 next_pos = LineItem.objects.filter(workspace=workspace, invoice=parent_invoice).count() + 1
+            else:
+                ensure_object_permission(user, workspace, 'contract', 'update')
+                parent_contract = (
+                    Contract.objects.select_for_update()
+                    .filter(workspace=workspace, id=contract_id)
+                    .first()
+                )
+                if parent_contract is None or not user_can_see_record(user, workspace, parent_contract):
+                    raise CrmDomainError('Selected Contract was not found in this workspace.', status_code=404)
+                next_pos = LineItem.objects.filter(workspace=workspace, contract=parent_contract).count() + 1
 
             line_vals = prepare_line_item_values(
                 workspace,
@@ -2681,6 +2879,7 @@ def create_crm_record(workspace, user, object_key: str, payload: dict) -> dict:
                 shared_role=shared_role,
                 deal=parent_deal,
                 invoice=parent_invoice,
+                contract=parent_contract,
                 position=next_pos,
                 **line_vals,
             )
@@ -2855,6 +3054,70 @@ def create_crm_record(workspace, user, object_key: str, payload: dict) -> dict:
                 recompute_lines=False,
                 sync_payment_status=True,
             )
+
+        elif object_key == 'contract':
+            contact_label = _get_contact_screen_label(workspace)
+            title = _parse_required_str(payload, 'title', 'name', label='Title', max_length=255)
+            account, contact = _resolve_account_and_contact_pair(workspace, payload, user=user)
+            if account is None:
+                raise CrmDomainError('Account is required for a Contract.', status_code=400)
+            if contact is None:
+                raise CrmDomainError(f'{contact_label} is required for a Contract.', status_code=400)
+            if contact.account_id is not None and contact.account_id != account.id:
+                raise CrmDomainError(
+                    f'Selected {contact_label} belongs to {contact.account.name}, not {account.name}.',
+                    status_code=400,
+                )
+
+            source_deal_id = _parse_fk_id(payload.get('source_deal_id'), field_name='Source deal')
+            source_deal = None
+            if source_deal_id is not None:
+                source_deal = Deal.objects.filter(workspace=workspace, id=source_deal_id).first()
+                if source_deal is None or not user_can_see_record(user, workspace, source_deal):
+                    raise CrmDomainError('Selected Deal was not found in this workspace.', status_code=404)
+
+            status = _validate_choice(
+                payload.get('status', Contract.STATUS_DRAFT),
+                Contract.DEFAULT_STATUSES,
+                field_name='Status',
+            )
+            start_date = _parse_optional_date(payload.get('start_date'), field_name='Start date')
+            if start_date is None:
+                raise CrmDomainError('Start date is required.', status_code=400)
+            end_date = _parse_optional_date(payload.get('end_date'), field_name='End date')
+            if end_date is None:
+                raise CrmDomainError('End date is required.', status_code=400)
+            if end_date < start_date:
+                raise CrmDomainError('End date cannot be earlier than start date.', status_code=400)
+            renewal_date = _parse_optional_date(payload.get('renewal_date'), field_name='Renewal date')
+            value = _parse_decimal(
+                payload.get('value'),
+                field_name='Value (GHS)',
+                allow_null=False,
+                default=Decimal('0.00'),
+            )
+            notes = _parse_optional_str(payload, 'notes', label='Notes', preserve_newlines=True)
+
+            record = Contract.objects.create(
+                workspace=workspace,
+                owner=user,
+                created_by=user,
+                visibility=visibility,
+                shared_role=shared_role,
+                title=title,
+                account=account,
+                contact=contact,
+                source_deal=source_deal,
+                status=status,
+                start_date=start_date,
+                end_date=end_date,
+                renewal_date=renewal_date,
+                value=value,
+                notes=notes,
+            )
+            raw_lines = payload.get('line_items')
+            if raw_lines is not None:
+                replace_contract_line_items(record, workspace, user, raw_lines, is_create=True)
 
         elif object_key == 'activity':
             raw_type = _first_present(payload, 'activity_type', 'type')
@@ -3535,6 +3798,8 @@ def update_crm_record(workspace, user, object_key: str, record_id: int, payload:
             elif record.invoice_id is not None:
                 ensure_object_permission(user, workspace, 'invoice', 'update')
                 assert_invoice_editable_for_lines(record.invoice, action_label='edit line items')
+            elif record.contract_id is not None:
+                ensure_object_permission(user, workspace, 'contract', 'update')
 
             line_vals = prepare_line_item_values(
                 workspace,
@@ -3790,6 +4055,92 @@ def update_crm_record(workspace, user, object_key: str, record_id: int, payload:
                     changes,
                 )
 
+        elif object_key == 'contract':
+            contact_label = _get_contact_screen_label(workspace)
+            if _has_any_key(payload, 'title', 'name'):
+                _apply_field_update(
+                    record,
+                    'title',
+                    _parse_required_str(payload, 'title', 'name', label='Title', max_length=255),
+                    changes,
+                )
+            if _has_any_key(payload, 'account_id', 'account', 'contact_id', 'contact'):
+                next_account, next_contact = _resolve_account_and_contact_pair(
+                    workspace,
+                    payload,
+                    existing=record,
+                    user=user,
+                )
+                if next_account is None:
+                    raise CrmDomainError('Account is required for a Contract.', status_code=400)
+                if next_contact is None:
+                    raise CrmDomainError(f'{contact_label} is required for a Contract.', status_code=400)
+                if next_contact.account_id is not None and next_contact.account_id != next_account.id:
+                    raise CrmDomainError(
+                        f'Selected {contact_label} belongs to {next_contact.account.name}, not {next_account.name}.',
+                        status_code=400,
+                    )
+                _apply_field_update(record, 'account', next_account, changes)
+                _apply_field_update(record, 'contact', next_contact, changes)
+            if 'status' in payload:
+                next_status = _validate_choice(
+                    payload.get('status'),
+                    Contract.DEFAULT_STATUSES,
+                    field_name='Status',
+                )
+                _apply_field_update(record, 'status', next_status, changes)
+            next_start = record.start_date
+            next_end = record.end_date
+            if 'start_date' in payload:
+                parsed_start = _parse_optional_date(payload.get('start_date'), field_name='Start date')
+                if parsed_start is None:
+                    raise CrmDomainError('Start date is required.', status_code=400)
+                next_start = parsed_start
+            if 'end_date' in payload:
+                parsed_end = _parse_optional_date(payload.get('end_date'), field_name='End date')
+                if parsed_end is None:
+                    raise CrmDomainError('End date is required.', status_code=400)
+                next_end = parsed_end
+            if next_end < next_start:
+                raise CrmDomainError('End date cannot be earlier than start date.', status_code=400)
+            _apply_field_update(record, 'start_date', next_start, changes)
+            _apply_field_update(record, 'end_date', next_end, changes)
+            if 'renewal_date' in payload:
+                _apply_field_update(
+                    record,
+                    'renewal_date',
+                    _parse_optional_date(payload.get('renewal_date'), field_name='Renewal date'),
+                    changes,
+                )
+            if 'value' in payload:
+                _apply_field_update(
+                    record,
+                    'value',
+                    _parse_decimal(
+                        payload.get('value'),
+                        field_name='Value (GHS)',
+                        allow_null=False,
+                        default=Decimal('0.00'),
+                    ),
+                    changes,
+                )
+            if 'notes' in payload:
+                _apply_field_update(
+                    record,
+                    'notes',
+                    _parse_optional_str(payload, 'notes', label='Notes', preserve_newlines=True),
+                    changes,
+                )
+            if 'line_items' in payload:
+                replace_contract_line_items(
+                    record,
+                    workspace,
+                    user,
+                    payload.get('line_items'),
+                    is_create=False,
+                )
+                link_synced = True
+
         elif object_key == 'activity':
             if _has_any_key(payload, 'target_object_type', 'record_type', 'object_type', 'target_object_id', 'record_id', 'object_id'):
                 req_type = _first_present(payload, 'target_object_type', 'record_type', 'object_type')
@@ -3943,6 +4294,8 @@ def delete_crm_record(workspace, user, object_key: str, record_id: int) -> dict:
             elif record.invoice_id is not None:
                 ensure_object_permission(user, workspace, 'invoice', 'update')
                 assert_invoice_editable_for_lines(record.invoice, action_label='delete line items')
+            elif record.contract_id is not None:
+                ensure_object_permission(user, workspace, 'contract', 'update')
         elif object_key == 'invoice':
             if record.status_category in ACTIVE_INVOICE_CATEGORIES or record.stock_deducted:
                 raise CrmDomainError(
@@ -4173,6 +4526,7 @@ def _compute_crm_options(workspace, user) -> dict:
             'deal_stages': [stage.name for stage in pipeline_stages],
             'deal_pipeline_stages': [serialize_pipeline_stage(stage) for stage in pipeline_stages],
             'invoice_statuses': [serialize_invoice_status(s) for s in invoice_statuses],
+            'contract_statuses': list(Contract.DEFAULT_STATUSES),
             'payment_methods': list(Payment.DEFAULT_METHODS),
             'payment_statuses': list(Payment.DEFAULT_STATUSES),
             'job_statuses': list(Job.DEFAULT_STATUSES),
@@ -4250,6 +4604,7 @@ _DASHBOARD_PANE_MAP: dict[str, str] = {
     'deal': 'deals',
     'product': 'products',
     'invoice': 'invoicing',
+    'contract': 'contracts',
     'job': 'jobs',
     'appointment': 'appointments',
     'visit': 'visits',
@@ -4427,6 +4782,7 @@ def _compute_workspace_dashboard_summary(workspace, user) -> dict:
         'product',
         'invoice',
         'payment',
+        'contract',
     )
     readable_object_keys = [
         obj_key
@@ -4756,6 +5112,11 @@ def _compute_workspace_dashboard_summary(workspace, user) -> dict:
                     meta_parts.append(row.status)
                 if _is_field_visible(user, workspace, 'invoice', 'total_amount'):
                     meta_parts.append(f'GHS {row.total_amount:.2f}')
+            elif obj_key == 'contract':
+                if _is_field_visible(user, workspace, 'contract', 'status'):
+                    meta_parts.append(row.status)
+                if _is_field_visible(user, workspace, 'contract', 'value'):
+                    meta_parts.append(f'GHS {row.value:.2f}')
 
             meta = ' · '.join(meta_parts) or OBJECTS_BY_KEY[obj_key].label
             recent_candidates.append(
@@ -4779,20 +5140,28 @@ def _compute_workspace_dashboard_summary(workspace, user) -> dict:
     invoice_summary = None
     if 'invoice' in readable_object_keys:
         inv_qs = Invoice.objects.filter(workspace=workspace).filter(vis_q)
-        inv_agg = inv_qs.aggregate(
+        receivable_q = ~(
+            Q(invoice_status__category__in=(InvoiceStatus.CATEGORY_DRAFT, InvoiceStatus.CATEGORY_VOID))
+            | Q(invoice_status__isnull=True, status__iexact='Draft')
+            | Q(invoice_status__isnull=True, status__iexact='Void')
+        )
+        rec_agg = inv_qs.filter(receivable_q).aggregate(
             total_invoiced=Sum('total_amount'),
             total_collected=Sum('amount_paid'),
         )
+        all_agg = inv_qs.aggregate(total_invoiced=Sum('total_amount'))
         inv_total_vis = _is_field_visible(user, workspace, 'invoice', 'total_amount')
         inv_status_vis = _is_field_visible(user, workspace, 'invoice', 'status')
         inv_due_vis = _is_field_visible(user, workspace, 'invoice', 'due_date')
-        inv_tot = inv_agg['total_invoiced'] or Decimal('0.00')
-        inv_paid = inv_agg['total_collected'] or Decimal('0.00')
+        inv_tot = rec_agg['total_invoiced'] or Decimal('0.00')
+        inv_paid = rec_agg['total_collected'] or Decimal('0.00')
+        all_tot = all_agg['total_invoiced'] or Decimal('0.00')
         invoice_summary = {
             'total_count': counts_by_object.get('invoice', 0),
             'total_invoiced': f'{inv_tot:.2f}' if inv_total_vis else None,
             'total_collected': f'{inv_paid:.2f}' if inv_total_vis else None,
             'total_outstanding': f'{max(Decimal("0.00"), inv_tot - inv_paid):.2f}' if inv_total_vis else None,
+            'all_total_invoiced': f'{all_tot:.2f}' if inv_total_vis else None,
             'overdue_count': (
                 inv_qs.filter(
                     due_date__lt=today,

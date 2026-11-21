@@ -1,4 +1,5 @@
 from decimal import Decimal, InvalidOperation
+import hashlib
 
 from django.db import transaction
 from django.db.models import Count, F, Q, Sum
@@ -17,6 +18,13 @@ from ..models import (
     WorkspaceTable,
 )
 from .audit_service import record_audit_event
+from .cache_service import (
+    DOMAIN_CATALOG,
+    DOMAIN_RECORDS,
+    DOMAIN_ROLES,
+    build_caller_cache_scope,
+    get_or_set_workspace_cache_bundle,
+)
 from .catalog_service import ensure_workspace_catalog
 from .role_service import (
     FIELD_RIGHT_HIDDEN,
@@ -257,6 +265,20 @@ def list_warehouses(workspace, user, *, include_inactive: bool = True) -> dict:
         ],
         'permissions': _inventory_rights_payload(user, workspace),
     }
+
+
+def get_cached_warehouses_bundle(workspace, user, *, include_inactive: bool = True) -> dict:
+    """Return cached serialized warehouse list bundle scoped by workspace and caller."""
+    _ensure_inventory_permission(user, workspace, 'read')
+    caller_scope = build_caller_cache_scope(user, workspace)
+    inc_flag = 1 if include_inactive else 0
+    return get_or_set_workspace_cache_bundle(
+        workspace.id,
+        domains=(DOMAIN_CATALOG, DOMAIN_RECORDS, DOMAIN_ROLES),
+        key_suffix=f'warehouses:{inc_flag}:{caller_scope}',
+        scope=f'warehouses:{inc_flag}:{caller_scope}',
+        loader=lambda: list_warehouses(workspace, user, include_inactive=include_inactive),
+    )
 
 
 def create_warehouse(workspace, user, payload: dict) -> dict:
@@ -702,6 +724,36 @@ def get_inventory_overview(
         },
         'permissions': _inventory_rights_payload(user, workspace),
     }
+
+
+def get_cached_inventory_overview_bundle(
+    workspace,
+    user,
+    *,
+    warehouse_id: int | None = None,
+    q: str = '',
+    low_stock_only: bool = False,
+    include_inactive: bool = False,
+) -> dict:
+    """Return cached serialized inventory overview bundle scoped by workspace, caller, and query."""
+    _ensure_inventory_permission(user, workspace, 'read')
+    caller_scope = build_caller_cache_scope(user, workspace)
+    query_sig = f'{warehouse_id or "all"}|{(q or "").strip()}|{int(low_stock_only)}|{int(include_inactive)}'
+    query_hash = hashlib.sha256(query_sig.encode('utf-8')).hexdigest()[:16]
+    return get_or_set_workspace_cache_bundle(
+        workspace.id,
+        domains=(DOMAIN_CATALOG, DOMAIN_RECORDS, DOMAIN_ROLES),
+        key_suffix=f'inventory_overview:{caller_scope}:{query_hash}',
+        scope=f'inventory_overview:{caller_scope}:{query_hash}',
+        loader=lambda: get_inventory_overview(
+            workspace,
+            user,
+            warehouse_id=warehouse_id,
+            q=q,
+            low_stock_only=low_stock_only,
+            include_inactive=include_inactive,
+        ),
+    )
 
 
 def upsert_inventory_stock(workspace, user, payload: dict) -> dict:

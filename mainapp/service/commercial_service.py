@@ -11,6 +11,7 @@ from ..models import (
     Account,
     AuditLog,
     Contact,
+    Contract,
     Deal,
     InventoryStock,
     Invoice,
@@ -177,7 +178,7 @@ def assert_invoice_editable_for_lines(invoice: Invoice, *, action_label: str = '
 
 
 def assert_product_can_be_deleted(workspace, product: Product) -> None:
-    """Refuse deleting a Product referenced by issued invoices, non-zero stock, or stock transfers."""
+    """Refuse deleting a Product referenced by issued invoices, contracts, non-zero stock, or stock transfers."""
     linked_items = LineItem.objects.filter(
         workspace=workspace,
         product=product,
@@ -198,6 +199,15 @@ def assert_product_can_be_deleted(workspace, product: Product) -> None:
             f'Cannot delete Product "{product.name}" because it is referenced by one or more issued invoices.',
             status_code=409,
         )
+    if LineItem.objects.filter(
+        workspace=workspace,
+        product=product,
+        contract__isnull=False,
+    ).exists():
+        raise CrmDomainError(
+            f'Cannot delete Product "{product.name}" because it is referenced by one or more contracts.',
+            status_code=409,
+        )
     if InventoryStock.objects.filter(
         workspace=workspace,
         product=product,
@@ -215,10 +225,15 @@ def assert_product_can_be_deleted(workspace, product: Product) -> None:
 
 
 def assert_account_can_be_deleted(workspace, account: Account) -> None:
-    """Refuse deleting an Account referenced by an issued, partially paid, or paid invoice."""
+    """Refuse deleting an Account referenced by issued invoices or contracts."""
     if Invoice.objects.filter(workspace=workspace, account=account).filter(_invoice_active_status_q()).exists():
         raise CrmDomainError(
             f'Cannot delete Account "{account.name}" because it is referenced by one or more issued invoices.',
+            status_code=409,
+        )
+    if Contract.objects.filter(workspace=workspace, account=account).exists():
+        raise CrmDomainError(
+            f'Cannot delete Account "{account.name}" because it is referenced by one or more contracts.',
             status_code=409,
         )
 
@@ -868,4 +883,239 @@ def create_job_from_deal(
 
     detail = get_crm_record_detail(workspace, user, 'job', job.id)
     detail['message'] = f'Job "{job.title}" created from deal "{deal.title}".'
+    return detail
+
+
+def replace_contract_line_items(
+    contract: Contract,
+    workspace,
+    user,
+    raw_items: list,
+    *,
+    is_create: bool = False,
+) -> None:
+    """Replace line items on a Contract using Product rules without overwriting Contract.value."""
+    if not isinstance(raw_items, list):
+        raise CrmDomainError('line_items must be a list of line item objects.', status_code=400)
+
+    if not is_create:
+        LineItem.objects.filter(workspace=workspace, contract=contract).delete()
+
+    created_items: list[LineItem] = []
+    for position, raw_item in enumerate(raw_items, start=1):
+        if not isinstance(raw_item, dict):
+            raise CrmDomainError('Each line item must be a JSON object.', status_code=400)
+        vals = prepare_line_item_values(workspace, user, raw_item, is_invoice_line=False)
+        created_items.append(
+            LineItem(
+                workspace=workspace,
+                owner=user,
+                created_by=user,
+                visibility=contract.visibility,
+                shared_role=contract.shared_role,
+                contract=contract,
+                position=position,
+                **vals,
+            )
+        )
+    if created_items:
+        LineItem.objects.bulk_create(created_items)
+
+
+def create_contract_from_deal(
+    workspace,
+    user,
+    deal_id: int,
+    payload: dict | None = None,
+) -> dict:
+    """Create a Contract pre-filled directly from a Deal (Account, Contact, value, and Deal line items)."""
+    from .crm_service import (
+        _ensure_writable_fields,
+        _get_contact_screen_label,
+        _parse_decimal,
+        _parse_optional_date,
+        _parse_optional_str,
+        _parse_required_str,
+        _resolve_account_and_contact_pair,
+        _resolve_sharing_fields,
+        _validate_choice,
+        ensure_object_permission,
+        get_crm_record_detail,
+    )
+
+    payload = payload or {}
+    ensure_object_permission(user, workspace, 'deal', 'read')
+    ensure_object_permission(user, workspace, 'contract', 'create')
+    if payload:
+        _ensure_writable_fields(user, workspace, 'contract', payload, is_create=True)
+
+    today = timezone.localdate()
+
+    with transaction.atomic():
+        deal = (
+            Deal.objects.select_related('account', 'contact')
+            .filter(workspace=workspace, id=deal_id)
+            .first()
+        )
+        if deal is None or not user_can_see_record(user, workspace, deal):
+            raise CrmDomainError('Deal not found.', status_code=404)
+
+        contact_label = _get_contact_screen_label(workspace)
+        has_account_override = 'account_id' in payload or 'account' in payload
+        has_contact_override = 'contact_id' in payload or 'contact' in payload
+
+        if has_account_override or has_contact_override:
+            account, contact = _resolve_account_and_contact_pair(
+                workspace,
+                {
+                    **({'account_id': deal.account_id} if (not has_account_override and deal.account_id) else {}),
+                    **({'contact_id': deal.contact_id} if (not has_contact_override and deal.contact_id) else {}),
+                    **payload,
+                },
+                user=user,
+            )
+        else:
+            account = (
+                deal.account
+                if deal.account_id and deal.account and user_can_see_record(user, workspace, deal.account)
+                else None
+            )
+            contact = (
+                deal.contact
+                if deal.contact_id and deal.contact and user_can_see_record(user, workspace, deal.contact)
+                else None
+            )
+
+        if account is None or contact is None:
+            raise CrmDomainError(
+                f'Link both an Account and a {contact_label} to this Deal before creating a Contract.',
+                status_code=400,
+            )
+        if contact.account_id is not None and contact.account_id != account.id:
+            raise CrmDomainError(
+                f'Selected {contact_label} belongs to {contact.account.name}, not {account.name}.',
+                status_code=400,
+            )
+
+        if 'title' in payload or 'name' in payload:
+            title = _parse_required_str(payload, 'title', 'name', label='Title', max_length=255)
+        else:
+            title = (deal.title or f'Contract for {account.name}')[:255]
+
+        status = (
+            _validate_choice(payload.get('status'), Contract.DEFAULT_STATUSES, field_name='Status')
+            if 'status' in payload and payload.get('status') not in (None, '')
+            else Contract.STATUS_DRAFT
+        )
+
+        start_date = (
+            _parse_optional_date(payload.get('start_date'), field_name='Start date')
+            if payload.get('start_date')
+            else today
+        )
+        if start_date is None:
+            raise CrmDomainError('Start date is required.', status_code=400)
+
+        end_date = (
+            _parse_optional_date(payload.get('end_date'), field_name='End date')
+            if payload.get('end_date')
+            else (start_date + timedelta(days=365))
+        )
+        if end_date is None:
+            raise CrmDomainError('End date is required.', status_code=400)
+        if end_date < start_date:
+            raise CrmDomainError('End date cannot be earlier than start date.', status_code=400)
+
+        if 'renewal_date' in payload:
+            renewal_date = _parse_optional_date(payload.get('renewal_date'), field_name='Renewal date')
+        else:
+            candidate_renewal = end_date - timedelta(days=30)
+            renewal_date = candidate_renewal if candidate_renewal >= start_date else end_date
+
+        deal_lines = list(
+            LineItem.objects.select_related('product')
+            .filter(workspace=workspace, deal=deal)
+            .order_by('position', 'id')
+        )
+        if 'value' in payload and payload.get('value') not in (None, ''):
+            value = _parse_decimal(payload.get('value'), field_name='Value (GHS)', allow_null=False)
+        elif (deal.amount or Decimal('0.00')) > Decimal('0.00'):
+            value = deal.amount.quantize(Decimal('0.01'))
+        elif deal_lines:
+            value = sum((li.line_total for li in deal_lines), Decimal('0.00')).quantize(Decimal('0.01'))
+        else:
+            value = Decimal('0.00')
+
+        if 'notes' in payload:
+            notes = _parse_optional_str(payload, 'notes', label='Notes', preserve_newlines=True)
+        else:
+            notes = deal.notes or f'Created from deal: {deal.title}'
+
+        if 'visibility' in payload or 'shared_role_id' in payload:
+            visibility, shared_role, _ = _resolve_sharing_fields(
+                workspace,
+                payload,
+                existing=None,
+                user=user,
+            )
+        else:
+            visibility = deal.visibility
+            shared_role = deal.shared_role
+
+        contract = Contract.objects.create(
+            workspace=workspace,
+            owner=user,
+            created_by=user,
+            visibility=visibility,
+            shared_role=shared_role,
+            title=title,
+            account=account,
+            contact=contact,
+            source_deal=deal,
+            status=status,
+            start_date=start_date,
+            end_date=end_date,
+            renewal_date=renewal_date,
+            value=value,
+            notes=notes.strip(),
+        )
+
+        if deal_lines and is_table_enabled(workspace, 'line_item'):
+            copied = [
+                LineItem(
+                    workspace=workspace,
+                    owner=user,
+                    created_by=user,
+                    visibility=contract.visibility,
+                    shared_role=contract.shared_role,
+                    contract=contract,
+                    product=li.product,
+                    product_name=li.product_name,
+                    product_sku=li.product_sku,
+                    description=li.description,
+                    quantity=li.quantity,
+                    unit_price=li.unit_price,
+                    line_total=li.line_total,
+                    position=idx,
+                )
+                for idx, li in enumerate(deal_lines, start=1)
+            ]
+            LineItem.objects.bulk_create(copied)
+
+        record_audit_event(
+            workspace=workspace,
+            object_type='contract',
+            object_id=contract.id,
+            record_label=contract.title,
+            action=AuditLog.ACTION_CREATE,
+            field_name='record',
+            previous_value=None,
+            new_value=contract.title,
+            actor_kind=AuditLog.ACTOR_KIND_PERSON,
+            actor_user=user,
+            record=contract,
+        )
+
+    detail = get_crm_record_detail(workspace, user, 'contract', contract.id)
+    detail['message'] = f'Contract "{contract.title}" created from deal "{deal.title}".'
     return detail

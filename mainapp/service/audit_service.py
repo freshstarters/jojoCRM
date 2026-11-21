@@ -64,6 +64,7 @@ INSPECTABLE_CRM_PANE_BY_KEY: dict[str, str] = {
     'product': 'products',
     'invoice': 'invoicing',
     'payment': 'invoicing',
+    'contract': 'contracts',
 }
 
 RECORD_CODE_PREFIX_BY_KEY: dict[str, str] = {
@@ -80,6 +81,7 @@ RECORD_CODE_PREFIX_BY_KEY: dict[str, str] = {
     'line_item': 'LI',
     'invoice': 'INV',
     'payment': 'PAY',
+    'contract': 'CTR',
     'inventory': 'STK',
     'warehouse': 'WH',
     'stock_transfer': 'XFR',
@@ -99,6 +101,7 @@ AUDIT_OBJECT_TYPE_ALIASES: dict[str, str] = {
     'line_items': 'line_item',
     'invoices': 'invoice',
     'payments': 'payment',
+    'contracts': 'contract',
     'warehouses': 'warehouse',
     'stock_transfers': 'stock_transfer',
     'transfers': 'stock_transfer',
@@ -222,6 +225,7 @@ def _get_crm_models_by_key():
         Activity,
         Appointment,
         Contact,
+        Contract,
         Deal,
         Invoice,
         Job,
@@ -247,6 +251,7 @@ def _get_crm_models_by_key():
         'line_item': LineItem,
         'invoice': Invoice,
         'payment': Payment,
+        'contract': Contract,
     }
 
 
@@ -375,6 +380,7 @@ def _build_scoped_audit_queryset(workspace, user):
         'line_item',
         'invoice',
         'payment',
+        'contract',
     ):
         if obj_key not in readable_crm_keys:
             continue
@@ -594,6 +600,7 @@ def _build_available_object_types(workspace, scope_ctx: dict, *, user=None) -> l
         'product',
         'invoice',
         'payment',
+        'contract',
         'job',
         'appointment',
         'visit',

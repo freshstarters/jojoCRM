@@ -5,6 +5,7 @@ from django.utils import timezone
 
 from ..models import (
     AuditLog,
+    Contract,
     InventoryStock,
     Invoice,
     InvoiceStatus,
@@ -69,6 +70,7 @@ def _create_line_item_snapshot(
     position: int,
     deal=None,
     invoice=None,
+    contract=None,
     warehouse: Warehouse | None = None,
     visibility: str = 'workspace',
 ) -> LineItem:
@@ -80,6 +82,7 @@ def _create_line_item_snapshot(
         visibility=visibility,
         deal=deal,
         invoice=invoice,
+        contract=contract,
         product=product,
         product_name=product.name if product is not None else fallback_desc,
         product_sku=product.sku if product is not None else '',
@@ -122,6 +125,7 @@ def seed_commercial_demo_data(ctx: DemoSeedContext) -> dict[str, int]:
     created_transfers = 0
     created_invoices = 0
     created_payments = 0
+    created_contracts = 0
     created_line_items = 0
 
     products: list[Product] = []
@@ -182,102 +186,6 @@ def seed_commercial_demo_data(ctx: DemoSeedContext) -> dict[str, int]:
                     if stk_created:
                         created_stock_rows += 1
 
-    if 'invoice' not in enabled:
-        return {
-            'products': created_products,
-            'warehouses': created_warehouses,
-            'stock_rows': created_stock_rows,
-            'transfers': created_transfers,
-            'invoices': 0,
-            'payments': 0,
-            'line_items': 0,
-        }
-
-    ensure_workspace_invoice_statuses(ws, require_enabled=False)
-
-    if Invoice.objects.filter(workspace=ws).exists():
-        if (
-            'inventory' in enabled
-            and len(warehouses) >= 2
-            and len(products) >= 2
-            and not StockTransfer.objects.filter(workspace=ws).exists()
-        ):
-            create_stock_transfer(
-                ws,
-                owner,
-                {
-                    'product_id': products[0].id,
-                    'from_warehouse_id': warehouses[1].id,
-                    'to_warehouse_id': warehouses[0].id,
-                    'quantity': '5.00',
-                    'notes': 'Port clearance restock to Accra Central.',
-                },
-            )
-            create_stock_transfer(
-                ws,
-                owner,
-                {
-                    'product_id': products[1].id,
-                    'from_warehouse_id': warehouses[1].id,
-                    'to_warehouse_id': warehouses[min(2, len(warehouses) - 1)].id,
-                    'quantity': '4.00',
-                    'notes': 'Regional Kumasi replenishment.',
-                },
-            )
-            created_transfers += 2
-        return {
-            'products': created_products,
-            'warehouses': created_warehouses,
-            'stock_rows': created_stock_rows,
-            'transfers': created_transfers,
-            'invoices': 0,
-            'payments': 0,
-            'line_items': 0,
-        }
-
-    draft_status = resolve_status_for_category(ws, InvoiceStatus.CATEGORY_DRAFT)
-    issued_status = resolve_status_for_category(ws, InvoiceStatus.CATEGORY_ISSUED)
-    partial_status = resolve_status_for_category(ws, InvoiceStatus.CATEGORY_PARTIALLY_PAID)
-    paid_status = resolve_status_for_category(ws, InvoiceStatus.CATEGORY_PAID)
-
-    # Attach sample line items to first visible Deal when both deal and line_item are active
-    if (
-        'deal' in enabled
-        and 'line_item' in enabled
-        and products
-        and ctx.deals
-        and not LineItem.objects.filter(workspace=ws, deal__isnull=False).exists()
-    ):
-        target_deal = next(
-            (d for d in ctx.deals if d.stage not in ('Won', 'Lost')),
-            ctx.deals[0],
-        )
-        li1 = _create_line_item_snapshot(
-            workspace=ws,
-            owner=owner,
-            product=products[0],
-            fallback_desc=products[0].name,
-            qty=Decimal('2.00'),
-            unit_price=products[0].unit_price,
-            position=1,
-            deal=target_deal,
-            visibility=target_deal.visibility,
-        )
-        li2 = _create_line_item_snapshot(
-            workspace=ws,
-            owner=owner,
-            product=products[1],
-            fallback_desc=products[1].name,
-            qty=Decimal('3.00'),
-            unit_price=products[1].unit_price,
-            position=2,
-            deal=target_deal,
-            visibility=target_deal.visibility,
-        )
-        created_line_items += 2
-        target_deal.amount = (li1.line_total + li2.line_total).quantize(Decimal('0.01'))
-        target_deal.save(update_fields=['amount', 'updated_at'])
-
     accounts = ctx.accounts
     contacts = ctx.contacts
 
@@ -292,170 +200,320 @@ def seed_commercial_demo_data(ctx: DemoSeedContext) -> dict[str, int]:
                     return c
         return contacts[idx % len(contacts)] if contacts else None
 
-    year = today.year
     use_lines = 'line_item' in enabled
 
-    invoice_specs = [
-        {
-            'number': f'INV-{year}-0001',
-            'status': draft_status,
-            'issue_delta': -1,
-            'due_delta': 13,
-            'issued': False,
-            'acc_idx': 0,
-            'deal': ctx.deals[0] if ctx.deals else None,
-            'lines': [
-                (0, Decimal('1.00'), 'Commercial order line 1'),
-                (1, Decimal('2.00'), 'Commercial order line 2'),
-            ],
-            'payment_ratio': Decimal('0.00'),
-            'method': '',
-            'ref': '',
-        },
-        {
-            'number': f'INV-{year}-0002',
-            'status': issued_status,
-            'issue_delta': -5,
-            'due_delta': 9,
-            'issued': True,
-            'acc_idx': 1,
-            'deal': None,
-            'lines': [
-                (2 % max(1, len(products)), Decimal('1.00'), 'Equipment & setup'),
-                (3 % max(1, len(products)), Decimal('2.00'), 'Additional units'),
-            ],
-            'payment_ratio': Decimal('0.00'),
-            'method': '',
-            'ref': '',
-        },
-        {
-            'number': f'INV-{year}-0003',
-            'status': partial_status,
-            'issue_delta': -18,
-            'due_delta': -4,
-            'issued': True,
-            'acc_idx': 2,
-            'deal': None,
-            'lines': [
-                (0, Decimal('2.00'), 'Primary supply delivery'),
-                (3 % max(1, len(products)), Decimal('1.00'), 'Accessories bundle'),
-            ],
-            'payment_ratio': Decimal('0.50'),
-            'method': 'MTN Mobile Money',
-            'ref': 'MOMO-GH-84210',
-        },
-        {
-            'number': f'INV-{year}-0004',
-            'status': paid_status,
-            'issue_delta': -25,
-            'due_delta': -11,
-            'issued': True,
-            'acc_idx': 0,
-            'deal': ctx.deals[-1] if ctx.deals else None,
-            'lines': [
-                (1 % max(1, len(products)), Decimal('2.00'), 'Completed engagement'),
-            ],
-            'payment_ratio': Decimal('1.00'),
-            'method': 'Bank Transfer',
-            'ref': 'ECO-GH-99104',
-        },
-    ]
+    if 'invoice' in enabled and not Invoice.objects.filter(workspace=ws).exists():
+        ensure_workspace_invoice_statuses(ws, require_enabled=False)
 
-    for spec_idx, spec in enumerate(invoice_specs):
-        status_obj = spec['status']
-        if status_obj is None:
-            continue
-        acc = _acct(spec['acc_idx'])
-        con = _cont(spec['acc_idx'])
-        issue_d = today + timedelta(days=spec['issue_delta'])
-        due_d = today + timedelta(days=spec['due_delta'])
-        line_wh = (
-            warehouses[1 if spec_idx == 2 and len(warehouses) > 1 else 0]
-            if warehouses
-            else None
-        )
+        draft_status = resolve_status_for_category(ws, InvoiceStatus.CATEGORY_DRAFT)
+        issued_status = resolve_status_for_category(ws, InvoiceStatus.CATEGORY_ISSUED)
+        partial_status = resolve_status_for_category(ws, InvoiceStatus.CATEGORY_PARTIALLY_PAID)
+        paid_status = resolve_status_for_category(ws, InvoiceStatus.CATEGORY_PAID)
 
-        inv = Invoice.objects.create(
-            workspace=ws,
-            owner=owner,
-            created_by=owner,
-            visibility='workspace',
-            invoice_number=spec['number'],
-            account=acc,
-            contact=con,
-            source_deal=spec['deal'],
-            issue_date=issue_d,
-            due_date=due_d,
-            invoice_status=status_obj,
-            status=status_obj.name,
-            subtotal=Decimal('0.00'),
-            total_amount=Decimal('0.00'),
-            amount_paid=Decimal('0.00'),
-            notes=f'Seeded {status_obj.name.lower()} commercial invoice for QA review.',
-            stock_deducted=bool(spec['issued'] and line_wh is not None and use_lines),
-            issued_at=now + timedelta(days=spec['issue_delta']) if spec['issued'] else None,
-        )
-        created_invoices += 1
+        # Attach sample line items to first visible Deal when both deal and line_item are active
+        if (
+            'deal' in enabled
+            and 'line_item' in enabled
+            and products
+            and ctx.deals
+            and not LineItem.objects.filter(workspace=ws, deal__isnull=False).exists()
+        ):
+            target_deal = next(
+                (d for d in ctx.deals if d.stage not in ('Won', 'Lost')),
+                ctx.deals[0],
+            )
+            li1 = _create_line_item_snapshot(
+                workspace=ws,
+                owner=owner,
+                product=products[0],
+                fallback_desc=products[0].name,
+                qty=Decimal('2.00'),
+                unit_price=products[0].unit_price,
+                position=1,
+                deal=target_deal,
+                visibility=target_deal.visibility,
+            )
+            li2 = _create_line_item_snapshot(
+                workspace=ws,
+                owner=owner,
+                product=products[1],
+                fallback_desc=products[1].name,
+                qty=Decimal('3.00'),
+                unit_price=products[1].unit_price,
+                position=2,
+                deal=target_deal,
+                visibility=target_deal.visibility,
+            )
+            created_line_items += 2
+            target_deal.amount = (li1.line_total + li2.line_total).quantize(Decimal('0.01'))
+            target_deal.save(update_fields=['amount', 'updated_at'])
 
-        total = Decimal('0.00')
-        if use_lines:
-            for pos, (prod_idx, qty, fallback_desc) in enumerate(spec['lines'], start=1):
-                prod = products[prod_idx] if products else None
-                unit_price = prod.unit_price if prod is not None else Decimal('1500.00')
-                li = _create_line_item_snapshot(
-                    workspace=ws,
-                    owner=owner,
-                    product=prod,
-                    fallback_desc=fallback_desc,
-                    qty=qty,
-                    unit_price=unit_price,
-                    position=pos,
-                    invoice=inv,
-                    warehouse=line_wh if prod is not None else None,
-                )
-                total += li.line_total
-                created_line_items += 1
-        else:
-            total = Decimal('2500.00')
+        year = today.year
+        invoice_specs = [
+            {
+                'number': f'INV-{year}-0001',
+                'status': draft_status,
+                'issue_delta': -1,
+                'due_delta': 13,
+                'issued': False,
+                'acc_idx': 0,
+                'deal': ctx.deals[0] if ctx.deals else None,
+                'lines': [
+                    (0, Decimal('1.00'), 'Commercial order line 1'),
+                    (1, Decimal('2.00'), 'Commercial order line 2'),
+                ],
+                'payment_ratio': Decimal('0.00'),
+                'method': '',
+                'ref': '',
+            },
+            {
+                'number': f'INV-{year}-0002',
+                'status': issued_status,
+                'issue_delta': -5,
+                'due_delta': 9,
+                'issued': True,
+                'acc_idx': 1,
+                'deal': None,
+                'lines': [
+                    (2 % max(1, len(products)), Decimal('1.00'), 'Equipment & setup'),
+                    (3 % max(1, len(products)), Decimal('2.00'), 'Additional units'),
+                ],
+                'payment_ratio': Decimal('0.00'),
+                'method': '',
+                'ref': '',
+            },
+            {
+                'number': f'INV-{year}-0003',
+                'status': partial_status,
+                'issue_delta': -18,
+                'due_delta': -4,
+                'issued': True,
+                'acc_idx': 2,
+                'deal': None,
+                'lines': [
+                    (0, Decimal('2.00'), 'Primary supply delivery'),
+                    (3 % max(1, len(products)), Decimal('1.00'), 'Accessories bundle'),
+                ],
+                'payment_ratio': Decimal('0.50'),
+                'method': 'MTN Mobile Money',
+                'ref': 'MOMO-GH-84210',
+            },
+            {
+                'number': f'INV-{year}-0004',
+                'status': paid_status,
+                'issue_delta': -25,
+                'due_delta': -11,
+                'issued': True,
+                'acc_idx': 0,
+                'deal': ctx.deals[-1] if ctx.deals else None,
+                'lines': [
+                    (1 % max(1, len(products)), Decimal('2.00'), 'Completed engagement'),
+                ],
+                'payment_ratio': Decimal('1.00'),
+                'method': 'Bank Transfer',
+                'ref': 'ECO-GH-99104',
+            },
+        ]
 
-        inv.subtotal = total.quantize(Decimal('0.01'))
-        inv.total_amount = total.quantize(Decimal('0.01'))
+        for spec_idx, spec in enumerate(invoice_specs):
+            status_obj = spec['status']
+            if status_obj is None:
+                continue
+            acc = _acct(spec['acc_idx'])
+            con = _cont(spec['acc_idx'])
+            issue_d = today + timedelta(days=spec['issue_delta'])
+            due_d = today + timedelta(days=spec['due_delta'])
+            line_wh = (
+                warehouses[1 if spec_idx == 2 and len(warehouses) > 1 else 0]
+                if warehouses
+                else None
+            )
 
-        paid_amount = Decimal('0.00')
-        if 'payment' in enabled and spec['payment_ratio'] > Decimal('0.00') and inv.total_amount > Decimal('0.00'):
-            paid_amount = (inv.total_amount * spec['payment_ratio']).quantize(Decimal('0.01'))
-            Payment.objects.create(
+            inv = Invoice.objects.create(
                 workspace=ws,
                 owner=owner,
                 created_by=owner,
                 visibility='workspace',
-                invoice=inv,
-                amount=paid_amount,
-                payment_date=today + timedelta(days=max(spec['issue_delta'] + 2, -10)),
-                method=spec['method'],
-                status=Payment.STATUS_RECORDED,
-                reference=spec['ref'],
-                notes='Seeded customer payment record.',
+                invoice_number=spec['number'],
+                account=acc,
+                contact=con,
+                source_deal=spec['deal'],
+                issue_date=issue_d,
+                due_date=due_d,
+                invoice_status=status_obj,
+                status=status_obj.name,
+                subtotal=Decimal('0.00'),
+                total_amount=Decimal('0.00'),
+                amount_paid=Decimal('0.00'),
+                notes=f'Seeded {status_obj.name.lower()} commercial invoice for QA review.',
+                stock_deducted=bool(spec['issued'] and line_wh is not None and use_lines),
+                issued_at=now + timedelta(days=spec['issue_delta']) if spec['issued'] else None,
             )
-            created_payments += 1
+            created_invoices += 1
 
-        inv.amount_paid = paid_amount
-        inv.save(update_fields=['subtotal', 'total_amount', 'amount_paid', 'updated_at'])
+            total = Decimal('0.00')
+            if use_lines:
+                for pos, (prod_idx, qty, fallback_desc) in enumerate(spec['lines'], start=1):
+                    prod = products[prod_idx] if products else None
+                    unit_price = prod.unit_price if prod is not None else Decimal('1500.00')
+                    li = _create_line_item_snapshot(
+                        workspace=ws,
+                        owner=owner,
+                        product=prod,
+                        fallback_desc=fallback_desc,
+                        qty=qty,
+                        unit_price=unit_price,
+                        position=pos,
+                        invoice=inv,
+                        warehouse=line_wh if prod is not None else None,
+                    )
+                    total += li.line_total
+                    created_line_items += 1
+            else:
+                total = Decimal('2500.00')
 
-        record_audit_event(
-            workspace=ws,
-            object_type='invoice',
-            object_id=inv.id,
-            record_label=inv.invoice_number,
-            action=AuditLog.ACTION_CREATE,
-            field_name='record',
-            previous_value=None,
-            new_value=inv.invoice_number,
-            actor_kind=AuditLog.ACTOR_KIND_PERSON,
-            actor_user=owner,
-            record=inv,
-            created_at=now + timedelta(days=spec['issue_delta']),
-        )
+            inv.subtotal = total.quantize(Decimal('0.01'))
+            inv.total_amount = total.quantize(Decimal('0.01'))
+
+            paid_amount = Decimal('0.00')
+            if 'payment' in enabled and spec['payment_ratio'] > Decimal('0.00') and inv.total_amount > Decimal('0.00'):
+                paid_amount = (inv.total_amount * spec['payment_ratio']).quantize(Decimal('0.01'))
+                Payment.objects.create(
+                    workspace=ws,
+                    owner=owner,
+                    created_by=owner,
+                    visibility='workspace',
+                    invoice=inv,
+                    amount=paid_amount,
+                    payment_date=today + timedelta(days=max(spec['issue_delta'] + 2, -10)),
+                    method=spec['method'],
+                    status=Payment.STATUS_RECORDED,
+                    reference=spec['ref'],
+                    notes='Seeded customer payment record.',
+                )
+                created_payments += 1
+
+            inv.amount_paid = paid_amount
+            inv.save(update_fields=['subtotal', 'total_amount', 'amount_paid', 'updated_at'])
+
+            record_audit_event(
+                workspace=ws,
+                object_type='invoice',
+                object_id=inv.id,
+                record_label=inv.invoice_number,
+                action=AuditLog.ACTION_CREATE,
+                field_name='record',
+                previous_value=None,
+                new_value=inv.invoice_number,
+                actor_kind=AuditLog.ACTOR_KIND_PERSON,
+                actor_user=owner,
+                record=inv,
+                created_at=now + timedelta(days=spec['issue_delta']),
+            )
+
+    if (
+        'contract' in enabled
+        and accounts
+        and contacts
+        and not Contract.objects.filter(workspace=ws).exists()
+    ):
+        contract_specs = [
+            {
+                'title': 'Annual Bulk Distribution Supply Agreement',
+                'acc_idx': 0,
+                'status': Contract.STATUS_ACTIVE,
+                'start_delta': -60,
+                'end_delta': 305,
+                'renewal_delta': 275,
+                'value': Decimal('48000.00'),
+                'deal': ctx.deals[0] if ctx.deals else None,
+                'lines': [(0, Decimal('20.00'), 'Quarterly bulk allocation'), (1, Decimal('10.00'), 'Secondary depot lot')],
+            },
+            {
+                'title': 'Tema Regional Depot Retainer',
+                'acc_idx': 1,
+                'status': Contract.STATUS_ACTIVE,
+                'start_delta': -300,
+                'end_delta': 30,
+                'renewal_delta': 14,
+                'value': Decimal('24500.00'),
+                'deal': None,
+                'lines': [(2 % max(1, len(products)), Decimal('15.00'), 'Packaging supply schedule')],
+            },
+            {
+                'title': 'Q1 Commercial Framework Draft',
+                'acc_idx': 2,
+                'status': Contract.STATUS_DRAFT,
+                'start_delta': 5,
+                'end_delta': 370,
+                'renewal_delta': 340,
+                'value': Decimal('18500.00'),
+                'deal': None,
+                'lines': [(0, Decimal('10.00'), 'Draft line allocation')],
+            },
+            {
+                'title': 'Prior Year Seasonal Supply Contract',
+                'acc_idx': 0,
+                'status': Contract.STATUS_EXPIRED,
+                'start_delta': -400,
+                'end_delta': -35,
+                'renewal_delta': -65,
+                'value': Decimal('15000.00'),
+                'deal': None,
+                'lines': [],
+            },
+        ]
+        for spec in contract_specs:
+            acc = _acct(spec['acc_idx'])
+            con = _cont(spec['acc_idx'])
+            if acc is None or con is None:
+                continue
+            ctr = Contract.objects.create(
+                workspace=ws,
+                owner=owner,
+                created_by=owner,
+                visibility='workspace',
+                title=spec['title'],
+                account=acc,
+                contact=con,
+                source_deal=spec['deal'],
+                status=spec['status'],
+                start_date=today + timedelta(days=spec['start_delta']),
+                end_date=today + timedelta(days=spec['end_delta']),
+                renewal_date=today + timedelta(days=spec['renewal_delta']),
+                value=spec['value'],
+                notes=f'Seeded {spec["status"].lower()} commercial contract.',
+            )
+            created_contracts += 1
+            if use_lines and spec['lines'] and (products or 'product' not in enabled):
+                for pos, (prod_idx, qty, fallback_desc) in enumerate(spec['lines'], start=1):
+                    prod = products[prod_idx] if products else None
+                    unit_price = prod.unit_price if prod is not None else Decimal('1200.00')
+                    _create_line_item_snapshot(
+                        workspace=ws,
+                        owner=owner,
+                        product=prod,
+                        fallback_desc=fallback_desc,
+                        qty=qty,
+                        unit_price=unit_price,
+                        position=pos,
+                        contract=ctr,
+                    )
+                    created_line_items += 1
+            record_audit_event(
+                workspace=ws,
+                object_type='contract',
+                object_id=ctr.id,
+                record_label=ctr.title,
+                action=AuditLog.ACTION_CREATE,
+                field_name='record',
+                previous_value=None,
+                new_value=ctr.title,
+                actor_kind=AuditLog.ACTOR_KIND_PERSON,
+                actor_user=owner,
+                record=ctr,
+                created_at=now + timedelta(days=max(spec['start_delta'], -30)),
+            )
 
     if (
         'inventory' in enabled
@@ -494,6 +552,7 @@ def seed_commercial_demo_data(ctx: DemoSeedContext) -> dict[str, int]:
         'transfers': created_transfers,
         'invoices': created_invoices,
         'payments': created_payments,
+        'contracts': created_contracts,
         'line_items': created_line_items,
     }
 

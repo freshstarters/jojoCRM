@@ -64,6 +64,7 @@ SEARCH_OBJECT_REGISTRY: tuple[SearchObjectSpec, ...] = (
     SearchObjectSpec('product', 'products', 'PRD'),
     SearchObjectSpec('invoice', 'invoicing', 'INV'),
     SearchObjectSpec('payment', 'invoicing', 'PAY'),
+    SearchObjectSpec('contract', 'contracts', 'CTR'),
     SearchObjectSpec('activity', None, 'ACT'),
 )
 
@@ -364,6 +365,31 @@ def _build_object_search_queryset(
                 inv_q &= build_record_visibility_q(user, workspace, prefix='invoice__')
             search_q |= inv_q
 
+    elif object_key == 'contract':
+        for field in ('title', 'status', 'notes'):
+            if _is_field_visible(user, workspace, 'contract', field):
+                search_q |= Q(**{f'{field}__icontains': query_text})
+        search_q |= _build_related_name_q(
+            workspace,
+            user,
+            owner_object_key='contract',
+            rel_field='account',
+            target_object_key='account',
+            enabled_keys=enabled_keys,
+            readable_keys=readable_keys,
+            query_text=query_text,
+        )
+        search_q |= _build_related_name_q(
+            workspace,
+            user,
+            owner_object_key='contract',
+            rel_field='contact',
+            target_object_key='contact',
+            enabled_keys=enabled_keys,
+            readable_keys=readable_keys,
+            query_text=query_text,
+        )
+
     elif object_key == 'activity':
         for field in ('summary', 'activity_type'):
             if _is_field_visible(user, workspace, 'activity', field):
@@ -607,6 +633,35 @@ def _serialize_search_hit(
                 else 'danger'
                 if record.status == 'Reversed'
                 else 'warn'
+            )
+
+    elif object_key == 'contract':
+        acc_name = _visible_account_name(
+            record, 'contract', user=user, workspace=workspace, readable_keys=readable_keys
+        )
+        con_name = _visible_contact_name(
+            record, 'contract', user=user, workspace=workspace, readable_keys=readable_keys
+        )
+        if acc_name:
+            subtitle_parts.append(acc_name)
+        if con_name:
+            subtitle_parts.append(con_name)
+        if _is_field_visible(user, workspace, 'contract', 'value'):
+            subtitle_parts.append(f'GHS {record.value:,.2f}')
+        if _is_field_visible(user, workspace, 'contract', 'renewal_date') and record.renewal_date:
+            subtitle_parts.append(f'Renews {record.renewal_date.isoformat()}')
+        elif _is_field_visible(user, workspace, 'contract', 'end_date') and record.end_date:
+            subtitle_parts.append(f'Ends {record.end_date.isoformat()}')
+        if _is_field_visible(user, workspace, 'contract', 'status') and record.status:
+            badge = record.status
+            badge_tone = (
+                'success'
+                if record.status == 'Active'
+                else 'danger'
+                if record.status == 'Terminated'
+                else 'warn'
+                if record.status == 'Expired'
+                else 'neutral'
             )
 
     elif object_key == 'activity':

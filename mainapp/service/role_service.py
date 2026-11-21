@@ -10,6 +10,7 @@ from ..models import (
     Appointment,
     AuditLog,
     Contact,
+    Contract,
     Deal,
     Invoice,
     Job,
@@ -74,6 +75,7 @@ S2_4_CONFIGURABLE_OBJECT_KEYS: tuple[str, ...] = (
     'line_item',
     'invoice',
     'payment',
+    'contract',
 )
 ALL_OBJECT_KEYS: tuple[str, ...] = tuple(obj.key for obj in ALL_OBJECTS)
 
@@ -260,6 +262,23 @@ OBJECT_FIELD_SCHEMAS: dict[str, tuple[FieldSchema, ...]] = {
         FieldSchema('reference', 'Reference', ('reference',), ('reference',)),
         FieldSchema('notes', 'Notes', ('notes',), ('notes',)),
     ),
+    'contract': (
+        FieldSchema('title', 'Title', ('title', 'name'), ('title',)),
+        FieldSchema('account', 'Account', ('account_id', 'account'), ('account_id', 'account')),
+        FieldSchema(
+            'contact',
+            'Contact',
+            ('contact_id', 'contact'),
+            ('contact_id', 'contact'),
+            uses_contact_label=True,
+        ),
+        FieldSchema('status', 'Status', ('status',), ('status',)),
+        FieldSchema('start_date', 'Start date', ('start_date',), ('start_date',)),
+        FieldSchema('end_date', 'End date', ('end_date',), ('end_date',)),
+        FieldSchema('renewal_date', 'Renewal date', ('renewal_date',), ('renewal_date',)),
+        FieldSchema('value', 'Value (GHS)', ('value',), ('value',)),
+        FieldSchema('notes', 'Notes', ('notes',), ('notes',)),
+    ),
 }
 
 PRIMARY_LABEL_FIELD_BY_OBJECT: dict[str, str] = {
@@ -276,6 +295,7 @@ PRIMARY_LABEL_FIELD_BY_OBJECT: dict[str, str] = {
     'line_item': 'product_name',
     'invoice': 'invoice_number',
     'payment': 'reference',
+    'contract': 'title',
 }
 
 _SHARED_RECORD_MODELS = (
@@ -292,6 +312,7 @@ _SHARED_RECORD_MODELS = (
     ('line_item', LineItem),
     ('invoice', Invoice),
     ('payment', Payment),
+    ('contract', Contract),
 )
 
 

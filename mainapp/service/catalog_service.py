@@ -55,6 +55,7 @@ OBJECT_MODEL_NAMES: dict[str, str] = {
     'line_item': 'LineItem',
     'invoice': 'Invoice',
     'payment': 'Payment',
+    'contract': 'Contract',
     'inventory': 'InventoryStock',
 }
 
