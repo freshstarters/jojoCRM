@@ -12,6 +12,7 @@ from .core import (
     WorkspaceTable,
 )
 from .commercial import (
+    Contract,
     InventoryStock,
     Invoice,
     InvoiceStatus,
@@ -42,6 +43,7 @@ __all__ = [
     'Appointment',
     'AuditLog',
     'Contact',
+    'Contract',
     'Deal',
     'EmailActionToken',
     'ExternalIdentity',

@@ -359,8 +359,69 @@ class StockTransfer(models.Model):
         return f"{self.product_id}: {self.from_warehouse_id} -> {self.to_warehouse_id} ({self.quantity})"
 
 
+class Contract(WorkspaceRecordBase):
+    """Commercial agreement linking an Account and a Contact with typed GHS value and dates."""
+
+    OBJECT_KEY = 'contract'
+
+    STATUS_DRAFT = 'Draft'
+    STATUS_ACTIVE = 'Active'
+    STATUS_EXPIRED = 'Expired'
+    STATUS_TERMINATED = 'Terminated'
+    DEFAULT_STATUSES = (
+        STATUS_DRAFT,
+        STATUS_ACTIVE,
+        STATUS_EXPIRED,
+        STATUS_TERMINATED,
+    )
+
+    title = models.CharField(max_length=255)
+    account = models.ForeignKey(
+        'mainapp.Account',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='contracts',
+    )
+    contact = models.ForeignKey(
+        'mainapp.Contact',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='contracts',
+    )
+    source_deal = models.ForeignKey(
+        'mainapp.Deal',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='contracts',
+    )
+    status = models.CharField(max_length=32, default=STATUS_DRAFT)
+    start_date = models.DateField()
+    end_date = models.DateField()
+    renewal_date = models.DateField(null=True, blank=True)
+    value = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        default=Decimal('0.00'),
+    )
+    notes = models.TextField(blank=True, default='')
+
+    class Meta:
+        ordering = ['-start_date', '-id']
+        indexes = [
+            models.Index(fields=['workspace', 'status', '-start_date'], name='ctr_ws_stat_start_idx'),
+            models.Index(fields=['workspace', 'renewal_date'], name='ctr_ws_renew_idx'),
+            models.Index(fields=['workspace', 'account'], name='ctr_ws_acc_idx'),
+        ]
+
+    def __str__(self):
+        return f"{self.title} ({self.workspace_id})"
+
+
 class LineItem(WorkspaceRecordBase):
-    """Product or service line item belonging to a Deal or Invoice (extensible in S3.3/S3.4)."""
+    """Product or service line item belonging to a Deal, Invoice, or Contract (extensible in S3.4)."""
 
     OBJECT_KEY = 'line_item'
 
@@ -383,6 +444,13 @@ class LineItem(WorkspaceRecordBase):
     )
     invoice = models.ForeignKey(
         Invoice,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name='line_items',
+    )
+    contract = models.ForeignKey(
+        Contract,
         null=True,
         blank=True,
         on_delete=models.CASCADE,
@@ -418,15 +486,17 @@ class LineItem(WorkspaceRecordBase):
         constraints = [
             models.CheckConstraint(
                 condition=(
-                    models.Q(deal__isnull=False, invoice__isnull=True)
-                    | models.Q(deal__isnull=True, invoice__isnull=False)
+                    models.Q(deal__isnull=False, invoice__isnull=True, contract__isnull=True)
+                    | models.Q(deal__isnull=True, invoice__isnull=False, contract__isnull=True)
+                    | models.Q(deal__isnull=True, invoice__isnull=True, contract__isnull=False)
                 ),
-                name='line_item_single_parent_s3_1',
+                name='line_item_single_parent_s3_3',
             ),
         ]
         indexes = [
             models.Index(fields=['workspace', 'invoice', 'position'], name='li_ws_inv_pos_idx'),
             models.Index(fields=['workspace', 'deal', 'position'], name='li_ws_deal_pos_idx'),
+            models.Index(fields=['workspace', 'contract', 'position'], name='li_ws_ctr_pos_idx'),
         ]
 
     def __str__(self):
