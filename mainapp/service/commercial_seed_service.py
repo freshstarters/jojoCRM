@@ -5,14 +5,18 @@ from django.utils import timezone
 
 from ..models import (
     AuditLog,
+    InventoryStock,
     Invoice,
     InvoiceStatus,
     LineItem,
     Payment,
     Product,
+    StockTransfer,
+    Warehouse,
 )
 from .audit_service import record_audit_event
 from .demo_seed_service import DemoSeedContext, register_demo_seed_extension
+from .inventory_service import create_stock_transfer
 from .invoice_status_service import ensure_workspace_invoice_statuses, resolve_status_for_category
 
 EXTENSION_NAME = 'sprint3_commercial'
@@ -65,6 +69,7 @@ def _create_line_item_snapshot(
     position: int,
     deal=None,
     invoice=None,
+    warehouse: Warehouse | None = None,
     visibility: str = 'workspace',
 ) -> LineItem:
     line_total = (qty * unit_price).quantize(Decimal('0.01'))
@@ -78,6 +83,8 @@ def _create_line_item_snapshot(
         product=product,
         product_name=product.name if product is not None else fallback_desc,
         product_sku=product.sku if product is not None else '',
+        warehouse=warehouse,
+        warehouse_name=warehouse.name if warehouse is not None else '',
         description=product.description[:255] if (product is not None and product.description) else fallback_desc,
         quantity=qty,
         unit_price=unit_price,
@@ -86,8 +93,23 @@ def _create_line_item_snapshot(
     )
 
 
+_WAREHOUSE_SPECS = (
+    ('Accra Central', 'WH-ACC', 'Accra Industrial Area', True),
+    ('Tema Port Depot', 'WH-TEM', 'Tema Community 1', False),
+    ('Kumasi Hub', 'WH-KUM', 'Adum, Kumasi', False),
+)
+
+_STOCK_MATRIX_SPECS = (
+    # (accra_qty, accra_reorder, tema_qty, tema_reorder, kumasi_qty, kumasi_reorder)
+    (Decimal('28.00'), Decimal('8.00'), Decimal('42.00'), Decimal('10.00'), Decimal('15.00'), Decimal('5.00')),
+    (Decimal('14.00'), Decimal('15.00'), Decimal('35.00'), Decimal('10.00'), Decimal('9.00'), Decimal('8.00')),
+    (Decimal('22.00'), Decimal('6.00'), Decimal('18.00'), Decimal('6.00'), Decimal('4.00'), Decimal('6.00')),
+    (Decimal('40.00'), Decimal('12.00'), Decimal('25.00'), Decimal('10.00'), Decimal('16.00'), Decimal('8.00')),
+)
+
+
 def seed_commercial_demo_data(ctx: DemoSeedContext) -> dict[str, int]:
-    """Idempotently populate Sprint 3 Products, Deal line items, Invoices, and Payments."""
+    """Idempotently populate Sprint 3 Products, Warehouses, Stock, Deal line items, Invoices, Payments, and Transfers."""
     ws = ctx.workspace
     owner = ctx.owner
     enabled = ctx.enabled_tables
@@ -95,6 +117,9 @@ def seed_commercial_demo_data(ctx: DemoSeedContext) -> dict[str, int]:
     now = timezone.now()
 
     created_products = 0
+    created_warehouses = 0
+    created_stock_rows = 0
+    created_transfers = 0
     created_invoices = 0
     created_payments = 0
     created_line_items = 0
@@ -120,9 +145,49 @@ def seed_commercial_demo_data(ctx: DemoSeedContext) -> dict[str, int]:
                 products.append(prod)
                 created_products += 1
 
+    warehouses: list[Warehouse] = []
+    if 'inventory' in enabled:
+        existing_whs = list(Warehouse.objects.filter(workspace=ws).order_by('-is_default', 'id'))
+        if existing_whs:
+            warehouses = existing_whs
+        else:
+            for wh_name, wh_code, wh_loc, is_def in _WAREHOUSE_SPECS:
+                wh = Warehouse.objects.create(
+                    workspace=ws,
+                    name=wh_name,
+                    code=wh_code,
+                    location=wh_loc,
+                    is_default=is_def,
+                    is_active=True,
+                    created_by=owner,
+                )
+                warehouses.append(wh)
+                created_warehouses += 1
+
+        if warehouses and products:
+            for p_idx, prod in enumerate(products):
+                row_spec = _STOCK_MATRIX_SPECS[p_idx % len(_STOCK_MATRIX_SPECS)]
+                for w_idx, wh in enumerate(warehouses[:3]):
+                    qty_val = row_spec[w_idx * 2]
+                    reorder_val = row_spec[(w_idx * 2) + 1]
+                    _, stk_created = InventoryStock.objects.get_or_create(
+                        workspace=ws,
+                        warehouse=wh,
+                        product=prod,
+                        defaults={
+                            'quantity_on_hand': qty_val,
+                            'reorder_level': reorder_val,
+                        },
+                    )
+                    if stk_created:
+                        created_stock_rows += 1
+
     if 'invoice' not in enabled:
         return {
             'products': created_products,
+            'warehouses': created_warehouses,
+            'stock_rows': created_stock_rows,
+            'transfers': created_transfers,
             'invoices': 0,
             'payments': 0,
             'line_items': 0,
@@ -131,8 +196,40 @@ def seed_commercial_demo_data(ctx: DemoSeedContext) -> dict[str, int]:
     ensure_workspace_invoice_statuses(ws, require_enabled=False)
 
     if Invoice.objects.filter(workspace=ws).exists():
+        if (
+            'inventory' in enabled
+            and len(warehouses) >= 2
+            and len(products) >= 2
+            and not StockTransfer.objects.filter(workspace=ws).exists()
+        ):
+            create_stock_transfer(
+                ws,
+                owner,
+                {
+                    'product_id': products[0].id,
+                    'from_warehouse_id': warehouses[1].id,
+                    'to_warehouse_id': warehouses[0].id,
+                    'quantity': '5.00',
+                    'notes': 'Port clearance restock to Accra Central.',
+                },
+            )
+            create_stock_transfer(
+                ws,
+                owner,
+                {
+                    'product_id': products[1].id,
+                    'from_warehouse_id': warehouses[1].id,
+                    'to_warehouse_id': warehouses[min(2, len(warehouses) - 1)].id,
+                    'quantity': '4.00',
+                    'notes': 'Regional Kumasi replenishment.',
+                },
+            )
+            created_transfers += 2
         return {
             'products': created_products,
+            'warehouses': created_warehouses,
+            'stock_rows': created_stock_rows,
+            'transfers': created_transfers,
             'invoices': 0,
             'payments': 0,
             'line_items': 0,
@@ -264,7 +361,7 @@ def seed_commercial_demo_data(ctx: DemoSeedContext) -> dict[str, int]:
         },
     ]
 
-    for spec in invoice_specs:
+    for spec_idx, spec in enumerate(invoice_specs):
         status_obj = spec['status']
         if status_obj is None:
             continue
@@ -272,6 +369,11 @@ def seed_commercial_demo_data(ctx: DemoSeedContext) -> dict[str, int]:
         con = _cont(spec['acc_idx'])
         issue_d = today + timedelta(days=spec['issue_delta'])
         due_d = today + timedelta(days=spec['due_delta'])
+        line_wh = (
+            warehouses[1 if spec_idx == 2 and len(warehouses) > 1 else 0]
+            if warehouses
+            else None
+        )
 
         inv = Invoice.objects.create(
             workspace=ws,
@@ -290,6 +392,7 @@ def seed_commercial_demo_data(ctx: DemoSeedContext) -> dict[str, int]:
             total_amount=Decimal('0.00'),
             amount_paid=Decimal('0.00'),
             notes=f'Seeded {status_obj.name.lower()} commercial invoice for QA review.',
+            stock_deducted=bool(spec['issued'] and line_wh is not None and use_lines),
             issued_at=now + timedelta(days=spec['issue_delta']) if spec['issued'] else None,
         )
         created_invoices += 1
@@ -308,6 +411,7 @@ def seed_commercial_demo_data(ctx: DemoSeedContext) -> dict[str, int]:
                     unit_price=unit_price,
                     position=pos,
                     invoice=inv,
+                    warehouse=line_wh if prod is not None else None,
                 )
                 total += li.line_total
                 created_line_items += 1
@@ -353,8 +457,41 @@ def seed_commercial_demo_data(ctx: DemoSeedContext) -> dict[str, int]:
             created_at=now + timedelta(days=spec['issue_delta']),
         )
 
+    if (
+        'inventory' in enabled
+        and len(warehouses) >= 2
+        and len(products) >= 2
+        and not StockTransfer.objects.filter(workspace=ws).exists()
+    ):
+        create_stock_transfer(
+            ws,
+            owner,
+            {
+                'product_id': products[0].id,
+                'from_warehouse_id': warehouses[1].id,
+                'to_warehouse_id': warehouses[0].id,
+                'quantity': '5.00',
+                'notes': 'Port clearance restock to Accra Central.',
+            },
+        )
+        create_stock_transfer(
+            ws,
+            owner,
+            {
+                'product_id': products[1].id,
+                'from_warehouse_id': warehouses[1].id,
+                'to_warehouse_id': warehouses[min(2, len(warehouses) - 1)].id,
+                'quantity': '4.00',
+                'notes': 'Regional Kumasi replenishment.',
+            },
+        )
+        created_transfers += 2
+
     return {
         'products': created_products,
+        'warehouses': created_warehouses,
+        'stock_rows': created_stock_rows,
+        'transfers': created_transfers,
         'invoices': created_invoices,
         'payments': created_payments,
         'line_items': created_line_items,

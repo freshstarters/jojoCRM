@@ -44,6 +44,8 @@ SYSTEM_OBJECT_LABELS: dict[str, str] = {
     'pipeline': 'Pipeline',
     'pipeline_stage': 'Pipeline stage',
     'invoice_status': 'Invoice status',
+    'warehouse': 'Warehouse',
+    'stock_transfer': 'Stock transfer',
     'user': 'User',
     'workspace_invite': 'Invite',
     'external_identity': 'Sign-in link',
@@ -78,6 +80,9 @@ RECORD_CODE_PREFIX_BY_KEY: dict[str, str] = {
     'line_item': 'LI',
     'invoice': 'INV',
     'payment': 'PAY',
+    'inventory': 'STK',
+    'warehouse': 'WH',
+    'stock_transfer': 'XFR',
 }
 
 AUDIT_OBJECT_TYPE_ALIASES: dict[str, str] = {
@@ -94,6 +99,10 @@ AUDIT_OBJECT_TYPE_ALIASES: dict[str, str] = {
     'line_items': 'line_item',
     'invoices': 'invoice',
     'payments': 'payment',
+    'warehouses': 'warehouse',
+    'stock_transfers': 'stock_transfer',
+    'transfers': 'stock_transfer',
+    'stock': 'inventory',
     'roles': 'role',
     'pipelines': 'pipeline',
     'pipeline_stages': 'pipeline_stage',
@@ -326,6 +335,8 @@ def _build_scoped_audit_queryset(workspace, user):
         qs = qs.exclude(object_type='lead', field_name='converted_deal')
     if 'invoice' not in readable_crm_keys:
         excluded_object_types.add('invoice_status')
+    if 'inventory' not in enabled_keys or not user_has_object_right(user, workspace, 'inventory', 'read'):
+        excluded_object_types.update({'inventory', 'warehouse', 'stock_transfer'})
 
     if excluded_object_types:
         qs = qs.exclude(object_type__in=excluded_object_types)
@@ -568,17 +579,38 @@ def _serialize_scoped_audit_entry(
     return payload
 
 
-def _build_available_object_types(workspace, scope_ctx: dict) -> list[dict[str, str]]:
+def _build_available_object_types(workspace, scope_ctx: dict, *, user=None) -> list[dict[str, str]]:
     """Return filterable audit object types adapted to workspace packs, caller rights, and contact label."""
+    from .role_service import user_has_object_right
     contact_label = (getattr(workspace, 'contact_label', '') or 'Contact').strip() or 'Contact'
     readable_crm = scope_ctx['readable_crm_keys']
     options: list[dict[str, str]] = []
 
-    crm_order = ('account', 'contact', 'lead', 'deal', 'job', 'appointment', 'visit', 'ticket', 'activity')
+    crm_order = (
+        'account',
+        'contact',
+        'lead',
+        'deal',
+        'product',
+        'invoice',
+        'payment',
+        'job',
+        'appointment',
+        'visit',
+        'ticket',
+        'activity',
+    )
     for key in crm_order:
         if key in readable_crm:
             label = contact_label if key == 'contact' else OBJECTS_BY_KEY[key].label
             options.append({'key': key, 'label': label})
+
+    if 'inventory' in scope_ctx['enabled_keys'] and (
+        scope_ctx['is_owner'] or user_has_object_right(user, workspace, 'inventory', 'read')
+    ):
+        options.append({'key': 'inventory', 'label': OBJECTS_BY_KEY['inventory'].label})
+        options.append({'key': 'warehouse', 'label': SYSTEM_OBJECT_LABELS['warehouse']})
+        options.append({'key': 'stock_transfer', 'label': SYSTEM_OBJECT_LABELS['stock_transfer']})
 
     if scope_ctx['deal_readable']:
         options.append({'key': 'pipeline', 'label': SYSTEM_OBJECT_LABELS['pipeline']})
@@ -660,7 +692,7 @@ def list_workspace_audit_entries(
         'total_pages': total_pages,
         'has_next': page < total_pages,
         'has_previous': page > 1,
-        'available_object_types': _build_available_object_types(workspace, scope_ctx),
+        'available_object_types': _build_available_object_types(workspace, scope_ctx, user=user),
     }
 
 

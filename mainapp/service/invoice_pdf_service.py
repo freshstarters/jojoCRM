@@ -174,7 +174,7 @@ def render_invoice_pdf(invoice: Invoice, workspace, user=None) -> bytes:
     if not customer_lines:
         customer_lines.append('Customer details unavailable')
 
-    line_items = list(invoice.line_items.select_related('product').order_by('position', 'id'))
+    line_items = list(invoice.line_items.select_related('product', 'warehouse').order_by('position', 'id'))
     show_totals = _inv_visible('total_amount')
 
     pages: list[list[str]] = []
@@ -263,13 +263,22 @@ def render_invoice_pdf(invoice: Invoice, workspace, user=None) -> bytes:
                 label = f'Line item #{idx}'
 
             sku_part = f' [{item.product_sku}]' if item.product_sku and _line_visible('product') else ''
+            wh_label = (
+                item.warehouse.name
+                if getattr(item, 'warehouse_id', None) and getattr(item, 'warehouse', None)
+                else (item.warehouse_name or '')
+            )
+            wh_part = f'Warehouse: {wh_label}' if wh_label and _line_visible('warehouse') else ''
             desc_extra = (
                 item.description
                 if item.description and item.description != label and _line_visible('description')
                 else ''
             )
             wrapped_title = _wrap_text(f'{label}{sku_part}', 42) or [f'Line {idx}']
-            wrapped_extra = _wrap_text(desc_extra, 42)
+            wrapped_extra = _wrap_text(
+                ' | '.join(part for part in (wh_part, desc_extra) if part),
+                42,
+            )
             row_lines = wrapped_title + wrapped_extra
             row_height = max(22, 10 + (len(row_lines) * 12))
 

@@ -31,6 +31,7 @@ from ..models import (
     Ticket,
     User,
     Visit,
+    Warehouse,
     WorkspaceRecordBase,
     WorkspaceTable,
 )
@@ -56,6 +57,13 @@ from .commercial_service import (
     recalculate_invoice_totals_and_status,
     reject_forbidden_card_fields,
     replace_invoice_line_items,
+)
+from .inventory_service import (
+    deduct_stock_for_invoice,
+    get_product_warehouse_stocks,
+    is_inventory_enabled,
+    restore_stock_for_invoice,
+    serialize_warehouse_ref,
 )
 from .invoice_status_service import (
     ensure_workspace_invoice_statuses,
@@ -1263,12 +1271,17 @@ def serialize_crm_record(
         )
     elif object_key == 'line_item':
         product_ref = _serialize_product_ref(record.product, user=user, workspace=ws)
+        wh_ref = serialize_warehouse_ref(record.warehouse) if record.warehouse_id else None
+        wh_name = wh_ref['name'] if wh_ref else record.warehouse_name
         data.update(
             {
                 'product_id': product_ref['id'] if product_ref else None,
                 'product': product_ref,
                 'product_name': record.product_name,
                 'product_sku': record.product_sku,
+                'warehouse_id': wh_ref['id'] if wh_ref else record.warehouse_id,
+                'warehouse': wh_ref,
+                'warehouse_name': wh_name,
                 'description': record.description,
                 'deal_id': record.deal_id,
                 'invoice_id': record.invoice_id,
@@ -1292,6 +1305,23 @@ def serialize_crm_record(
             )
             and record.balance_due > Decimal('0.00')
         )
+        warehouse_summary = ''
+        if _is_field_visible(user, ws, 'line_item', 'warehouse'):
+            wh_names: list[str] = []
+            seen_wh: set[str] = set()
+            for li in record.line_items.all():
+                wh_label = (
+                    li.warehouse.name
+                    if (li.warehouse_id and li.warehouse)
+                    else (li.warehouse_name or '')
+                )
+                if wh_label and wh_label not in seen_wh:
+                    seen_wh.add(wh_label)
+                    wh_names.append(wh_label)
+            if len(wh_names) == 1:
+                warehouse_summary = wh_names[0]
+            elif len(wh_names) > 1:
+                warehouse_summary = 'Multiple warehouses'
         data.update(
             {
                 'invoice_number': record.invoice_number,
@@ -1313,6 +1343,8 @@ def serialize_crm_record(
                 'amount_paid': f'{record.amount_paid:.2f}',
                 'balance_due': f'{record.balance_due:.2f}',
                 'notes': record.notes,
+                'stock_deducted': bool(record.stock_deducted),
+                'warehouse_summary': warehouse_summary,
                 'issued_at': record.issued_at.isoformat() if record.issued_at else None,
                 'voided_at': record.voided_at.isoformat() if record.voided_at else None,
                 'line_items_count': getattr(
@@ -1398,7 +1430,7 @@ def serialize_crm_record(
                 lines_qs = (
                     LineItem.objects.filter(workspace=ws, **parent_filter)
                     .filter(build_record_visibility_q(user, ws))
-                    .select_related('product', 'owner', 'created_by', 'shared_role')
+                    .select_related('product', 'warehouse', 'owner', 'created_by', 'shared_role')
                     .order_by('position', 'id')
                 )
                 data['line_items'] = [
@@ -1407,6 +1439,13 @@ def serialize_crm_record(
                 ]
             else:
                 data['line_items'] = []
+
+        if object_key == 'product':
+            can_read_inv = _is_enabled_and_readable(user, ws, 'inventory')
+            data['inventory_readable'] = can_read_inv
+            data['warehouse_stocks'] = (
+                get_product_warehouse_stocks(ws, record) if can_read_inv else []
+            )
 
         if object_key == 'invoice':
             can_read_payments = _is_enabled_and_readable(user, ws, 'payment')
@@ -1783,10 +1822,12 @@ def _build_base_queryset(workspace, object_key: str, *, user=None):
     elif object_key == 'ticket':
         qs = qs.select_related('account', 'contact', 'assignee')
     elif object_key == 'line_item':
-        qs = qs.select_related('product', 'deal', 'invoice')
+        qs = qs.select_related('product', 'warehouse', 'deal', 'invoice')
     elif object_key == 'invoice':
-        qs = qs.select_related('account', 'contact', 'source_deal', 'invoice_status').annotate(
-            line_items_count=Count('line_items', distinct=True)
+        qs = (
+            qs.select_related('account', 'contact', 'source_deal', 'invoice_status')
+            .prefetch_related('line_items__warehouse')
+            .annotate(line_items_count=Count('line_items', distinct=True))
         )
     elif object_key == 'payment':
         qs = qs.select_related('invoice', 'invoice__account', 'invoice__invoice_status')
@@ -2626,7 +2667,12 @@ def create_crm_record(workspace, user, object_key: str, payload: dict) -> dict:
                 assert_invoice_editable_for_lines(parent_invoice, action_label='add line items')
                 next_pos = LineItem.objects.filter(workspace=workspace, invoice=parent_invoice).count() + 1
 
-            line_vals = prepare_line_item_values(workspace, user, payload)
+            line_vals = prepare_line_item_values(
+                workspace,
+                user,
+                payload,
+                is_invoice_line=(parent_invoice is not None),
+            )
             record = LineItem.objects.create(
                 workspace=workspace,
                 owner=user,
@@ -2733,6 +2779,8 @@ def create_crm_record(workspace, user, object_key: str, payload: dict) -> dict:
             )
             if raw_lines is not None:
                 replace_invoice_line_items(record, workspace, user, raw_lines, is_create=True)
+            if status_obj.category == InvoiceStatus.CATEGORY_ISSUED:
+                deduct_stock_for_invoice(record, user)
 
         elif object_key == 'payment':
             reject_forbidden_card_fields(payload)
@@ -3488,11 +3536,19 @@ def update_crm_record(workspace, user, object_key: str, record_id: int, payload:
                 ensure_object_permission(user, workspace, 'invoice', 'update')
                 assert_invoice_editable_for_lines(record.invoice, action_label='edit line items')
 
-            line_vals = prepare_line_item_values(workspace, user, payload, existing=record)
+            line_vals = prepare_line_item_values(
+                workspace,
+                user,
+                payload,
+                existing=record,
+                is_invoice_line=(record.invoice_id is not None),
+            )
             for field_name in (
                 'product',
                 'product_name',
                 'product_sku',
+                'warehouse',
+                'warehouse_name',
                 'description',
                 'quantity',
                 'unit_price',
@@ -3616,15 +3672,22 @@ def update_crm_record(workspace, user, object_key: str, record_id: int, payload:
                         status=Payment.STATUS_RECORDED,
                     ).exists()
                     if target_status.category == InvoiceStatus.CATEGORY_VOID and (
-                        has_recorded_payments or (record.amount_paid or Decimal('0.00')) > Decimal('0.00')
+                        record.status_category in (
+                            InvoiceStatus.CATEGORY_PARTIALLY_PAID,
+                            InvoiceStatus.CATEGORY_PAID,
+                        )
+                        or has_recorded_payments
+                        or (record.amount_paid or Decimal('0.00')) > Decimal('0.00')
                     ):
                         raise CrmDomainError(
                             f'Cannot void invoice {record.invoice_number} while active payments exist.',
                             status_code=409,
                         )
-                    if target_status.category == InvoiceStatus.CATEGORY_DRAFT and has_recorded_payments:
+                    if target_status.category == InvoiceStatus.CATEGORY_DRAFT and (
+                        has_recorded_payments or record.stock_deducted
+                    ):
                         raise CrmDomainError(
-                            'Cannot move an invoice back to Draft while recorded payments exist.',
+                            'Cannot move an issued or paid invoice back to Draft. Void unpaid issued invoices instead.',
                             status_code=409,
                         )
                     if (
@@ -3636,12 +3699,15 @@ def update_crm_record(workspace, user, object_key: str, record_id: int, payload:
                                 'Add at least one line item or positive total before issuing this invoice.',
                                 status_code=400,
                             )
+                        deduct_stock_for_invoice(record, user)
                         if record.issued_at is None:
                             record.issued_at = timezone.now()
                             link_synced = True
-                    if target_status.category == InvoiceStatus.CATEGORY_VOID and record.voided_at is None:
-                        record.voided_at = timezone.now()
-                        link_synced = True
+                    if target_status.category == InvoiceStatus.CATEGORY_VOID:
+                        restore_stock_for_invoice(record, user)
+                        if record.voided_at is None:
+                            record.voided_at = timezone.now()
+                            link_synced = True
                     record.invoice_status = target_status
                     link_synced = True
                     _apply_field_update(record, 'status', target_status.name, changes)
@@ -3878,7 +3944,7 @@ def delete_crm_record(workspace, user, object_key: str, record_id: int) -> dict:
                 ensure_object_permission(user, workspace, 'invoice', 'update')
                 assert_invoice_editable_for_lines(record.invoice, action_label='delete line items')
         elif object_key == 'invoice':
-            if record.status_category in ACTIVE_INVOICE_CATEGORIES:
+            if record.status_category in ACTIVE_INVOICE_CATEGORIES or record.stock_deducted:
                 raise CrmDomainError(
                     f'Cannot delete invoice {record.invoice_number} because its status is "{record.status}". Void unpaid issued invoices instead.',
                     status_code=409,
@@ -4068,6 +4134,20 @@ def _compute_crm_options(workspace, user) -> dict:
                 item['unit_price'] = f'{prod.unit_price:.2f}'
             products.append(item)
 
+    inventory_enabled = is_inventory_enabled(workspace)
+    warehouses = []
+    if inventory_enabled and (
+        _is_enabled_and_readable(user, workspace, 'inventory')
+        or _is_enabled_and_readable(user, workspace, 'invoice')
+        or _is_enabled_and_readable(user, workspace, 'line_item')
+    ):
+        warehouses = [
+            serialize_warehouse_ref(wh)
+            for wh in Warehouse.objects.filter(workspace=workspace, is_active=True).order_by(
+                '-is_default', 'name', 'id'
+            )
+        ]
+
     return {
         'assignees': assignees,
         'roles': roles,
@@ -4080,6 +4160,8 @@ def _compute_crm_options(workspace, user) -> dict:
         'products': products,
         'products_total_count': products_total_count,
         'products_truncated': products_total_count > len(products),
+        'warehouses': warehouses,
+        'inventory_enabled': inventory_enabled,
         'lead_conversion_available': conversion_cap['conversion_available'],
         'can_convert_lead': conversion_cap['can_convert_lead'],
         'constants': {

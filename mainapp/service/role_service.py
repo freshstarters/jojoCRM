@@ -214,6 +214,12 @@ OBJECT_FIELD_SCHEMAS: dict[str, tuple[FieldSchema, ...]] = {
             ('product_id', 'product'),
             ('product_id', 'product', 'product_name', 'product_sku'),
         ),
+        FieldSchema(
+            'warehouse',
+            'Warehouse',
+            ('warehouse_id', 'warehouse'),
+            ('warehouse_id', 'warehouse', 'warehouse_name'),
+        ),
         FieldSchema('description', 'Description', ('description',), ('description',)),
         FieldSchema('quantity', 'Quantity', ('quantity',), ('quantity',)),
         FieldSchema('unit_price', 'Unit price (GHS)', ('unit_price',), ('unit_price',)),
