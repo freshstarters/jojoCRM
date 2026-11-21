@@ -53,6 +53,11 @@ from .views.subscription_views import (
     workspace_customer_subscriptions_view,
     workspace_invoice_line_warehouse_view,
 )
+from .views.ticket_views import (
+    workspace_ticket_status_detail_view,
+    workspace_ticket_statuses_reorder_view,
+    workspace_ticket_statuses_view,
+)
 from .views.pipeline_views import (
     workspace_pipeline_stage_detail_view,
     workspace_pipeline_stages_reorder_view,
@@ -232,6 +237,21 @@ urlpatterns = [
         'workspaces/<slug:slug>/invoice-statuses/<int:status_id>/',
         workspace_invoice_status_detail_view,
         name='workspace_invoice_status_detail',
+    ),
+    path(
+        'workspaces/<slug:slug>/ticket-statuses/',
+        workspace_ticket_statuses_view,
+        name='workspace_ticket_statuses',
+    ),
+    path(
+        'workspaces/<slug:slug>/ticket-statuses/reorder/',
+        workspace_ticket_statuses_reorder_view,
+        name='workspace_ticket_statuses_reorder',
+    ),
+    path(
+        'workspaces/<slug:slug>/ticket-statuses/<int:status_id>/',
+        workspace_ticket_status_detail_view,
+        name='workspace_ticket_status_detail',
     ),
     path(
         'workspaces/<slug:slug>/warehouses/',
