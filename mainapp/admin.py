@@ -7,6 +7,7 @@ from .models import (
     Contact,
     Deal,
     ExternalIdentity,
+    InventoryStock,
     Invoice,
     InvoiceStatus,
     Job,
@@ -18,9 +19,11 @@ from .models import (
     PipelineStage,
     Product,
     Role,
+    StockTransfer,
     Ticket,
     User,
     Visit,
+    Warehouse,
     Workspace,
     WorkspaceInvite,
     WorkspacePack,
@@ -48,6 +51,9 @@ admin.site.register(Visit)
 admin.site.register(Ticket)
 admin.site.register(Activity)
 admin.site.register(Product)
+admin.site.register(Warehouse)
+admin.site.register(InventoryStock)
+admin.site.register(StockTransfer)
 admin.site.register(InvoiceStatus)
 admin.site.register(Invoice)
 admin.site.register(LineItem)

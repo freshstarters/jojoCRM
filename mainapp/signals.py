@@ -8,6 +8,7 @@ from .models import (
     Appointment,
     Contact,
     Deal,
+    InventoryStock,
     Invoice,
     InvoiceStatus,
     Job,
@@ -18,9 +19,11 @@ from .models import (
     PipelineStage,
     Product,
     Role,
+    StockTransfer,
     Ticket,
     User,
     Visit,
+    Warehouse,
     Workspace,
     WorkspacePack,
     WorkspaceTable,
@@ -93,6 +96,8 @@ def invalidate_on_user_delete(sender, instance, **kwargs):
 @receiver(post_delete, sender=InvoiceStatus)
 @receiver(post_save, sender=Product)
 @receiver(post_delete, sender=Product)
+@receiver(post_save, sender=Warehouse)
+@receiver(post_delete, sender=Warehouse)
 @receiver(post_save, sender=Account)
 @receiver(post_delete, sender=Account)
 @receiver(post_save, sender=Contact)
@@ -124,6 +129,10 @@ def invalidate_on_lookup_record_change(sender, instance, **kwargs):
 @receiver(post_delete, sender=LineItem)
 @receiver(post_save, sender=Payment)
 @receiver(post_delete, sender=Payment)
+@receiver(post_save, sender=InventoryStock)
+@receiver(post_delete, sender=InventoryStock)
+@receiver(post_save, sender=StockTransfer)
+@receiver(post_delete, sender=StockTransfer)
 def invalidate_on_crm_record_change(sender, instance, **kwargs):
     invalidate_workspace_cache(
         getattr(instance, 'workspace_id', None),

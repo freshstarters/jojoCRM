@@ -156,6 +156,7 @@ class Invoice(WorkspaceRecordBase):
         default=Decimal('0.00'),
     )
     notes = models.TextField(blank=True, default='')
+    stock_deducted = models.BooleanField(default=False)
     issued_at = models.DateTimeField(null=True, blank=True)
     voided_at = models.DateTimeField(null=True, blank=True)
 
@@ -198,6 +199,166 @@ class Invoice(WorkspaceRecordBase):
         return f"{self.invoice_number} ({self.workspace_id})"
 
 
+class Warehouse(models.Model):
+    """Physical or regional stock warehouse belonging to an Inventory-enabled workspace."""
+
+    workspace = models.ForeignKey(
+        'mainapp.Workspace',
+        on_delete=models.CASCADE,
+        related_name='warehouses',
+    )
+    name = models.CharField(max_length=120)
+    code = models.CharField(max_length=40, blank=True, default='')
+    location = models.CharField(max_length=160, blank=True, default='')
+    is_default = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(
+        'mainapp.User',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='created_warehouses',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-is_default', 'name', 'id']
+        constraints = [
+            models.UniqueConstraint(
+                Lower('name'),
+                'workspace',
+                name='unique_warehouse_name_ci_per_workspace',
+            ),
+            models.UniqueConstraint(
+                Lower('code'),
+                'workspace',
+                condition=~models.Q(code=''),
+                name='unique_warehouse_code_ci_per_workspace',
+            ),
+            models.UniqueConstraint(
+                fields=['workspace'],
+                condition=models.Q(is_default=True),
+                name='unique_default_warehouse_per_workspace',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['workspace', '-is_default', 'name'], name='wh_ws_def_name_idx'),
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.workspace_id})"
+
+
+class InventoryStock(models.Model):
+    """Per-warehouse quantity on hand and reorder level for a Product."""
+
+    workspace = models.ForeignKey(
+        'mainapp.Workspace',
+        on_delete=models.CASCADE,
+        related_name='inventory_stocks',
+    )
+    warehouse = models.ForeignKey(
+        Warehouse,
+        on_delete=models.CASCADE,
+        related_name='stock_levels',
+    )
+    product = models.ForeignKey(
+        Product,
+        on_delete=models.CASCADE,
+        related_name='stock_levels',
+    )
+    quantity_on_hand = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal('0.00'),
+    )
+    reorder_level = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal('0.00'),
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['product_id', 'warehouse_id']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['workspace', 'warehouse', 'product'],
+                name='unique_inventory_stock_ws_wh_prod',
+            ),
+            models.CheckConstraint(
+                condition=models.Q(quantity_on_hand__gte=Decimal('0.00')),
+                name='inv_stock_qty_non_negative',
+            ),
+            models.CheckConstraint(
+                condition=models.Q(reorder_level__gte=Decimal('0.00')),
+                name='inv_stock_reorder_non_negative',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['workspace', 'warehouse', 'product'], name='invstk_ws_wh_prod_idx'),
+        ]
+
+    def __str__(self):
+        return f"{self.product_id} @ {self.warehouse_id}: {self.quantity_on_hand}"
+
+
+class StockTransfer(models.Model):
+    """Audit-tracked transfer of Product quantity from one Warehouse to another."""
+
+    workspace = models.ForeignKey(
+        'mainapp.Workspace',
+        on_delete=models.CASCADE,
+        related_name='stock_transfers',
+    )
+    product = models.ForeignKey(
+        Product,
+        on_delete=models.CASCADE,
+        related_name='stock_transfers',
+    )
+    from_warehouse = models.ForeignKey(
+        Warehouse,
+        on_delete=models.CASCADE,
+        related_name='outgoing_transfers',
+    )
+    to_warehouse = models.ForeignKey(
+        Warehouse,
+        on_delete=models.CASCADE,
+        related_name='incoming_transfers',
+    )
+    quantity = models.DecimalField(max_digits=12, decimal_places=2)
+    notes = models.TextField(blank=True, default='')
+    transferred_by = models.ForeignKey(
+        'mainapp.User',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='stock_transfers',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(quantity__gt=Decimal('0.00')),
+                name='stock_transfer_qty_positive',
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(from_warehouse=models.F('to_warehouse')),
+                name='stock_transfer_distinct_warehouses',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['workspace', '-created_at'], name='stkxfer_ws_created_idx'),
+        ]
+
+    def __str__(self):
+        return f"{self.product_id}: {self.from_warehouse_id} -> {self.to_warehouse_id} ({self.quantity})"
+
+
 class LineItem(WorkspaceRecordBase):
     """Product or service line item belonging to a Deal or Invoice (extensible in S3.3/S3.4)."""
 
@@ -227,6 +388,14 @@ class LineItem(WorkspaceRecordBase):
         on_delete=models.CASCADE,
         related_name='line_items',
     )
+    warehouse = models.ForeignKey(
+        Warehouse,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='line_items',
+    )
+    warehouse_name = models.CharField(max_length=120, blank=True, default='')
     quantity = models.DecimalField(
         max_digits=12,
         decimal_places=2,

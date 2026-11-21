@@ -12,11 +12,14 @@ from .core import (
     WorkspaceTable,
 )
 from .commercial import (
+    InventoryStock,
     Invoice,
     InvoiceStatus,
     LineItem,
     Payment,
     Product,
+    StockTransfer,
+    Warehouse,
 )
 from .crm import (
     Account,
@@ -42,6 +45,7 @@ __all__ = [
     'Deal',
     'EmailActionToken',
     'ExternalIdentity',
+    'InventoryStock',
     'Invoice',
     'InvoiceStatus',
     'Job',
@@ -53,10 +57,12 @@ __all__ = [
     'PipelineStage',
     'Product',
     'Role',
+    'StockTransfer',
     'Ticket',
     'User',
     'UserManager',
     'Visit',
+    'Warehouse',
     'Workspace',
     'WorkspaceInvite',
     'WorkspacePack',
