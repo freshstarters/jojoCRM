@@ -26,6 +26,13 @@ from .views.commercial_views import (
     workspace_invoice_statuses_view,
     workspace_invoice_void_view,
 )
+from .views.inventory_views import (
+    workspace_inventory_overview_view,
+    workspace_inventory_stock_view,
+    workspace_inventory_transfers_view,
+    workspace_warehouse_detail_view,
+    workspace_warehouses_view,
+)
 from .views.crm_views import (
     workspace_crm_options_view,
     workspace_dashboard_view,
@@ -217,6 +224,31 @@ urlpatterns = [
         'workspaces/<slug:slug>/invoice-statuses/<int:status_id>/',
         workspace_invoice_status_detail_view,
         name='workspace_invoice_status_detail',
+    ),
+    path(
+        'workspaces/<slug:slug>/warehouses/',
+        workspace_warehouses_view,
+        name='workspace_warehouses',
+    ),
+    path(
+        'workspaces/<slug:slug>/warehouses/<int:warehouse_id>/',
+        workspace_warehouse_detail_view,
+        name='workspace_warehouse_detail',
+    ),
+    path(
+        'workspaces/<slug:slug>/inventory/',
+        workspace_inventory_overview_view,
+        name='workspace_inventory_overview',
+    ),
+    path(
+        'workspaces/<slug:slug>/inventory/stock/',
+        workspace_inventory_stock_view,
+        name='workspace_inventory_stock',
+    ),
+    path(
+        'workspaces/<slug:slug>/inventory/transfers/',
+        workspace_inventory_transfers_view,
+        name='workspace_inventory_transfers',
     ),
     path(
         'workspaces/<slug:slug>/records/invoice/<int:record_id>/pdf/',
