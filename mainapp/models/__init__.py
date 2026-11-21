@@ -35,6 +35,7 @@ from .crm import (
     Pipeline,
     PipelineStage,
     Ticket,
+    TicketStatus,
     Visit,
     WorkspaceRecordBase,
 )
@@ -65,6 +66,7 @@ __all__ = [
     'Role',
     'StockTransfer',
     'Ticket',
+    'TicketStatus',
     'User',
     'UserManager',
     'Visit',

@@ -24,6 +24,7 @@ from .models import (
     Role,
     StockTransfer,
     Ticket,
+    TicketStatus,
     User,
     Visit,
     Warehouse,
@@ -51,6 +52,7 @@ admin.site.register(PipelineStage)
 admin.site.register(Job)
 admin.site.register(Appointment)
 admin.site.register(Visit)
+admin.site.register(TicketStatus)
 admin.site.register(Ticket)
 admin.site.register(Activity)
 admin.site.register(Product)

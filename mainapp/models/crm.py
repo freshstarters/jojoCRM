@@ -464,6 +464,50 @@ class Visit(WorkspaceRecordBase):
         return f"{self.reason} ({self.workspace_id})"
 
 
+class TicketStatus(models.Model):
+    """Workspace-configurable support ticket status with badge tone and open/closed classification."""
+
+    STARTER_STATUS_SPECS = (
+        ('New', PipelineStage.TONE_INFO, False),
+        ('Open', PipelineStage.TONE_WARN, False),
+        ('Pending', PipelineStage.TONE_NEUTRAL, False),
+        ('Resolved', PipelineStage.TONE_SUCCESS, True),
+        ('Closed', PipelineStage.TONE_NEUTRAL, True),
+    )
+
+    workspace = models.ForeignKey(
+        'mainapp.Workspace',
+        on_delete=models.CASCADE,
+        related_name='ticket_statuses',
+    )
+    name = models.CharField(max_length=100)
+    position = models.PositiveIntegerField()
+    tone = models.CharField(
+        max_length=20,
+        choices=PipelineStage.TONE_CHOICES,
+        default=PipelineStage.TONE_INFO,
+    )
+    is_closed = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['position', 'id']
+        constraints = [
+            models.UniqueConstraint(
+                Lower('name'),
+                'workspace',
+                name='unique_ticket_status_name_ci_per_workspace',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['workspace', 'position'], name='tckstat_ws_pos_idx'),
+        ]
+
+    def __str__(self):
+        return f"{self.position}. {self.name} ({self.workspace_id})"
+
+
 class Ticket(WorkspaceRecordBase):
     """Pack support case linked to an Account and/or Contact."""
 
@@ -472,7 +516,14 @@ class Ticket(WorkspaceRecordBase):
     DEFAULT_PRIORITIES = ('High', 'Normal', 'Low')
 
     title = models.CharField(max_length=255)
-    status = models.CharField(max_length=64, default='New')
+    ticket_status = models.ForeignKey(
+        TicketStatus,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='tickets',
+    )
+    status = models.CharField(max_length=100, default='New')
     priority = models.CharField(max_length=32, default='Normal')
     account = models.ForeignKey(
         Account,
@@ -502,6 +553,12 @@ class Ticket(WorkspaceRecordBase):
         indexes = [
             models.Index(fields=['workspace', 'status', 'priority'], name='tck_ws_status_prio_idx'),
         ]
+
+    @property
+    def status_is_closed(self) -> bool:
+        if self.ticket_status_id and self.ticket_status:
+            return bool(self.ticket_status.is_closed)
+        return (self.status or '').strip().lower() in ('resolved', 'closed')
 
     def __str__(self):
         return f"{self.title} ({self.workspace_id})"

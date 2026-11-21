@@ -24,6 +24,7 @@ from .models import (
     Role,
     StockTransfer,
     Ticket,
+    TicketStatus,
     User,
     Visit,
     Warehouse,
@@ -97,6 +98,8 @@ def invalidate_on_user_delete(sender, instance, **kwargs):
 @receiver(post_delete, sender=PipelineStage)
 @receiver(post_save, sender=InvoiceStatus)
 @receiver(post_delete, sender=InvoiceStatus)
+@receiver(post_save, sender=TicketStatus)
+@receiver(post_delete, sender=TicketStatus)
 @receiver(post_save, sender=Product)
 @receiver(post_delete, sender=Product)
 @receiver(post_save, sender=Warehouse)
