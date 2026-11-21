@@ -44,6 +44,7 @@ SYSTEM_OBJECT_LABELS: dict[str, str] = {
     'pipeline': 'Pipeline',
     'pipeline_stage': 'Pipeline stage',
     'invoice_status': 'Invoice status',
+    'ticket_status': 'Ticket status',
     'warehouse': 'Warehouse',
     'stock_transfer': 'Stock transfer',
     'user': 'User',
@@ -124,6 +125,7 @@ AUDIT_OBJECT_TYPE_ALIASES: dict[str, str] = {
     'pipelines': 'pipeline',
     'pipeline_stages': 'pipeline_stage',
     'invoice_statuses': 'invoice_status',
+    'ticket_statuses': 'ticket_status',
     'invites': 'workspace_invite',
     'users': 'user',
     'passkeys': 'passkey',
@@ -288,6 +290,8 @@ def _build_hidden_audit_field_names(object_key: str, hidden_schema_keys: set[str
         names.update({'stage', 'pipeline_stage', 'pipeline_stage_id'})
     if object_key == 'invoice' and 'status' in hidden_schema_keys:
         names.update({'status', 'invoice_status', 'invoice_status_id'})
+    if object_key == 'ticket' and 'status' in hidden_schema_keys:
+        names.update({'status', 'ticket_status', 'ticket_status_id'})
     return names
 
 
@@ -358,6 +362,8 @@ def _build_scoped_audit_queryset(workspace, user):
         qs = qs.exclude(object_type='lead', field_name='converted_deal')
     if 'invoice' not in readable_crm_keys:
         excluded_object_types.add('invoice_status')
+    if 'ticket' not in readable_crm_keys:
+        excluded_object_types.add('ticket_status')
     if 'inventory' not in enabled_keys or not user_has_object_right(user, workspace, 'inventory', 'read'):
         excluded_object_types.update({'inventory', 'warehouse', 'stock_transfer'})
 

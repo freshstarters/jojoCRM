@@ -171,7 +171,12 @@ OBJECT_FIELD_SCHEMAS: dict[str, tuple[FieldSchema, ...]] = {
     ),
     'ticket': (
         FieldSchema('title', 'Ticket title', ('title', 'subject', 'name'), ('title',)),
-        FieldSchema('status', 'Status', ('status',), ('status',)),
+        FieldSchema(
+            'status',
+            'Status',
+            ('status', 'ticket_status_id', 'ticket_status'),
+            ('status', 'ticket_status_id', 'status_tone', 'status_is_closed'),
+        ),
         FieldSchema('priority', 'Priority', ('priority',), ('priority',)),
         FieldSchema('account', 'Account', ('account_id', 'account'), ('account_id', 'account')),
         FieldSchema(

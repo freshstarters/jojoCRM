@@ -291,6 +291,10 @@ def initialize_workspace_catalog(
             from .invoice_status_service import ensure_workspace_invoice_statuses
 
             ensure_workspace_invoice_statuses(workspace, require_enabled=False)
+        if 'ticket' in bt.pack_objects:
+            from .ticket_status_service import ensure_workspace_ticket_statuses
+
+            ensure_workspace_ticket_statuses(workspace, require_enabled=False)
     return bt
 
 
@@ -400,6 +404,10 @@ def enable_pack_for_workspace(workspace, pack_key: str, *, actor_user) -> dict:
                 from .invoice_status_service import ensure_workspace_invoice_statuses
 
                 ensure_workspace_invoice_statuses(workspace, require_enabled=False)
+            if 'ticket' in newly_enabled_keys:
+                from .ticket_status_service import ensure_workspace_ticket_statuses
+
+                ensure_workspace_ticket_statuses(workspace, require_enabled=False)
             record_audit_event(
                 workspace=workspace,
                 object_type='workspace_pack',
@@ -514,6 +522,10 @@ def set_workspace_table_enabled(
                 from .invoice_status_service import ensure_workspace_invoice_statuses
 
                 ensure_workspace_invoice_statuses(workspace, require_enabled=False)
+            elif normalized_key == 'ticket':
+                from .ticket_status_service import ensure_workspace_ticket_statuses
+
+                ensure_workspace_ticket_statuses(workspace, require_enabled=False)
             record_audit_event(
                 workspace=workspace,
                 object_type='workspace_table',

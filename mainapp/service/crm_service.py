@@ -32,6 +32,7 @@ from ..models import (
     Product,
     Role,
     Ticket,
+    TicketStatus,
     User,
     Visit,
     Warehouse,
@@ -79,6 +80,11 @@ from .pipeline_service import (
     get_ordered_pipeline_stages,
     resolve_deal_stage,
     serialize_pipeline_stage,
+)
+from .ticket_status_service import (
+    ensure_workspace_ticket_statuses,
+    resolve_ticket_status,
+    serialize_ticket_status,
 )
 from .role_service import (
     FIELD_RIGHT_EDITABLE,
@@ -936,12 +942,25 @@ _STARTER_INVOICE_TONES = {
     name.lower(): tone for name, tone, _cat in InvoiceStatus.STARTER_STATUS_SPECS
 }
 
+_STARTER_TICKET_TONES = {
+    name.lower(): tone for name, tone, _closed in TicketStatus.STARTER_STATUS_SPECS
+}
+
 
 def _resolve_invoice_status_tone(invoice: Invoice) -> str:
     if getattr(invoice, 'invoice_status_id', None) and getattr(invoice, 'invoice_status', None):
         return invoice.invoice_status.tone
     return _STARTER_INVOICE_TONES.get(
         (invoice.status or '').strip().lower(),
+        PipelineStage.TONE_NEUTRAL,
+    )
+
+
+def _resolve_ticket_status_tone(ticket: Ticket) -> str:
+    if getattr(ticket, 'ticket_status_id', None) and getattr(ticket, 'ticket_status', None):
+        return ticket.ticket_status.tone
+    return _STARTER_TICKET_TONES.get(
+        (ticket.status or '').strip().lower(),
         PipelineStage.TONE_NEUTRAL,
     )
 
@@ -1316,6 +1335,9 @@ def serialize_crm_record(
             {
                 'title': record.title,
                 'status': record.status,
+                'ticket_status_id': record.ticket_status_id,
+                'status_tone': _resolve_ticket_status_tone(record),
+                'status_is_closed': record.status_is_closed,
                 'priority': record.priority,
                 'account_id': account_ref['id'] if account_ref else None,
                 'account': account_ref,
@@ -1703,6 +1725,8 @@ def _serialize_linked_records(record, object_key: str, *, user, workspace) -> di
         item = {'id': t.id, 'title': _get_visible_record_label(t, 'ticket', user=user, workspace=workspace)}
         if get_field_right(user, workspace, 'ticket', 'status') != FIELD_RIGHT_HIDDEN:
             item['status'] = t.status
+            item['status_tone'] = _resolve_ticket_status_tone(t)
+            item['status_is_closed'] = t.status_is_closed
         if get_field_right(user, workspace, 'ticket', 'priority') != FIELD_RIGHT_HIDDEN:
             item['priority'] = t.priority
         return item
@@ -1822,7 +1846,7 @@ def _serialize_linked_records(record, object_key: str, *, user, workspace) -> di
         if _is_enabled_and_readable(user, workspace, 'ticket'):
             linked['tickets'] = [
                 _linked_ticket_item(t)
-                for t in record.tickets.filter(workspace=workspace).filter(vis_q).order_by('-updated_at', '-id')[:50]
+                for t in record.tickets.select_related('ticket_status').filter(workspace=workspace).filter(vis_q).order_by('-updated_at', '-id')[:50]
             ]
 
     elif object_key == 'contact':
@@ -1869,7 +1893,7 @@ def _serialize_linked_records(record, object_key: str, *, user, workspace) -> di
         if _is_enabled_and_readable(user, workspace, 'ticket'):
             linked['tickets'] = [
                 _linked_ticket_item(t)
-                for t in record.tickets.filter(workspace=workspace).filter(vis_q).order_by('-updated_at', '-id')[:50]
+                for t in record.tickets.select_related('ticket_status').filter(workspace=workspace).filter(vis_q).order_by('-updated_at', '-id')[:50]
             ]
 
     elif object_key == 'lead':
@@ -2087,7 +2111,7 @@ def _build_base_queryset(workspace, object_key: str, *, user=None):
     elif object_key == 'visit':
         qs = qs.select_related('contact', 'assignee')
     elif object_key == 'ticket':
-        qs = qs.select_related('account', 'contact', 'assignee')
+        qs = qs.select_related('account', 'contact', 'assignee', 'ticket_status')
     elif object_key == 'line_item':
         qs = qs.select_related('product', 'warehouse', 'deal', 'invoice', 'contract')
     elif object_key == 'invoice':
@@ -2257,7 +2281,17 @@ def list_crm_records(
             qs = qs.filter(search_q) if search_q else qs.none()
         status_filter = (query_params.get('status') or '').strip()
         if status_filter and _is_field_visible(user, workspace, 'ticket', 'status'):
-            qs = qs.filter(status__iexact=status_filter)
+            qs = qs.filter(
+                Q(ticket_status__name__iexact=status_filter)
+                | Q(status__iexact=status_filter)
+            )
+        if query_params.get('ticket_status_id') and _is_field_visible(user, workspace, 'ticket', 'status'):
+            qs = qs.filter(
+                ticket_status_id=_parse_fk_id(
+                    query_params.get('ticket_status_id'),
+                    field_name='Ticket status',
+                )
+            )
         priority_filter = (query_params.get('priority') or '').strip()
         if priority_filter and _is_field_visible(user, workspace, 'ticket', 'priority'):
             qs = qs.filter(priority__iexact=priority_filter)
@@ -2531,8 +2565,18 @@ def _compute_list_summary(
     if object_key == 'ticket':
         result = {}
         if _is_field_visible(user, workspace, 'ticket', 'status'):
-            result['open_count'] = qs.filter(status__in=('New', 'Open', 'Pending')).count()
-            result['resolved_count'] = qs.filter(status__in=('Resolved', 'Closed')).count()
+            statuses = ensure_workspace_ticket_statuses(workspace, require_enabled=False)
+            closed_q = Q(ticket_status__is_closed=True) | (
+                Q(ticket_status__isnull=True) & Q(status__in=('Resolved', 'Closed'))
+            )
+            result['open_count'] = qs.exclude(closed_q).count()
+            result['resolved_count'] = qs.filter(closed_q).count()
+            status_counts = {s.name: 0 for s in statuses}
+            for row in qs.values('ticket_status__name', 'status').annotate(cnt=Count('id')):
+                label = row['ticket_status__name'] or row['status']
+                if label:
+                    status_counts[label] = status_counts.get(label, 0) + row['cnt']
+            result['status_counts'] = status_counts
         if _is_field_visible(user, workspace, 'ticket', 'priority'):
             priority_counts = {prio: 0 for prio in Ticket.DEFAULT_PRIORITIES}
             for row in qs.values('priority').annotate(cnt=Count('id')):
@@ -3004,6 +3048,7 @@ def create_crm_record(workspace, user, object_key: str, payload: dict) -> dict:
             )
 
         elif object_key == 'ticket':
+            ensure_workspace_ticket_statuses(workspace, require_enabled=True)
             title = _parse_required_str(
                 payload,
                 'title',
@@ -3012,10 +3057,11 @@ def create_crm_record(workspace, user, object_key: str, payload: dict) -> dict:
                 max_length=255,
             )
             account, contact = _resolve_account_and_contact_pair(workspace, payload, user=user)
-            status = _validate_choice(
-                payload.get('status', 'New'),
-                Ticket.DEFAULT_STATUSES,
-                field_name='Status',
+            status_obj = resolve_ticket_status(
+                workspace,
+                payload.get('status'),
+                status_id=payload.get('ticket_status_id'),
+                allow_default=True,
             )
             priority = _validate_choice(
                 payload.get('priority', 'Normal'),
@@ -3030,7 +3076,8 @@ def create_crm_record(workspace, user, object_key: str, payload: dict) -> dict:
                 visibility=visibility,
                 shared_role=shared_role,
                 title=title,
-                status=status,
+                ticket_status=status_obj,
+                status=status_obj.name,
                 priority=priority,
                 account=account,
                 contact=contact,
@@ -4015,17 +4062,20 @@ def update_crm_record(workspace, user, object_key: str, record_id: int, payload:
                     ),
                     changes,
                 )
-            if 'status' in payload:
-                _apply_field_update(
-                    record,
-                    'status',
-                    _validate_choice(
-                        payload.get('status'),
-                        Ticket.DEFAULT_STATUSES,
-                        field_name='Status',
-                    ),
-                    changes,
+            if _has_any_key(payload, 'status', 'ticket_status_id'):
+                target_status = resolve_ticket_status(
+                    workspace,
+                    payload.get('status'),
+                    status_id=payload.get('ticket_status_id'),
+                    allow_default=False,
                 )
+                if (
+                    record.ticket_status_id != target_status.id
+                    or record.status != target_status.name
+                ):
+                    record.ticket_status = target_status
+                    link_synced = True
+                    _apply_field_update(record, 'status', target_status.name, changes)
             if 'priority' in payload:
                 _apply_field_update(
                     record,
@@ -4893,6 +4943,7 @@ def _compute_crm_options(workspace, user) -> dict:
         else []
     )
     invoice_statuses = ensure_workspace_invoice_statuses(workspace, require_enabled=False)
+    ticket_statuses = ensure_workspace_ticket_statuses(workspace, require_enabled=False)
 
     products = []
     products_total_count = 0
@@ -4958,7 +5009,7 @@ def _compute_crm_options(workspace, user) -> dict:
             'payment_statuses': list(Payment.DEFAULT_STATUSES),
             'job_statuses': list(Job.DEFAULT_STATUSES),
             'appointment_statuses': list(Appointment.DEFAULT_STATUSES),
-            'ticket_statuses': list(Ticket.DEFAULT_STATUSES),
+            'ticket_statuses': [serialize_ticket_status(s) for s in ticket_statuses],
             'ticket_priorities': list(Ticket.DEFAULT_PRIORITIES),
             'activity_types': list(Activity.VALID_SPRINT2_TYPES),
         },
@@ -5254,10 +5305,15 @@ def _compute_workspace_dashboard_summary(workspace, user) -> dict:
             workspace=workspace,
         ).exclude(follow_up='').filter(vis_q).count()
     if 'ticket' in readable_object_keys:
-        open_counts['ticket_open'] = Ticket.objects.filter(
-            workspace=workspace,
-            status__in=('New', 'Open', 'Pending'),
-        ).filter(vis_q).count()
+        ticket_closed_q = Q(ticket_status__is_closed=True) | (
+            Q(ticket_status__isnull=True) & Q(status__in=('Resolved', 'Closed'))
+        )
+        open_counts['ticket_open'] = (
+            Ticket.objects.filter(workspace=workspace)
+            .exclude(ticket_closed_q)
+            .filter(vis_q)
+            .count()
+        )
     if 'activity' in readable_object_keys:
         open_counts['task_open'] = Activity.objects.filter(
             workspace=workspace,
@@ -5437,8 +5493,15 @@ def _compute_workspace_dashboard_summary(workspace, user) -> dict:
     # Active Tickets SLA Queue (Row 3 Right Bottom)
     active_tickets: list[dict] = []
     if 'ticket' in readable_object_keys:
-        t_qs = Ticket.objects.filter(workspace=workspace).filter(vis_q).select_related('account', 'contact')
-        open_t = list(t_qs.filter(status__in=('New', 'Open', 'Pending')).order_by('-updated_at', '-id')[:4])
+        t_qs = Ticket.objects.filter(workspace=workspace).filter(vis_q).select_related(
+            'account',
+            'contact',
+            'ticket_status',
+        )
+        t_closed_q = Q(ticket_status__is_closed=True) | (
+            Q(ticket_status__isnull=True) & Q(status__in=('Resolved', 'Closed'))
+        )
+        open_t = list(t_qs.exclude(t_closed_q).order_by('-updated_at', '-id')[:4])
         if len(open_t) < 4:
             seen_ids = {t.id for t in open_t}
             extra_t = list(t_qs.exclude(id__in=seen_ids).order_by('-updated_at', '-id')[: 4 - len(open_t)])
@@ -5455,6 +5518,8 @@ def _compute_workspace_dashboard_summary(workspace, user) -> dict:
             }
             if t_status_vis:
                 row['status'] = t.status
+                row['status_tone'] = _resolve_ticket_status_tone(t)
+                row['status_is_closed'] = t.status_is_closed
             if t_prio_vis:
                 row['priority'] = t.priority
             if t_acc_vis and t.account_id and t.account and user_can_see_record(user, workspace, t.account):

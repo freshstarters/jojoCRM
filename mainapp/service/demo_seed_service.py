@@ -1455,6 +1455,12 @@ def _seed_one_workspace(
         # 8. Tickets (pack-gated)
         tickets: list[Ticket] = []
         if 'ticket' in enabled_tables:
+            from .ticket_status_service import ensure_workspace_ticket_statuses
+
+            ticket_statuses_by_name = {
+                s.name.lower(): s
+                for s in ensure_workspace_ticket_statuses(workspace, require_enabled=False)
+            }
             for idx, (title, status, priority, acct_idx, contact_idx, description) in enumerate(profile.tickets):
                 linked_account = (
                     accounts[acct_idx]
@@ -1466,11 +1472,13 @@ def _seed_one_workspace(
                     if contact_idx is not None and contact_idx < len(contacts)
                     else None
                 )
+                matched_ticket_status = ticket_statuses_by_name.get((status or '').strip().lower())
                 ticket, _ = Ticket.objects.get_or_create(
                     workspace=workspace,
                     title=title,
                     defaults={
-                        'status': status,
+                        'ticket_status': matched_ticket_status,
+                        'status': matched_ticket_status.name if matched_ticket_status else status,
                         'priority': priority,
                         'account': linked_account,
                         'contact': linked_contact,

@@ -27,6 +27,7 @@ from .crm_service import (
     _is_field_visible,
     _resolve_deal_stage_tone,
     _resolve_invoice_status_tone,
+    _resolve_ticket_status_tone,
 )
 from .role_service import (
     build_record_visibility_q,
@@ -638,13 +639,7 @@ def _serialize_search_hit(
             subtitle_parts.append(f'{record.priority} priority')
         if _is_field_visible(user, workspace, 'ticket', 'status') and record.status:
             badge = record.status
-            badge_tone = (
-                'success'
-                if record.status in ('Resolved', 'Closed')
-                else 'warn'
-                if record.status == 'Pending'
-                else 'info'
-            )
+            badge_tone = _resolve_ticket_status_tone(record)
 
     elif object_key == 'product':
         if _is_field_visible(user, workspace, 'product', 'sku') and record.sku:
