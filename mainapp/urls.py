@@ -17,6 +17,7 @@ from .views.auth_views import (
     verify_email_view,
 )
 from .views.commercial_views import (
+    workspace_deal_create_contract_view,
     workspace_deal_create_invoice_view,
     workspace_deal_create_job_view,
     workspace_invoice_issue_view,
@@ -299,6 +300,16 @@ urlpatterns = [
         'workspaces/<slug:slug>/records/deals/<int:record_id>/create-job/',
         workspace_deal_create_job_view,
         name='workspace_deals_create_job',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/deal/<int:record_id>/create-contract/',
+        workspace_deal_create_contract_view,
+        name='workspace_deal_create_contract',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/deals/<int:record_id>/create-contract/',
+        workspace_deal_create_contract_view,
+        name='workspace_deals_create_contract',
     ),
     path(
         'workspaces/<slug:slug>/records/<str:object_key>/',

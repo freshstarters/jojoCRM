@@ -3,13 +3,14 @@ from django.views.decorators.http import require_http_methods
 
 from ..helpers.crm_errors import CrmDomainError
 from ..helpers.request_helpers import parse_json_object, require_workspace_member
+from ..service.cache_service import build_cached_json_response
 from ..service.inventory_service import (
     create_stock_transfer,
     create_warehouse,
     delete_warehouse,
-    get_inventory_overview,
+    get_cached_inventory_overview_bundle,
+    get_cached_warehouses_bundle,
     list_stock_transfers,
-    list_warehouses,
     update_warehouse,
     upsert_inventory_stock,
 )
@@ -42,9 +43,18 @@ def workspace_warehouses_view(request, slug: str):
                 '0',
                 'no',
             )
-            return JsonResponse(
-                list_warehouses(workspace, user, include_inactive=include_inactive),
-                status=200,
+            bundle = get_cached_warehouses_bundle(
+                workspace,
+                user,
+                include_inactive=include_inactive,
+            )
+            return build_cached_json_response(
+                request,
+                body_text=bundle['body_text'],
+                etag=bundle['etag'],
+                cache_control='private, no-cache',
+                vary='Cookie',
+                cache_hit=bundle['cache_hit'],
             )
 
         payload, parse_error = parse_json_object(request)
@@ -94,16 +104,21 @@ def workspace_inventory_overview_view(request, slug: str):
             '1',
             'yes',
         )
-        return JsonResponse(
-            get_inventory_overview(
-                workspace,
-                user,
-                warehouse_id=warehouse_id,
-                q=q,
-                low_stock_only=low_stock_only,
-                include_inactive=include_inactive,
-            ),
-            status=200,
+        bundle = get_cached_inventory_overview_bundle(
+            workspace,
+            user,
+            warehouse_id=warehouse_id,
+            q=q,
+            low_stock_only=low_stock_only,
+            include_inactive=include_inactive,
+        )
+        return build_cached_json_response(
+            request,
+            body_text=bundle['body_text'],
+            etag=bundle['etag'],
+            cache_control='private, no-cache',
+            vary='Cookie',
+            cache_hit=bundle['cache_hit'],
         )
     except CrmDomainError as exc:
         return JsonResponse({'error': exc.message}, status=exc.status_code)

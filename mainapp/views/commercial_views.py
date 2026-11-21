@@ -8,6 +8,7 @@ from ..helpers.request_helpers import parse_json_object, require_workspace_membe
 from ..models import Invoice
 from ..service.cache_service import build_cached_json_response
 from ..service.commercial_service import (
+    create_contract_from_deal,
     create_draft_invoice_from_deal,
     create_job_from_deal,
     issue_invoice_record,
@@ -204,6 +205,24 @@ def workspace_deal_create_job_view(request, slug: str, record_id: int):
 
     try:
         result = create_job_from_deal(workspace, user, record_id, payload)
+        return JsonResponse(result, status=201)
+    except CrmDomainError as exc:
+        return JsonResponse({'error': exc.message}, status=exc.status_code)
+
+
+@require_http_methods(['POST'])
+def workspace_deal_create_contract_view(request, slug: str, record_id: int):
+    """Create a Contract pre-filled from a Deal (Account, Contact, value, and Deal line items)."""
+    user, workspace, error_response = require_workspace_member(request, slug)
+    if error_response is not None:
+        return error_response
+
+    payload, parse_error = _parse_optional_json_object(request)
+    if parse_error is not None:
+        return parse_error
+
+    try:
+        result = create_contract_from_deal(workspace, user, record_id, payload)
         return JsonResponse(result, status=201)
     except CrmDomainError as exc:
         return JsonResponse({'error': exc.message}, status=exc.status_code)
