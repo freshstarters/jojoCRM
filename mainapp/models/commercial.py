@@ -102,6 +102,87 @@ class InvoiceStatus(models.Model):
         return f"{self.position}. {self.name} ({self.workspace_id})"
 
 
+class CustomerSubscription(WorkspaceRecordBase):
+    """Recurring sale from the tenant to its own customer (not the jojoCRM seat plan)."""
+
+    OBJECT_KEY = 'customer_subscription'
+
+    INTERVAL_WEEK = 'week'
+    INTERVAL_MONTH = 'month'
+    INTERVAL_YEAR = 'year'
+    INTERVAL_CHOICES = [
+        (INTERVAL_WEEK, 'Weekly'),
+        (INTERVAL_MONTH, 'Monthly'),
+        (INTERVAL_YEAR, 'Yearly'),
+    ]
+    VALID_INTERVALS = (INTERVAL_WEEK, INTERVAL_MONTH, INTERVAL_YEAR)
+
+    STATUS_ACTIVE = 'Active'
+    STATUS_PAUSED = 'Paused'
+    STATUS_CANCELLED = 'Cancelled'
+    DEFAULT_STATUSES = (STATUS_ACTIVE, STATUS_PAUSED, STATUS_CANCELLED)
+
+    account = models.ForeignKey(
+        'mainapp.Account',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='customer_subscriptions',
+    )
+    account_name = models.CharField(max_length=255, blank=True, default='')
+    product = models.ForeignKey(
+        Product,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='customer_subscriptions',
+    )
+    product_name = models.CharField(max_length=255, blank=True, default='')
+    product_sku = models.CharField(max_length=80, blank=True, default='')
+    warehouse = models.ForeignKey(
+        'mainapp.Warehouse',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='customer_subscriptions',
+    )
+    warehouse_name = models.CharField(max_length=120, blank=True, default='')
+    quantity = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal('1.00'),
+    )
+    amount = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        default=Decimal('0.00'),
+    )
+    interval = models.CharField(
+        max_length=16,
+        choices=INTERVAL_CHOICES,
+        default=INTERVAL_MONTH,
+    )
+    status = models.CharField(max_length=20, default=STATUS_ACTIVE)
+    start_date = models.DateField()
+    next_billing_date = models.DateField()
+    last_billed_date = models.DateField(null=True, blank=True)
+    notes = models.TextField(blank=True, default='')
+
+    class Meta:
+        ordering = ['next_billing_date', '-id']
+        indexes = [
+            models.Index(
+                fields=['workspace', 'status', 'next_billing_date'],
+                name='csub_ws_stat_next_idx',
+            ),
+            models.Index(fields=['workspace', 'account'], name='csub_ws_acc_idx'),
+            models.Index(fields=['workspace', 'product'], name='csub_ws_prod_idx'),
+        ]
+
+    def __str__(self):
+        return f"SUB-{self.id} ({self.workspace_id})"
+
+
 class Invoice(WorkspaceRecordBase):
     """Commercial invoice in GHS with issue/due dates, line items, and payments."""
 
@@ -130,6 +211,14 @@ class Invoice(WorkspaceRecordBase):
         on_delete=models.SET_NULL,
         related_name='invoices',
     )
+    source_subscription = models.ForeignKey(
+        CustomerSubscription,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='invoices',
+    )
+    subscription_period_date = models.DateField(null=True, blank=True)
     issue_date = models.DateField()
     due_date = models.DateField()
     invoice_status = models.ForeignKey(
@@ -167,6 +256,14 @@ class Invoice(WorkspaceRecordBase):
                 Lower('invoice_number'),
                 'workspace',
                 name='unique_invoice_number_ci_per_workspace',
+            ),
+            models.UniqueConstraint(
+                fields=['workspace', 'source_subscription', 'subscription_period_date'],
+                condition=models.Q(
+                    source_subscription__isnull=False,
+                    subscription_period_date__isnull=False,
+                ),
+                name='unique_sub_period_invoice_per_workspace',
             ),
         ]
         indexes = [
@@ -545,3 +642,66 @@ class Payment(WorkspaceRecordBase):
 
     def __str__(self):
         return f"GHS {self.amount} for {self.invoice_id} ({self.workspace_id})"
+
+
+class Policy(WorkspaceRecordBase):
+    """Finance product policy storing product, premium, status, and renewal (no bank account or KYC)."""
+
+    OBJECT_KEY = 'policy'
+
+    STATUS_DRAFT = 'Draft'
+    STATUS_ACTIVE = 'Active'
+    STATUS_PENDING_RENEWAL = 'Pending Renewal'
+    STATUS_EXPIRED = 'Expired'
+    STATUS_CANCELLED = 'Cancelled'
+    DEFAULT_STATUSES = (
+        STATUS_DRAFT,
+        STATUS_ACTIVE,
+        STATUS_PENDING_RENEWAL,
+        STATUS_EXPIRED,
+        STATUS_CANCELLED,
+    )
+
+    product = models.ForeignKey(
+        Product,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='policies',
+    )
+    product_name = models.CharField(max_length=255)
+    product_sku = models.CharField(max_length=80, blank=True, default='')
+    account = models.ForeignKey(
+        'mainapp.Account',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='policies',
+    )
+    contact = models.ForeignKey(
+        'mainapp.Contact',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='policies',
+    )
+    premium = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        default=Decimal('0.00'),
+    )
+    status = models.CharField(max_length=32, default=STATUS_ACTIVE)
+    renewal_date = models.DateField()
+    notes = models.TextField(blank=True, default='')
+
+    class Meta:
+        ordering = ['renewal_date', '-id']
+        indexes = [
+            models.Index(fields=['workspace', 'status', 'renewal_date'], name='pol_ws_stat_ren_idx'),
+            models.Index(fields=['workspace', 'account'], name='pol_ws_acc_idx'),
+            models.Index(fields=['workspace', 'contact'], name='pol_ws_con_idx'),
+            models.Index(fields=['workspace', 'product'], name='pol_ws_prod_idx'),
+        ]
+
+    def __str__(self):
+        return f"POL-{self.id}: {self.product_name} ({self.workspace_id})"

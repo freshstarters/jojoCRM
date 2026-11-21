@@ -537,6 +537,8 @@ class Activity(WorkspaceRecordBase):
         'invoice',
         'payment',
         'contract',
+        'customer_subscription',
+        'policy',
     )
 
     activity_type = models.CharField(

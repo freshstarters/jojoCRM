@@ -13,6 +13,7 @@ from .core import (
 )
 from .commercial import (
     Contract,
+    CustomerSubscription,
     InventoryStock,
     Invoice,
     InvoiceStatus,
@@ -44,6 +45,7 @@ __all__ = [
     'AuditLog',
     'Contact',
     'Contract',
+    'CustomerSubscription',
     'Deal',
     'EmailActionToken',
     'ExternalIdentity',

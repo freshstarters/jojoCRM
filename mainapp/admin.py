@@ -6,6 +6,7 @@ from .models import (
     AuditLog,
     Contact,
     Contract,
+    CustomerSubscription,
     Deal,
     ExternalIdentity,
     InventoryStock,
@@ -58,5 +59,6 @@ admin.site.register(StockTransfer)
 admin.site.register(InvoiceStatus)
 admin.site.register(Invoice)
 admin.site.register(Contract)
+admin.site.register(CustomerSubscription)
 admin.site.register(LineItem)
 admin.site.register(Payment)
