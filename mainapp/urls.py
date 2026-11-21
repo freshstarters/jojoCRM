@@ -46,6 +46,13 @@ from .views.crm_views import (
     workspace_record_detail_view,
 )
 from .views.search_views import workspace_search_view
+from .views.subscription_views import (
+    workspace_customer_subscription_detail_view,
+    workspace_customer_subscription_generate_invoice_view,
+    workspace_customer_subscriptions_run_due_view,
+    workspace_customer_subscriptions_view,
+    workspace_invoice_line_warehouse_view,
+)
 from .views.pipeline_views import (
     workspace_pipeline_stage_detail_view,
     workspace_pipeline_stages_reorder_view,
@@ -250,6 +257,31 @@ urlpatterns = [
         'workspaces/<slug:slug>/inventory/transfers/',
         workspace_inventory_transfers_view,
         name='workspace_inventory_transfers',
+    ),
+    path(
+        'workspaces/<slug:slug>/customer-subscriptions/',
+        workspace_customer_subscriptions_view,
+        name='workspace_customer_subscriptions',
+    ),
+    path(
+        'workspaces/<slug:slug>/customer-subscriptions/run-due/',
+        workspace_customer_subscriptions_run_due_view,
+        name='workspace_customer_subscriptions_run_due',
+    ),
+    path(
+        'workspaces/<slug:slug>/customer-subscriptions/<int:subscription_id>/',
+        workspace_customer_subscription_detail_view,
+        name='workspace_customer_subscription_detail',
+    ),
+    path(
+        'workspaces/<slug:slug>/customer-subscriptions/<int:subscription_id>/generate-invoice/',
+        workspace_customer_subscription_generate_invoice_view,
+        name='workspace_customer_subscription_generate_invoice',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/invoice/<int:record_id>/lines/<int:line_id>/warehouse/',
+        workspace_invoice_line_warehouse_view,
+        name='workspace_invoice_line_warehouse',
     ),
     path(
         'workspaces/<slug:slug>/records/invoice/<int:record_id>/pdf/',
