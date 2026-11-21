@@ -1,6 +1,7 @@
 """Customer subscriptions: the tenant billing its own customer on a recurring interval."""
 
 import calendar
+import hashlib
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -11,6 +12,7 @@ from django.utils import timezone
 from ..helpers.crm_errors import CrmDomainError
 from ..models import (
     Account,
+    Activity,
     AuditLog,
     CustomerSubscription,
     Invoice,
@@ -21,6 +23,13 @@ from ..models import (
     Workspace,
 )
 from .audit_service import record_audit_event
+from .cache_service import (
+    DOMAIN_CATALOG,
+    DOMAIN_RECORDS,
+    DOMAIN_ROLES,
+    build_caller_cache_scope,
+    get_or_set_workspace_cache_bundle,
+)
 from .commercial_service import (
     _parse_date_required,
     _parse_fk_id,
@@ -32,11 +41,53 @@ from .commercial_service import (
 from .crm_service import _resolve_sharing_fields, ensure_object_permission
 from .inventory_service import is_inventory_enabled
 from .invoice_status_service import ensure_workspace_invoice_statuses, resolve_invoice_status
-from .role_service import build_record_visibility_q, user_can_see_record
+from .role_service import (
+    FIELD_RIGHT_HIDDEN,
+    FIELD_RIGHT_READ_ONLY,
+    build_record_visibility_q,
+    get_user_field_rights,
+    user_can_manage_record_sharing,
+    user_can_see_record,
+)
 
 OBJECT_KEY = 'customer_subscription'
 DEFAULT_DUE_DAYS = 14
 MAX_LIST_ROWS = 200
+
+_SUBSCRIPTION_SERIALIZED_KEYS_BY_FIELD: dict[str, tuple[str, ...]] = {
+    'account': ('account_id', 'account', 'account_name'),
+    'product': ('product_id', 'product', 'product_name', 'product_sku'),
+    'warehouse': ('warehouse_id', 'warehouse_name'),
+    'quantity': ('quantity',),
+    'amount': ('amount',),
+    'interval': ('interval',),
+    'status': ('status',),
+    'next_billing_date': ('next_billing_date',),
+    'notes': ('notes',),
+}
+
+_SUBSCRIPTION_PAYLOAD_KEYS_BY_FIELD: dict[str, tuple[str, ...]] = {
+    'account': ('account_id', 'account'),
+    'product': ('product_id', 'product'),
+    'warehouse': ('warehouse_id', 'warehouse'),
+    'quantity': ('quantity',),
+    'amount': ('amount',),
+    'interval': ('interval',),
+    'status': ('status',),
+    'next_billing_date': ('next_billing_date',),
+    'notes': ('notes',),
+}
+
+
+def _assert_writable_subscription_fields(field_rights: dict[str, str], payload: dict) -> None:
+    for field_key, payload_keys in _SUBSCRIPTION_PAYLOAD_KEYS_BY_FIELD.items():
+        if any(key in payload for key in payload_keys):
+            right = field_rights.get(field_key)
+            if right in (FIELD_RIGHT_HIDDEN, FIELD_RIGHT_READ_ONLY):
+                raise CrmDomainError(
+                    f'Field "{field_key}" is read-only or hidden for your role.',
+                    status_code=403,
+                )
 
 
 def subscription_code(subscription_id: int) -> str:
@@ -112,10 +163,40 @@ def _default_warehouse(workspace) -> Warehouse | None:
     return Warehouse.objects.filter(workspace=workspace, is_default=True, is_active=True).first()
 
 
-def serialize_subscription(subscription: CustomerSubscription, *, include_invoices: bool = False) -> dict:
+def serialize_subscription(
+    subscription: CustomerSubscription,
+    *,
+    user=None,
+    workspace=None,
+    field_rights: dict[str, str] | None = None,
+    include_invoices: bool = False,
+) -> dict:
+    rights = field_rights
+    if rights is None and user is not None and workspace is not None:
+        rights = get_user_field_rights(user, workspace, OBJECT_KEY)
+    rights = rights or {}
+
+    code = subscription_code(subscription.id)
+    account_hidden = rights.get('account') == FIELD_RIGHT_HIDDEN
+    product_hidden = rights.get('product') == FIELD_RIGHT_HIDDEN
+    visible_account_name = (
+        None
+        if account_hidden
+        else (subscription.account.name if subscription.account_id else subscription.account_name)
+    )
+    visible_product_name = (
+        None
+        if product_hidden
+        else (subscription.product.name if subscription.product_id else subscription.product_name)
+    )
+    label_parts = [part for part in (visible_product_name, visible_account_name) if part]
+    display_label = f'{code} · {" / ".join(label_parts)}' if label_parts else code
+
     data = {
         'id': subscription.id,
-        'code': subscription_code(subscription.id),
+        'code': code,
+        'record_code': code,
+        'display_label': display_label,
         'account_id': subscription.account_id,
         'account': (
             {'id': subscription.account_id, 'name': subscription.account.name}
@@ -164,6 +245,14 @@ def serialize_subscription(subscription: CustomerSubscription, *, include_invoic
         'created_at': subscription.created_at.isoformat() if subscription.created_at else None,
         'updated_at': subscription.updated_at.isoformat() if subscription.updated_at else None,
     }
+    if user is not None and workspace is not None:
+        data['can_manage_sharing'] = user_can_manage_record_sharing(user, workspace, subscription)
+
+    for field_key, serialized_keys in _SUBSCRIPTION_SERIALIZED_KEYS_BY_FIELD.items():
+        if rights.get(field_key) == FIELD_RIGHT_HIDDEN:
+            for key in serialized_keys:
+                data.pop(key, None)
+
     if include_invoices:
         data['invoices'] = [
             {
@@ -177,6 +266,41 @@ def serialize_subscription(subscription: CustomerSubscription, *, include_invoic
             }
             for inv in subscription.invoices.select_related('invoice_status').order_by('-issue_date', '-id')[:50]
         ]
+        if user is not None and workspace is not None:
+            from .crm_service import (
+                _is_enabled_and_readable,
+                _serialize_linked_records,
+                serialize_crm_record,
+            )
+
+            data['linked_records'] = _serialize_linked_records(
+                subscription, OBJECT_KEY, user=user, workspace=workspace
+            )
+            can_read_activities = _is_enabled_and_readable(user, workspace, 'activity')
+            data['activities_readable'] = can_read_activities
+            if can_read_activities:
+                activities_qs = (
+                    Activity.objects.filter(
+                        workspace=workspace,
+                        target_object_type=OBJECT_KEY,
+                        target_object_id=subscription.id,
+                    )
+                    .filter(build_record_visibility_q(user, workspace))
+                    .select_related('owner', 'created_by', 'assignee', 'shared_role')
+                    .order_by('-created_at', '-id')
+                )
+                activities_total_count = activities_qs.count()
+                activities = list(activities_qs[:100])
+                data['activities'] = [
+                    serialize_crm_record(act, 'activity', user=user, workspace=workspace)
+                    for act in activities
+                ]
+                data['activities_total_count'] = activities_total_count
+                data['has_more_activities'] = activities_total_count > len(activities)
+            else:
+                data['activities'] = []
+                data['activities_total_count'] = 0
+                data['has_more_activities'] = False
     return data
 
 
@@ -190,59 +314,94 @@ def _visible_queryset(workspace, user):
 
 def list_subscriptions(workspace, user, params) -> dict:
     ensure_object_permission(user, workspace, OBJECT_KEY, 'read')
+    field_rights = get_user_field_rights(user, workspace, OBJECT_KEY)
     base_qs = _visible_queryset(workspace, user)
     qs = base_qs
 
     status = (params.get('status') or '').strip()
-    if status and status.upper() != 'ALL':
+    if status and status.upper() != 'ALL' and field_rights.get('status') != FIELD_RIGHT_HIDDEN:
         qs = qs.filter(status__iexact=status)
     interval = (params.get('interval') or '').strip().lower()
-    if interval and interval != 'all':
+    if interval and interval != 'all' and field_rights.get('interval') != FIELD_RIGHT_HIDDEN:
         qs = qs.filter(interval=interval)
-    if params.get('account_id'):
+    if params.get('account_id') and field_rights.get('account') != FIELD_RIGHT_HIDDEN:
         qs = qs.filter(account_id=_parse_fk_id(params.get('account_id'), field_name='Account'))
-    if params.get('product_id'):
+    if params.get('product_id') and field_rights.get('product') != FIELD_RIGHT_HIDDEN:
         qs = qs.filter(product_id=_parse_fk_id(params.get('product_id'), field_name='Product'))
     if (params.get('visibility') or '').strip() not in ('', 'ALL', 'all'):
         qs = qs.filter(visibility=params.get('visibility').strip().lower())
     query = (params.get('q') or '').strip()
     if query:
-        cond = (
-            Q(account__name__icontains=query)
-            | Q(account_name__icontains=query)
-            | Q(product__name__icontains=query)
-            | Q(product_name__icontains=query)
-            | Q(notes__icontains=query)
-        )
+        cond = Q()
+        has_cond = False
+        if field_rights.get('account') != FIELD_RIGHT_HIDDEN:
+            cond |= Q(account__name__icontains=query) | Q(account_name__icontains=query)
+            has_cond = True
+        if field_rights.get('product') != FIELD_RIGHT_HIDDEN:
+            cond |= Q(product__name__icontains=query) | Q(product_name__icontains=query)
+            has_cond = True
+        if field_rights.get('notes') != FIELD_RIGHT_HIDDEN:
+            cond |= Q(notes__icontains=query)
+            has_cond = True
         stripped = query.upper().removeprefix('SUB-')
         if stripped.isdigit():
             cond |= Q(id=int(stripped))
-        qs = qs.filter(cond)
+            has_cond = True
+        if has_cond:
+            qs = qs.filter(cond)
+        else:
+            qs = qs.none()
 
     rows = list(qs.order_by('next_billing_date', '-id')[:MAX_LIST_ROWS])
 
     today = timezone.localdate()
+    status_visible = field_rights.get('status') != FIELD_RIGHT_HIDDEN
+    amount_visible = field_rights.get('amount') != FIELD_RIGHT_HIDDEN
+    interval_visible = field_rights.get('interval') != FIELD_RIGHT_HIDDEN
+    next_billing_visible = field_rights.get('next_billing_date') != FIELD_RIGHT_HIDDEN
+
     active_qs = base_qs.filter(status=CustomerSubscription.STATUS_ACTIVE)
-    active_amount = active_qs.aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
+    active_amount = (
+        (active_qs.aggregate(total=Sum('amount'))['total'] or Decimal('0.00'))
+        if (status_visible and amount_visible)
+        else None
+    )
     summary = {
         'total_count': base_qs.count(),
-        'active_count': active_qs.count(),
-        'active_amount': f'{active_amount:.2f}',
-        'due_count': active_qs.filter(next_billing_date__lte=today).count(),
-        'interval_counts': {
-            key: base_qs.filter(interval=key, status=CustomerSubscription.STATUS_ACTIVE).count()
-            for key in CustomerSubscription.VALID_INTERVALS
-        },
-        'status_counts': {s: base_qs.filter(status=s).count() for s in CustomerSubscription.DEFAULT_STATUSES},
+        'active_count': active_qs.count() if status_visible else None,
+        'active_amount': f'{active_amount:.2f}' if active_amount is not None else None,
+        'due_count': (
+            active_qs.filter(next_billing_date__lte=today).count()
+            if (status_visible and next_billing_visible)
+            else None
+        ),
+        'interval_counts': (
+            {
+                key: base_qs.filter(interval=key, status=CustomerSubscription.STATUS_ACTIVE).count()
+                for key in CustomerSubscription.VALID_INTERVALS
+            }
+            if (status_visible and interval_visible)
+            else {}
+        ),
+        'status_counts': (
+            {s: base_qs.filter(status=s).count() for s in CustomerSubscription.DEFAULT_STATUSES}
+            if status_visible
+            else {}
+        ),
     }
     return {
-        'results': [serialize_subscription(row) for row in rows],
+        'results': [
+            serialize_subscription(row, user=user, workspace=workspace, field_rights=field_rights)
+            for row in rows
+        ],
         'summary': summary,
         'permissions': {
+            'can_read': True,
             'can_create': _has_right(user, workspace, 'create'),
             'can_update': _has_right(user, workspace, 'update'),
             'can_delete': _has_right(user, workspace, 'delete'),
             'can_create_invoice': _has_right(user, workspace, 'create', 'invoice'),
+            'field_rights': field_rights,
         },
         'constants': {
             'intervals': [
@@ -252,6 +411,29 @@ def list_subscriptions(workspace, user, params) -> dict:
             'inventory_enabled': is_inventory_enabled(workspace),
         },
     }
+
+
+def get_cached_customer_subscriptions_bundle(workspace, user, params) -> dict:
+    """Return cached serialized customer subscriptions list bundle scoped by workspace, caller, and query."""
+    ensure_object_permission(user, workspace, OBJECT_KEY, 'read')
+    caller_scope = build_caller_cache_scope(user, workspace)
+    query_parts = [
+        ('status', (params.get('status') or '').strip().lower()),
+        ('interval', (params.get('interval') or '').strip().lower()),
+        ('account_id', (params.get('account_id') or '').strip()),
+        ('product_id', (params.get('product_id') or '').strip()),
+        ('visibility', (params.get('visibility') or '').strip().lower()),
+        ('q', (params.get('q') or '').strip()),
+    ]
+    query_sig = '|'.join(f'{k}={v}' for k, v in query_parts)
+    query_hash = hashlib.sha256(query_sig.encode('utf-8')).hexdigest()[:16]
+    return get_or_set_workspace_cache_bundle(
+        workspace.id,
+        domains=(DOMAIN_CATALOG, DOMAIN_RECORDS, DOMAIN_ROLES),
+        key_suffix=f'customer_subscriptions:{caller_scope}:{query_hash}',
+        scope=f'customer_subscriptions:{caller_scope}:{query_hash}',
+        loader=lambda: list_subscriptions(workspace, user, params),
+    )
 
 
 def _has_right(user, workspace, action: str, object_key: str = OBJECT_KEY) -> bool:
@@ -273,8 +455,18 @@ def _get_visible_subscription(workspace, user, subscription_id: int, *, lock: bo
 
 def get_subscription(workspace, user, subscription_id: int) -> dict:
     ensure_object_permission(user, workspace, OBJECT_KEY, 'read')
+    field_rights = get_user_field_rights(user, workspace, OBJECT_KEY)
     subscription = _get_visible_subscription(workspace, user, subscription_id)
-    return {'record': serialize_subscription(subscription, include_invoices=True)}
+    return {
+        'record': serialize_subscription(
+            subscription,
+            user=user,
+            workspace=workspace,
+            field_rights=field_rights,
+            include_invoices=True,
+        ),
+        'field_rights': field_rights,
+    }
 
 
 def _snapshot_links(subscription: CustomerSubscription) -> None:
@@ -304,6 +496,8 @@ def _audit(workspace, user, subscription, *, action, field, previous, new):
 
 def create_subscription(workspace, user, payload: dict) -> dict:
     ensure_object_permission(user, workspace, OBJECT_KEY, 'create')
+    field_rights = get_user_field_rights(user, workspace, OBJECT_KEY)
+    _assert_writable_subscription_fields(field_rights, payload)
     account = _resolve_account(workspace, user, payload.get('account_id', payload.get('account')))
     product = _resolve_product(workspace, user, payload.get('product_id', payload.get('product')))
 
@@ -387,7 +581,13 @@ def create_subscription(workspace, user, payload: dict) -> dict:
             generated = _generate_invoice_locked(workspace, user, subscription, {})
 
     result = {
-        'record': serialize_subscription(subscription, include_invoices=True),
+        'record': serialize_subscription(
+            subscription,
+            user=user,
+            workspace=workspace,
+            field_rights=field_rights,
+            include_invoices=True,
+        ),
         'message': f'Customer subscription {subscription_code(subscription.id)} created.',
     }
     if generated is not None:
@@ -398,6 +598,8 @@ def create_subscription(workspace, user, payload: dict) -> dict:
 
 def update_subscription(workspace, user, subscription_id: int, payload: dict) -> dict:
     ensure_object_permission(user, workspace, OBJECT_KEY, 'update')
+    field_rights = get_user_field_rights(user, workspace, OBJECT_KEY)
+    _assert_writable_subscription_fields(field_rights, payload)
     changes: list[tuple[str, object, object]] = []
     with transaction.atomic():
         subscription = _get_visible_subscription(workspace, user, subscription_id, lock=True)
@@ -499,7 +701,13 @@ def update_subscription(workspace, user, subscription_id: int, payload: dict) ->
                     new=new,
                 )
     return {
-        'record': serialize_subscription(subscription, include_invoices=True),
+        'record': serialize_subscription(
+            subscription,
+            user=user,
+            workspace=workspace,
+            field_rights=field_rights,
+            include_invoices=True,
+        ),
         'message': (
             f'Customer subscription {subscription_code(subscription.id)} updated.'
             if changes
@@ -683,7 +891,12 @@ def generate_subscription_draft_invoice(workspace, user, subscription_id: int, p
         generated = _generate_invoice_locked(workspace, user, subscription, payload)
     return {
         'invoice': generated,
-        'record': serialize_subscription(subscription, include_invoices=True),
+        'record': serialize_subscription(
+            subscription,
+            user=user,
+            workspace=workspace,
+            include_invoices=True,
+        ),
         'message': (
             f'Draft invoice {generated["invoice_number"]} generated for '
             f'{subscription_code(subscription.id)}. Stock moves only when it is issued.'

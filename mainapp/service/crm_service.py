@@ -5031,6 +5031,7 @@ _DASHBOARD_PANE_MAP: dict[str, str] = {
     'deal': 'deals',
     'product': 'products',
     'invoice': 'invoicing',
+    'customer_subscription': 'invoicing',
     'contract': 'contracts',
     'policy': 'policies',
     'job': 'jobs',
@@ -5210,6 +5211,7 @@ def _compute_workspace_dashboard_summary(workspace, user) -> dict:
         'product',
         'invoice',
         'payment',
+        'customer_subscription',
         'contract',
         'policy',
     )
@@ -5551,6 +5553,11 @@ def _compute_workspace_dashboard_summary(workspace, user) -> dict:
                     meta_parts.append(row.status)
                 if _is_field_visible(user, workspace, 'policy', 'premium'):
                     meta_parts.append(f'GHS {row.premium:.2f}')
+            elif obj_key == 'customer_subscription':
+                if _is_field_visible(user, workspace, 'customer_subscription', 'status'):
+                    meta_parts.append(row.status)
+                if _is_field_visible(user, workspace, 'customer_subscription', 'amount'):
+                    meta_parts.append(f'GHS {row.amount:.2f}')
 
             meta = ' · '.join(meta_parts) or OBJECTS_BY_KEY[obj_key].label
             recent_candidates.append(

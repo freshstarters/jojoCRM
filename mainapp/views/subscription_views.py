@@ -5,12 +5,13 @@ from django.views.decorators.http import require_http_methods
 
 from ..helpers.crm_errors import CrmDomainError
 from ..helpers.request_helpers import parse_json_object, require_workspace_member
+from ..service.cache_service import build_cached_json_response
 from ..service.subscription_service import (
     create_subscription,
     delete_subscription,
     generate_subscription_draft_invoice,
+    get_cached_customer_subscriptions_bundle,
     get_subscription,
-    list_subscriptions,
     run_due_subscription_intervals,
     set_invoice_line_warehouse,
     update_subscription,
@@ -32,7 +33,15 @@ def workspace_customer_subscriptions_view(request, slug: str):
         return error_response
     try:
         if request.method == 'GET':
-            return JsonResponse(list_subscriptions(workspace, user, request.GET), status=200)
+            bundle = get_cached_customer_subscriptions_bundle(workspace, user, request.GET)
+            return build_cached_json_response(
+                request,
+                body_text=bundle['body_text'],
+                etag=bundle['etag'],
+                cache_control='private, no-cache',
+                vary='Cookie',
+                cache_hit=bundle['cache_hit'],
+            )
         payload, parse_error = parse_json_object(request)
         if parse_error is not None:
             return parse_error
