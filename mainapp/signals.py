@@ -19,6 +19,7 @@ from .models import (
     Payment,
     Pipeline,
     PipelineStage,
+    Policy,
     Product,
     Role,
     StockTransfer,
@@ -131,6 +132,8 @@ def invalidate_on_lookup_record_change(sender, instance, **kwargs):
 @receiver(post_delete, sender=Contract)
 @receiver(post_save, sender=CustomerSubscription)
 @receiver(post_delete, sender=CustomerSubscription)
+@receiver(post_save, sender=Policy)
+@receiver(post_delete, sender=Policy)
 @receiver(post_save, sender=LineItem)
 @receiver(post_delete, sender=LineItem)
 @receiver(post_save, sender=Payment)

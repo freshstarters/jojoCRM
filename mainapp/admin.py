@@ -19,6 +19,7 @@ from .models import (
     Payment,
     Pipeline,
     PipelineStage,
+    Policy,
     Product,
     Role,
     StockTransfer,
@@ -60,5 +61,6 @@ admin.site.register(InvoiceStatus)
 admin.site.register(Invoice)
 admin.site.register(Contract)
 admin.site.register(CustomerSubscription)
+admin.site.register(Policy)
 admin.site.register(LineItem)
 admin.site.register(Payment)
