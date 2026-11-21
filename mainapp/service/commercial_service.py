@@ -20,6 +20,7 @@ from ..models import (
     Job,
     LineItem,
     Payment,
+    Policy,
     Product,
     StockTransfer,
     Warehouse,
@@ -218,6 +219,11 @@ def assert_product_can_be_deleted(workspace, product: Product) -> None:
             f'Cannot delete Product "{product.name}" because it is referenced by an active customer subscription.',
             status_code=409,
         )
+    if Policy.objects.filter(workspace=workspace, product=product).exists():
+        raise CrmDomainError(
+            f'Cannot delete Product "{product.name}" because it is referenced by one or more policies.',
+            status_code=409,
+        )
     if InventoryStock.objects.filter(
         workspace=workspace,
         product=product,
@@ -253,6 +259,11 @@ def assert_account_can_be_deleted(workspace, account: Account) -> None:
     ).exists():
         raise CrmDomainError(
             f'Cannot delete Account "{account.name}" because it is referenced by an active customer subscription.',
+            status_code=409,
+        )
+    if Policy.objects.filter(workspace=workspace, account=account).exists():
+        raise CrmDomainError(
+            f'Cannot delete Account "{account.name}" because it is referenced by one or more policies.',
             status_code=409,
         )
 

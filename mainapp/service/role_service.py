@@ -17,6 +17,7 @@ from ..models import (
     Lead,
     LineItem,
     Payment,
+    Policy,
     Product,
     Role,
     Ticket,
@@ -77,6 +78,7 @@ S2_4_CONFIGURABLE_OBJECT_KEYS: tuple[str, ...] = (
     'payment',
     'contract',
     'customer_subscription',
+    'policy',
 )
 ALL_OBJECT_KEYS: tuple[str, ...] = tuple(obj.key for obj in ALL_OBJECTS)
 
@@ -291,6 +293,26 @@ OBJECT_FIELD_SCHEMAS: dict[str, tuple[FieldSchema, ...]] = {
         FieldSchema('warehouse', 'Warehouse', ('warehouse_id', 'warehouse'), ('warehouse_id', 'warehouse_name')),
         FieldSchema('notes', 'Notes', ('notes',), ('notes',)),
     ),
+    'policy': (
+        FieldSchema(
+            'product',
+            'Product',
+            ('product_id', 'product', 'product_name'),
+            ('product_id', 'product', 'product_name', 'product_sku'),
+        ),
+        FieldSchema('account', 'Account', ('account_id', 'account'), ('account_id', 'account')),
+        FieldSchema(
+            'contact',
+            'Contact',
+            ('contact_id', 'contact'),
+            ('contact_id', 'contact'),
+            uses_contact_label=True,
+        ),
+        FieldSchema('premium', 'Premium (GHS)', ('premium',), ('premium',)),
+        FieldSchema('status', 'Status', ('status',), ('status',)),
+        FieldSchema('renewal_date', 'Renewal date', ('renewal_date', 'renewal'), ('renewal_date',)),
+        FieldSchema('notes', 'Notes', ('notes',), ('notes',)),
+    ),
 }
 
 PRIMARY_LABEL_FIELD_BY_OBJECT: dict[str, str] = {
@@ -309,6 +331,7 @@ PRIMARY_LABEL_FIELD_BY_OBJECT: dict[str, str] = {
     'payment': 'reference',
     'contract': 'title',
     'customer_subscription': 'account_name',
+    'policy': 'product_name',
 }
 
 _SHARED_RECORD_MODELS = (
@@ -327,6 +350,7 @@ _SHARED_RECORD_MODELS = (
     ('payment', Payment),
     ('contract', Contract),
     ('customer_subscription', CustomerSubscription),
+    ('policy', Policy),
 )
 
 

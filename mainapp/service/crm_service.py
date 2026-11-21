@@ -28,6 +28,7 @@ from ..models import (
     LineItem,
     Payment,
     PipelineStage,
+    Policy,
     Product,
     Role,
     Ticket,
@@ -135,6 +136,8 @@ OBJECT_KEY_ALIASES: dict[str, str] = {
     'customer_subscriptions': 'customer_subscription',
     'subscription': 'customer_subscription',
     'subscriptions': 'customer_subscription',
+    'policy': 'policy',
+    'policies': 'policy',
 }
 
 RECORD_CODE_PREFIXES: dict[str, str] = {
@@ -153,6 +156,7 @@ RECORD_CODE_PREFIXES: dict[str, str] = {
     'payment': 'PAY',
     'contract': 'CTR',
     'customer_subscription': 'SUB',
+    'policy': 'POL',
 }
 
 CRM_MODELS_BY_KEY = {
@@ -171,6 +175,7 @@ CRM_MODELS_BY_KEY = {
     'payment': Payment,
     'contract': Contract,
     'customer_subscription': CustomerSubscription,
+    'policy': Policy,
 }
 
 
@@ -425,7 +430,47 @@ REQUIRED_CREATE_FIELDS_BY_OBJECT: dict[str, tuple[str, ...]] = {
     'invoice': ('issue_date', 'due_date'),
     'payment': ('invoice', 'amount', 'payment_date'),
     'contract': ('title', 'account', 'contact', 'start_date', 'end_date'),
+    'policy': ('product', 'premium', 'renewal_date'),
 }
+
+FORBIDDEN_POLICY_SENSITIVE_KEYS: frozenset[str] = frozenset(
+    {
+        'bank_account',
+        'bank_account_number',
+        'account_number',
+        'iban',
+        'swift',
+        'swift_code',
+        'routing_number',
+        'sort_code',
+        'bban',
+        'mobile_money_number',
+        'momo_number',
+        'kyc',
+        'kyc_document',
+        'kyc_file',
+        'kyc_status',
+        'ghana_card',
+        'ghana_card_number',
+        'national_id',
+        'id_document',
+        'passport_number',
+        'tin_number',
+        'bvn',
+        'ssn',
+        'tax_id',
+    }
+)
+
+
+def _reject_forbidden_policy_fields(payload: dict) -> None:
+    """Explicitly refuse bank account or KYC fields on Policy payloads (S3.5 guardrail)."""
+    for key in payload.keys():
+        if isinstance(key, str) and key.strip().lower() in FORBIDDEN_POLICY_SENSITIVE_KEYS:
+            raise CrmDomainError(
+                'Policies store a product, premium, status, and renewal only. They do not collect bank account numbers or KYC documents.',
+                status_code=400,
+            )
 
 FORBIDDEN_VISIT_CLINICAL_KEYS: frozenset[str] = frozenset(
     {
@@ -676,6 +721,8 @@ def get_record_label(record, object_key: str) -> str:
         return record.title
     if object_key == 'visit':
         return record.reason
+    if object_key == 'policy':
+        return record.product_name or f'POL-{record.id}'
     if object_key == 'invoice':
         return record.invoice_number
     if object_key == 'customer_subscription':
@@ -1426,6 +1473,26 @@ def serialize_crm_record(
                 ),
             }
         )
+    elif object_key == 'policy':
+        account_ref = _serialize_account_ref(record.account, user=user, workspace=ws)
+        contact_ref = _serialize_contact_ref(record.contact, user=user, workspace=ws)
+        product_ref = _serialize_product_ref(record.product, user=user, workspace=ws)
+        data.update(
+            {
+                'product_id': product_ref['id'] if product_ref else None,
+                'product': product_ref,
+                'product_name': record.product_name,
+                'product_sku': record.product_sku,
+                'account_id': account_ref['id'] if account_ref else None,
+                'account': account_ref,
+                'contact_id': contact_ref['id'] if contact_ref else None,
+                'contact': contact_ref,
+                'premium': f'{record.premium:.2f}',
+                'status': record.status,
+                'renewal_date': record.renewal_date.isoformat() if record.renewal_date else None,
+                'notes': record.notes,
+            }
+        )
     elif object_key == 'activity':
         data.update(
             {
@@ -1696,6 +1763,20 @@ def _serialize_linked_records(record, object_key: str, *, user, workspace) -> di
             item['amount'] = f'{sub.amount:.2f}'
         return item
 
+    def _linked_policy_item(pol: Policy) -> dict:
+        item = {
+            'id': pol.id,
+            'code': f'POL-{pol.id}',
+            'product_name': _get_visible_record_label(pol, 'policy', user=user, workspace=workspace),
+        }
+        if get_field_right(user, workspace, 'policy', 'status') != FIELD_RIGHT_HIDDEN:
+            item['status'] = pol.status
+        if get_field_right(user, workspace, 'policy', 'premium') != FIELD_RIGHT_HIDDEN:
+            item['premium'] = f'{pol.premium:.2f}'
+        if get_field_right(user, workspace, 'policy', 'renewal_date') != FIELD_RIGHT_HIDDEN:
+            item['renewal_date'] = pol.renewal_date.isoformat() if pol.renewal_date else None
+        return item
+
     if object_key == 'account':
         _attach_source_leads(linked, record, user=user, workspace=workspace)
         if _is_enabled_and_readable(user, workspace, 'contact'):
@@ -1718,10 +1799,20 @@ def _serialize_linked_records(record, object_key: str, *, user, workspace) -> di
                 _linked_contract_item(ctr)
                 for ctr in record.contracts.filter(workspace=workspace).filter(vis_q).order_by('-start_date', '-id')[:50]
             ]
+        if _is_enabled_and_readable(user, workspace, 'policy'):
+            linked['policies'] = [
+                _linked_policy_item(pol)
+                for pol in record.policies.filter(workspace=workspace).filter(vis_q).order_by('renewal_date', '-id')[:50]
+            ]
         if _is_enabled_and_readable(user, workspace, 'customer_subscription'):
             linked['customer_subscriptions'] = [
                 _linked_subscription_item(sub)
                 for sub in record.customer_subscriptions.select_related('account', 'product').filter(workspace=workspace).filter(vis_q).order_by('next_billing_date', '-id')[:50]
+            ]
+        if _is_enabled_and_readable(user, workspace, 'policy'):
+            linked['policies'] = [
+                _linked_policy_item(pol)
+                for pol in record.policies.filter(workspace=workspace).filter(vis_q).order_by('renewal_date', '-id')[:50]
             ]
         if _is_enabled_and_readable(user, workspace, 'job'):
             linked['jobs'] = [
@@ -1754,6 +1845,11 @@ def _serialize_linked_records(record, object_key: str, *, user, workspace) -> di
             linked['contracts'] = [
                 _linked_contract_item(ctr)
                 for ctr in record.contracts.filter(workspace=workspace).filter(vis_q).order_by('-start_date', '-id')[:50]
+            ]
+        if _is_enabled_and_readable(user, workspace, 'policy'):
+            linked['policies'] = [
+                _linked_policy_item(pol)
+                for pol in record.policies.filter(workspace=workspace).filter(vis_q).order_by('renewal_date', '-id')[:50]
             ]
         if _is_enabled_and_readable(user, workspace, 'job'):
             linked['jobs'] = [
@@ -1843,6 +1939,25 @@ def _serialize_linked_records(record, object_key: str, *, user, workspace) -> di
                 _linked_subscription_item(sub)
                 for sub in record.customer_subscriptions.select_related('account', 'product').filter(workspace=workspace).filter(vis_q).order_by('next_billing_date', '-id')[:50]
             ]
+        if _is_enabled_and_readable(user, workspace, 'policy'):
+            linked['policies'] = [
+                _linked_policy_item(pol)
+                for pol in record.policies.filter(workspace=workspace).filter(vis_q).order_by('renewal_date', '-id')[:50]
+            ]
+
+    elif object_key == 'policy':
+        if record.account_id and _is_enabled_and_readable(user, workspace, 'account'):
+            acc_ref = _serialize_account_ref(record.account, user=user, workspace=workspace)
+            if acc_ref is not None:
+                linked['account'] = acc_ref
+        if record.contact_id and _is_enabled_and_readable(user, workspace, 'contact'):
+            con_ref = _serialize_contact_ref(record.contact, user=user, workspace=workspace)
+            if con_ref is not None:
+                linked['contact'] = con_ref
+        if record.product_id and _is_enabled_and_readable(user, workspace, 'product'):
+            prod_ref = _serialize_product_ref(record.product, user=user, workspace=workspace)
+            if prod_ref is not None:
+                linked['product'] = prod_ref
 
     return linked
 
@@ -1990,6 +2105,8 @@ def _build_base_queryset(workspace, object_key: str, *, user=None):
         )
     elif object_key == 'customer_subscription':
         qs = qs.select_related('account', 'product', 'warehouse')
+    elif object_key == 'policy':
+        qs = qs.select_related('account', 'contact', 'product')
     elif object_key == 'activity':
         qs = qs.select_related('assignee')
     return qs
@@ -2269,6 +2386,30 @@ def list_crm_records(
         if query_params.get('source_deal_id'):
             qs = qs.filter(source_deal_id=_parse_fk_id(query_params.get('source_deal_id'), field_name='Deal'))
 
+    elif object_key == 'policy':
+        if q:
+            search_q = Q()
+            if _is_field_visible(user, workspace, 'policy', 'product'):
+                search_q |= Q(product_name__icontains=q) | Q(product_sku__icontains=q)
+            if _is_field_visible(user, workspace, 'policy', 'status'):
+                search_q |= Q(status__icontains=q)
+            if _is_field_visible(user, workspace, 'policy', 'notes'):
+                search_q |= Q(notes__icontains=q)
+            if _is_field_visible(user, workspace, 'policy', 'account') and _is_field_visible(user, workspace, 'account', 'name'):
+                search_q |= Q(account__name__icontains=q)
+            if _is_field_visible(user, workspace, 'policy', 'contact') and _is_field_visible(user, workspace, 'contact', 'name'):
+                search_q |= Q(contact__name__icontains=q)
+            qs = qs.filter(search_q) if search_q else qs.none()
+        status_filter = (query_params.get('status') or '').strip()
+        if status_filter and status_filter.upper() != 'ALL' and _is_field_visible(user, workspace, 'policy', 'status'):
+            qs = qs.filter(status__iexact=status_filter)
+        if query_params.get('account_id') and _is_field_visible(user, workspace, 'policy', 'account'):
+            qs = qs.filter(account_id=_parse_fk_id(query_params.get('account_id'), field_name='Account'))
+        if query_params.get('contact_id') and _is_field_visible(user, workspace, 'policy', 'contact'):
+            qs = qs.filter(contact_id=_parse_fk_id(query_params.get('contact_id'), field_name='Contact'))
+        if query_params.get('product_id') and _is_field_visible(user, workspace, 'policy', 'product'):
+            qs = qs.filter(product_id=_parse_fk_id(query_params.get('product_id'), field_name='Product'))
+
     elif object_key == 'activity':
         if q:
             if _is_field_visible(user, workspace, 'activity', 'summary'):
@@ -2545,6 +2686,43 @@ def _compute_list_summary(
             'status_values': (
                 {s: f'{status_values[s]:.2f}' for s in Contract.DEFAULT_STATUSES}
                 if (status_vis and value_vis)
+                else {}
+            ),
+        }
+    if object_key == 'policy':
+        premium_vis = _is_field_visible(user, workspace, 'policy', 'premium')
+        status_vis = _is_field_visible(user, workspace, 'policy', 'status')
+        renewal_vis = _is_field_visible(user, workspace, 'policy', 'renewal_date')
+        clean_qs = Policy.objects.filter(id__in=qs.values('id'))
+        status_counts = {s: 0 for s in Policy.DEFAULT_STATUSES}
+        status_premiums = {s: Decimal('0.00') for s in Policy.DEFAULT_STATUSES}
+        if status_vis:
+            for row in clean_qs.values('status').annotate(cnt=Count('id'), val=Sum('premium')):
+                key = row['status']
+                if key in status_counts:
+                    status_counts[key] += int(row['cnt'] or 0)
+                    if premium_vis:
+                        status_premiums[key] += row['val'] or Decimal('0.00')
+        active_premium = (
+            status_premiums[Policy.STATUS_ACTIVE]
+            if (status_vis and premium_vis)
+            else None
+        )
+        current_year = timezone.localdate().year
+        renewing_this_year_count = (
+            clean_qs.filter(renewal_date__year=current_year).count()
+            if renewal_vis
+            else 0
+        )
+        return {
+            'total_count': clean_qs.count(),
+            'active_premium': f'{active_premium:.2f}' if active_premium is not None else None,
+            'renewing_this_year_count': renewing_this_year_count,
+            'renewing_year': current_year,
+            'status_counts': status_counts if status_vis else {},
+            'status_premiums': (
+                {s: f'{status_premiums[s]:.2f}' for s in Policy.DEFAULT_STATUSES}
+                if (status_vis and premium_vis)
                 else {}
             ),
         }
@@ -3195,6 +3373,79 @@ def create_crm_record(workspace, user, object_key: str, payload: dict) -> dict:
             raw_lines = payload.get('line_items')
             if raw_lines is not None:
                 replace_contract_line_items(record, workspace, user, raw_lines, is_create=True)
+
+        elif object_key == 'policy':
+            _reject_forbidden_policy_fields(payload)
+            contact_label = _get_contact_screen_label(workspace)
+            prod_id = _parse_fk_id(_first_present(payload, 'product_id', 'product'), field_name='Product')
+            product = None
+            if prod_id is not None:
+                product = Product.objects.filter(workspace=workspace, id=prod_id).first()
+                if product is None or not user_can_see_record(user, workspace, product):
+                    raise CrmDomainError('Selected Product was not found in this workspace.', status_code=404)
+            raw_prod_name = _parse_optional_str(payload, 'product_name', label='Finance product', max_length=255)
+            product_name = raw_prod_name or (product.name if product is not None else '')
+            if not product_name:
+                raise CrmDomainError('Finance product is required.', status_code=400)
+            product_sku = product.sku if product is not None else ''
+
+            account, contact = _resolve_account_and_contact_pair(workspace, payload, user=user)
+            if account is None and contact is None:
+                raise CrmDomainError(
+                    f'Link the Policy to an Account or {contact_label}.',
+                    status_code=400,
+                )
+            if (
+                account is not None
+                and contact is not None
+                and contact.account_id is not None
+                and contact.account_id != account.id
+            ):
+                raise CrmDomainError(
+                    f'Selected {contact_label} belongs to {contact.account.name}, not {account.name}.',
+                    status_code=400,
+                )
+
+            raw_premium = payload.get('premium')
+            if raw_premium is None or raw_premium == '':
+                raise CrmDomainError('Premium (GHS) is required.', status_code=400)
+            premium = _parse_decimal(
+                raw_premium,
+                field_name='Premium (GHS)',
+                allow_null=False,
+            )
+            if premium < Decimal('0.00'):
+                raise CrmDomainError('Premium (GHS) cannot be negative.', status_code=400)
+
+            status = _validate_choice(
+                payload.get('status', Policy.STATUS_ACTIVE),
+                Policy.DEFAULT_STATUSES,
+                field_name='Status',
+            )
+            renewal_date = _parse_optional_date(
+                _first_present(payload, 'renewal_date', 'renewal'),
+                field_name='Renewal date',
+            )
+            if renewal_date is None:
+                raise CrmDomainError('Renewal date is required.', status_code=400)
+            notes = _parse_optional_str(payload, 'notes', label='Notes', preserve_newlines=True)
+
+            record = Policy.objects.create(
+                workspace=workspace,
+                owner=user,
+                created_by=user,
+                visibility=visibility,
+                shared_role=shared_role,
+                product=product,
+                product_name=product_name,
+                product_sku=product_sku,
+                account=account,
+                contact=contact,
+                premium=premium,
+                status=status,
+                renewal_date=renewal_date,
+                notes=notes,
+            )
 
         elif object_key == 'activity':
             raw_type = _first_present(payload, 'activity_type', 'type')
@@ -4218,6 +4469,98 @@ def update_crm_record(workspace, user, object_key: str, record_id: int, payload:
                 )
                 link_synced = True
 
+        elif object_key == 'policy':
+            _reject_forbidden_policy_fields(payload)
+            contact_label = _get_contact_screen_label(workspace)
+            if _has_any_key(payload, 'product_id', 'product', 'product_name'):
+                next_product = record.product
+                next_prod_name = record.product_name
+                next_prod_sku = record.product_sku
+                if _has_any_key(payload, 'product_id', 'product'):
+                    prod_id = _parse_fk_id(_first_present(payload, 'product_id', 'product'), field_name='Product')
+                    if prod_id is None:
+                        next_product = None
+                        next_prod_sku = ''
+                    else:
+                        next_product = Product.objects.filter(workspace=workspace, id=prod_id).first()
+                        if next_product is None or not user_can_see_record(user, workspace, next_product):
+                            raise CrmDomainError('Selected Product was not found in this workspace.', status_code=404)
+                        next_prod_sku = next_product.sku
+                if 'product_name' in payload:
+                    parsed_name = _parse_optional_str(payload, 'product_name', label='Finance product', max_length=255)
+                    next_prod_name = parsed_name or (next_product.name if next_product is not None else '')
+                elif next_product is not None:
+                    next_prod_name = next_product.name
+                if not next_prod_name:
+                    raise CrmDomainError('Finance product is required.', status_code=400)
+                _apply_field_update(record, 'product', next_product, changes)
+                _apply_field_update(record, 'product_name', next_prod_name, changes)
+                if next_prod_sku != record.product_sku:
+                    record.product_sku = next_prod_sku
+                    link_synced = True
+
+            if _has_any_key(payload, 'account_id', 'account', 'contact_id', 'contact'):
+                next_account, next_contact = _resolve_account_and_contact_pair(
+                    workspace,
+                    payload,
+                    existing=record,
+                    user=user,
+                )
+                if next_account is None and next_contact is None:
+                    raise CrmDomainError(
+                        f'Link the Policy to an Account or {contact_label}.',
+                        status_code=400,
+                    )
+                if (
+                    next_account is not None
+                    and next_contact is not None
+                    and next_contact.account_id is not None
+                    and next_contact.account_id != next_account.id
+                ):
+                    raise CrmDomainError(
+                        f'Selected {contact_label} belongs to {next_contact.account.name}, not {next_account.name}.',
+                        status_code=400,
+                    )
+                _apply_field_update(record, 'account', next_account, changes)
+                _apply_field_update(record, 'contact', next_contact, changes)
+
+            if 'premium' in payload:
+                if payload.get('premium') is None or payload.get('premium') == '':
+                    raise CrmDomainError('Premium (GHS) is required.', status_code=400)
+                next_premium = _parse_decimal(
+                    payload.get('premium'),
+                    field_name='Premium (GHS)',
+                    allow_null=False,
+                )
+                if next_premium < Decimal('0.00'):
+                    raise CrmDomainError('Premium (GHS) cannot be negative.', status_code=400)
+                _apply_field_update(record, 'premium', next_premium, changes)
+
+            if 'status' in payload:
+                next_status = _validate_choice(
+                    payload.get('status'),
+                    Policy.DEFAULT_STATUSES,
+                    field_name='Status',
+                )
+                _apply_field_update(record, 'status', next_status, changes)
+
+            if _has_any_key(payload, 'renewal_date', 'renewal'):
+                next_renewal = _parse_optional_date(
+                    _first_present(payload, 'renewal_date', 'renewal'),
+                    field_name='Renewal date',
+                )
+                if next_renewal is None:
+                    raise CrmDomainError('Renewal date is required.', status_code=400)
+                _apply_field_update(record, 'renewal_date', next_renewal, changes)
+
+            if 'notes' in payload:
+                _apply_field_update(
+                    record,
+                    'notes',
+                    _parse_optional_str(payload, 'notes', label='Notes', preserve_newlines=True),
+                    changes,
+                )
+
         elif object_key == 'activity':
             if _has_any_key(payload, 'target_object_type', 'record_type', 'object_type', 'target_object_id', 'record_id', 'object_id'):
                 req_type = _first_present(payload, 'target_object_type', 'record_type', 'object_type')
@@ -4397,6 +4740,11 @@ def delete_crm_record(workspace, user, object_key: str, record_id: int) -> dict:
             if Visit.objects.filter(workspace=workspace, contact=record).exists():
                 raise CrmDomainError(
                     f'Cannot delete this {contact_label} because one or more Visits are linked to it.',
+                    status_code=409,
+                )
+            if Policy.objects.filter(workspace=workspace, contact=record).exists():
+                raise CrmDomainError(
+                    f'Cannot delete this {contact_label} because one or more Policies are linked to it.',
                     status_code=409,
                 )
             if Job.objects.filter(
@@ -4605,6 +4953,7 @@ def _compute_crm_options(workspace, user) -> dict:
             'deal_pipeline_stages': [serialize_pipeline_stage(stage) for stage in pipeline_stages],
             'invoice_statuses': [serialize_invoice_status(s) for s in invoice_statuses],
             'contract_statuses': list(Contract.DEFAULT_STATUSES),
+            'policy_statuses': list(Policy.DEFAULT_STATUSES),
             'payment_methods': list(Payment.DEFAULT_METHODS),
             'payment_statuses': list(Payment.DEFAULT_STATUSES),
             'job_statuses': list(Job.DEFAULT_STATUSES),
@@ -4683,6 +5032,7 @@ _DASHBOARD_PANE_MAP: dict[str, str] = {
     'product': 'products',
     'invoice': 'invoicing',
     'contract': 'contracts',
+    'policy': 'policies',
     'job': 'jobs',
     'appointment': 'appointments',
     'visit': 'visits',
@@ -4861,6 +5211,7 @@ def _compute_workspace_dashboard_summary(workspace, user) -> dict:
         'invoice',
         'payment',
         'contract',
+        'policy',
     )
     readable_object_keys = [
         obj_key
@@ -5195,6 +5546,11 @@ def _compute_workspace_dashboard_summary(workspace, user) -> dict:
                     meta_parts.append(row.status)
                 if _is_field_visible(user, workspace, 'contract', 'value'):
                     meta_parts.append(f'GHS {row.value:.2f}')
+            elif obj_key == 'policy':
+                if _is_field_visible(user, workspace, 'policy', 'status'):
+                    meta_parts.append(row.status)
+                if _is_field_visible(user, workspace, 'policy', 'premium'):
+                    meta_parts.append(f'GHS {row.premium:.2f}')
 
             meta = ' · '.join(meta_parts) or OBJECTS_BY_KEY[obj_key].label
             recent_candidates.append(

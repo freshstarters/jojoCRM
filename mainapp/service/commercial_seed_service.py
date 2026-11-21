@@ -12,6 +12,7 @@ from ..models import (
     InvoiceStatus,
     LineItem,
     Payment,
+    Policy,
     Product,
     StockTransfer,
     Warehouse,
@@ -128,6 +129,7 @@ def seed_commercial_demo_data(ctx: DemoSeedContext) -> dict[str, int]:
     created_payments = 0
     created_contracts = 0
     created_subscriptions = 0
+    created_policies = 0
     created_line_items = 0
 
     products: list[Product] = []
@@ -601,6 +603,83 @@ def seed_commercial_demo_data(ctx: DemoSeedContext) -> dict[str, int]:
                 created_at=now - timedelta(days=7),
             )
 
+    if (
+        'policy' in enabled
+        and (accounts or contacts)
+        and not Policy.objects.filter(workspace=ws).exists()
+    ):
+        policy_specs = [
+            {
+                'prod_idx': 0,
+                'fallback_name': 'SME Advisory Retainer',
+                'fallback_sku': 'FIN-ADV01',
+                'acc_idx': 0,
+                'con_idx': 0,
+                'premium': Decimal('4500.00'),
+                'status': Policy.STATUS_ACTIVE,
+                'renewal_delta': 180,
+                'notes': 'Annual commercial policy with active renewal schedule.',
+            },
+            {
+                'prod_idx': 1,
+                'fallback_name': 'Corporate Risk Audit',
+                'fallback_sku': 'FIN-RSK01',
+                'acc_idx': 1,
+                'con_idx': 1,
+                'premium': Decimal('3200.00'),
+                'status': Policy.STATUS_PENDING_RENEWAL,
+                'renewal_delta': 21,
+                'notes': 'Upcoming policy renewal review with client.',
+            },
+            {
+                'prod_idx': 2,
+                'fallback_name': 'Payroll Structuring Setup',
+                'fallback_sku': 'FIN-PAY01',
+                'acc_idx': None,
+                'con_idx': 2,
+                'premium': Decimal('1900.00'),
+                'status': Policy.STATUS_DRAFT,
+                'renewal_delta': 330,
+                'notes': 'Draft individual policy awaiting activation.',
+            },
+        ]
+        for spec in policy_specs:
+            acc = _acct(spec['acc_idx']) if spec['acc_idx'] is not None else None
+            con = _cont(spec['con_idx']) if spec['con_idx'] is not None else None
+            if acc is None and con is None:
+                continue
+            prod = products[spec['prod_idx'] % len(products)] if products else None
+            pol = Policy.objects.create(
+                workspace=ws,
+                owner=owner,
+                created_by=owner,
+                visibility='workspace',
+                product=prod,
+                product_name=prod.name if prod is not None else spec['fallback_name'],
+                product_sku=prod.sku if prod is not None else spec['fallback_sku'],
+                account=acc,
+                contact=con,
+                premium=spec['premium'],
+                status=spec['status'],
+                renewal_date=today + timedelta(days=spec['renewal_delta']),
+                notes=spec['notes'],
+            )
+            created_policies += 1
+            record_audit_event(
+                workspace=ws,
+                object_type='policy',
+                object_id=pol.id,
+                record_label=pol.product_name,
+                action=AuditLog.ACTION_CREATE,
+                field_name='record',
+                previous_value=None,
+                new_value=f'POL-{pol.id} {pol.product_name}',
+                actor_kind=AuditLog.ACTOR_KIND_PERSON,
+                actor_user=owner,
+                record=pol,
+                created_at=now - timedelta(days=5),
+            )
+
     return {
         'products': created_products,
         'warehouses': created_warehouses,
@@ -610,6 +689,7 @@ def seed_commercial_demo_data(ctx: DemoSeedContext) -> dict[str, int]:
         'payments': created_payments,
         'contracts': created_contracts,
         'customer_subscriptions': created_subscriptions,
+        'policies': created_policies,
         'line_items': created_line_items,
     }
 

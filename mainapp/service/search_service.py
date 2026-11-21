@@ -66,6 +66,7 @@ SEARCH_OBJECT_REGISTRY: tuple[SearchObjectSpec, ...] = (
     SearchObjectSpec('payment', 'invoicing', 'PAY'),
     SearchObjectSpec('contract', 'contracts', 'CTR'),
     SearchObjectSpec('customer_subscription', 'invoicing', 'SUB'),
+    SearchObjectSpec('policy', 'policies', 'POL'),
     SearchObjectSpec('activity', None, 'ACT'),
 )
 
@@ -397,6 +398,33 @@ def _build_object_search_queryset(
             query_text=query_text,
         )
 
+    elif object_key == 'policy':
+        for field in ('status', 'notes'):
+            if _is_field_visible(user, workspace, 'policy', field):
+                search_q |= Q(**{f'{field}__icontains': query_text})
+        if _is_field_visible(user, workspace, 'policy', 'product'):
+            search_q |= Q(product_name__icontains=query_text) | Q(product_sku__icontains=query_text)
+        search_q |= _build_related_name_q(
+            workspace,
+            user,
+            owner_object_key='policy',
+            rel_field='account',
+            target_object_key='account',
+            enabled_keys=enabled_keys,
+            readable_keys=readable_keys,
+            query_text=query_text,
+        )
+        search_q |= _build_related_name_q(
+            workspace,
+            user,
+            owner_object_key='policy',
+            rel_field='contact',
+            target_object_key='contact',
+            enabled_keys=enabled_keys,
+            readable_keys=readable_keys,
+            query_text=query_text,
+        )
+
     elif object_key == 'customer_subscription':
         for field in ('interval', 'status', 'notes'):
             if _is_field_visible(user, workspace, 'customer_subscription', field):
@@ -693,6 +721,33 @@ def _serialize_search_hit(
                 if record.status == 'Terminated'
                 else 'warn'
                 if record.status == 'Expired'
+                else 'neutral'
+            )
+
+    elif object_key == 'policy':
+        acc_name = _visible_account_name(
+            record, 'policy', user=user, workspace=workspace, readable_keys=readable_keys
+        )
+        con_name = _visible_contact_name(
+            record, 'policy', user=user, workspace=workspace, readable_keys=readable_keys
+        )
+        if acc_name:
+            subtitle_parts.append(acc_name)
+        if con_name:
+            subtitle_parts.append(con_name)
+        if _is_field_visible(user, workspace, 'policy', 'premium'):
+            subtitle_parts.append(f'GHS {record.premium:,.2f}')
+        if _is_field_visible(user, workspace, 'policy', 'renewal_date') and record.renewal_date:
+            subtitle_parts.append(f'Renews {record.renewal_date.isoformat()}')
+        if _is_field_visible(user, workspace, 'policy', 'status') and record.status:
+            badge = record.status
+            badge_tone = (
+                'success'
+                if record.status == 'Active'
+                else 'warn'
+                if record.status in ('Pending Renewal', 'Expired')
+                else 'danger'
+                if record.status == 'Cancelled'
                 else 'neutral'
             )
 
