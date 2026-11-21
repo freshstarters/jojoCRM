@@ -84,6 +84,37 @@ class InvoiceStoryTests(TestCase):
             content_type='application/json',
         )
 
+    def _setup_warehouse_and_stock(
+        self,
+        client: Client,
+        slug: str,
+        product_ids: list[int],
+        *,
+        qty: str = '50.00',
+    ) -> int:
+        wh_resp = client.post(
+            f'/api/v1/workspaces/{slug}/warehouses/',
+            data=json.dumps({'name': 'Accra Central', 'code': 'WH-ACC', 'location': 'Accra'}),
+            content_type='application/json',
+        )
+        self.assertEqual(wh_resp.status_code, 201, wh_resp.content)
+        wh_id = wh_resp.json()['warehouse']['id']
+        for pid in product_ids:
+            stk_resp = client.put(
+                f'/api/v1/workspaces/{slug}/inventory/stock/',
+                data=json.dumps(
+                    {
+                        'warehouse_id': wh_id,
+                        'product_id': pid,
+                        'quantity_on_hand': qty,
+                        'reorder_level': '5.00',
+                    }
+                ),
+                content_type='application/json',
+            )
+            self.assertEqual(stk_resp.status_code, 200, stk_resp.content)
+        return wh_id
+
     def test_retail_invoice_pdf_and_deal_prefill(self):
         client, ws, _owner = self._signup_workspace(
             slug='kora-retail',
@@ -130,6 +161,7 @@ class InvoiceStoryTests(TestCase):
         self.assertEqual(p2_resp.status_code, 201)
         p1_id = p1_resp.json()['record']['id']
         p2_id = p2_resp.json()['record']['id']
+        wh_id = self._setup_warehouse_and_stock(client, ws.slug, [p1_id, p2_id])
 
         issue_date = date(2026, 11, 20)
         due_date = date(2026, 12, 4)
@@ -146,8 +178,8 @@ class InvoiceStoryTests(TestCase):
                 'due_date': due_date.isoformat(),
                 'notes': 'Deliver to Tema Community 1.',
                 'line_items': [
-                    {'product_id': p1_id, 'quantity': '2', 'unit_price': '4500.00'},
-                    {'product_id': p2_id, 'quantity': '1', 'unit_price': '1200.00'},
+                    {'product_id': p1_id, 'warehouse_id': wh_id, 'quantity': '2', 'unit_price': '4500.00'},
+                    {'product_id': p2_id, 'warehouse_id': wh_id, 'quantity': '1', 'unit_price': '1200.00'},
                 ],
             },
         )
@@ -257,6 +289,7 @@ class InvoiceStoryTests(TestCase):
             'product',
             {'name': 'CCTV 8-Channel Kit', 'sku': 'CCTV-8', 'unit_price': '1000.00'},
         ).json()['record']['id']
+        wh_id = self._setup_warehouse_and_stock(client, ws.slug, [prod_id])
 
         inv_resp = self._create_record(
             client,
@@ -266,7 +299,7 @@ class InvoiceStoryTests(TestCase):
                 'account_id': acc_id,
                 'issue_date': '2026-11-10',
                 'due_date': '2026-11-24',
-                'line_items': [{'product_id': prod_id, 'quantity': '2', 'unit_price': '1000.00'}],
+                'line_items': [{'product_id': prod_id, 'warehouse_id': wh_id, 'quantity': '2', 'unit_price': '1000.00'}],
             },
         )
         inv_id = inv_resp.json()['record']['id']
@@ -446,6 +479,7 @@ class InvoiceStoryTests(TestCase):
             'product',
             {'name': 'Receipt Paper Roll', 'sku': 'ROL-01', 'unit_price': '50.00'},
         ).json()['record']['id']
+        wh_id = self._setup_warehouse_and_stock(client, ws.slug, [prod_issued_id])
 
         # Draft invoice with prod_draft_only can have product deleted cleanly (not issued)
         draft_inv = self._create_record(
@@ -455,7 +489,7 @@ class InvoiceStoryTests(TestCase):
             {
                 'issue_date': '2026-11-10',
                 'due_date': '2026-11-24',
-                'line_items': [{'product_id': prod_draft_only_id, 'quantity': '2'}],
+                'line_items': [{'product_id': prod_draft_only_id, 'warehouse_id': wh_id, 'quantity': '2'}],
             },
         ).json()['record']
         del_draft_prod = client.delete(
@@ -472,7 +506,7 @@ class InvoiceStoryTests(TestCase):
                 'account_id': acc_id,
                 'issue_date': '2026-11-10',
                 'due_date': '2026-11-24',
-                'line_items': [{'product_id': prod_issued_id, 'quantity': '2'}],
+                'line_items': [{'product_id': prod_issued_id, 'warehouse_id': wh_id, 'quantity': '2'}],
             },
         ).json()['record']
         line_id = inv['line_items'][0]['id']
@@ -488,7 +522,7 @@ class InvoiceStoryTests(TestCase):
                 client,
                 ws.slug,
                 'line_item',
-                {'invoice_id': inv['id'], 'product_id': prod_issued_id, 'quantity': '1'},
+                {'invoice_id': inv['id'], 'product_id': prod_issued_id, 'warehouse_id': wh_id, 'quantity': '1'},
             ).status_code,
             409,
         )
@@ -574,6 +608,7 @@ class InvoiceStoryTests(TestCase):
             'product',
             {'name': 'Marine Pump', 'sku': 'MP-10', 'unit_price': '3000.00'},
         ).json()['record']['id']
+        wh_id = self._setup_warehouse_and_stock(client, ws.slug, [prod_id])
 
         inv = self._create_record(
             client,
@@ -582,7 +617,7 @@ class InvoiceStoryTests(TestCase):
             {
                 'issue_date': '2026-11-10',
                 'due_date': '2026-11-24',
-                'line_items': [{'product_id': prod_id, 'quantity': '1'}],
+                'line_items': [{'product_id': prod_id, 'warehouse_id': wh_id, 'quantity': '1'}],
             },
         ).json()['record']
         client.post(f'/api/v1/workspaces/{ws.slug}/records/invoice/{inv["id"]}/issue/')
@@ -652,6 +687,7 @@ class InvoiceStoryTests(TestCase):
         p1 = self._create_record(
             c1, ws1.slug, 'product', {'name': 'Alpha Exclusive', 'unit_price': '500.00'}
         ).json()['record']
+        wh_id = self._setup_warehouse_and_stock(c1, ws1.slug, [p1['id']])
         inv1 = self._create_record(
             c1,
             ws1.slug,
@@ -659,7 +695,7 @@ class InvoiceStoryTests(TestCase):
             {
                 'issue_date': '2026-11-10',
                 'due_date': '2026-11-24',
-                'line_items': [{'product_id': p1['id'], 'quantity': '1'}],
+                'line_items': [{'product_id': p1['id'], 'warehouse_id': wh_id, 'quantity': '1'}],
             },
         ).json()['record']
 
