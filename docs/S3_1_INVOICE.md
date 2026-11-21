@@ -48,4 +48,7 @@ Implements commercial **Products**, **Line items**, **Invoices** (with customiza
 - `src/screens/InvoicingPane.jsx`: Invoices and Payments subtabs with receivables mix bar, status filter, search, and modals/drawers.
 - `src/components/invoicing/`: `InvoiceFormModal.jsx`, `InvoiceInspectorDrawer.jsx`, `InvoiceLineItemsEditor.jsx`, `RecordPaymentModal.jsx`, `InvoicePdfPreviewModal.jsx`, and `DealLineItemsSection.jsx`.
 - `src/components/SettingsInvoiceStatusesSection.jsx`: Settings -> Invoice Statuses manager with rename sync and replacement-status modal on delete.
+- **Receivables vs All-Statuses Summary Toggle (`crm_service.py`, `InvoicingPane.jsx`)**:
+  - `GET /records/invoice/` summary (`total_invoiced`, `total_outstanding`, `total_collected`) and `GET /dashboard/` `invoice_summary` exclude `Draft` and `Void` invoices by default so unpaid receivables stay accurate.
+  - Both `receivable_total_*` and `all_total_*` figures are included in the summary payload, and passing `?include_draft_void=1` (toggled via `Include Draft & Void` in `InvoicingPane`) lets users switch totals dynamically.
 - `src/screens/DealsPane.jsx` & `src/screens/WorkspaceShell.jsx`: Deal line items editor and one-click **Create Draft Invoice** / **Create Job** navigation.

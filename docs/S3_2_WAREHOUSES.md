@@ -30,9 +30,9 @@ Implements multi-warehouse **Inventory** management, **Stock Transfers**, **Invo
 - **`commercial_seed_service.py`**: extends `seed_demo_data` so Inventory-enabled demo tenants idempotently receive 3 Ghana warehouses (`Accra Central` default, `Tema Port Depot`, `Kumasi Hub`), multi-warehouse stock levels, invoice line warehouse links (`stock_deducted=True` on issued invoices), and 2 sample transfers with two-sided audit logs. Non-Inventory tenants (e.g. General services) receive 0 warehouses.
 
 ### Endpoints (`mainapp/views/inventory_views.py` & `mainapp/urls.py`)
-- `GET / POST /api/v1/workspaces/<slug>/warehouses/`
+- `GET / POST /api/v1/workspaces/<slug>/warehouses/` (`GET` uses S2.7 caching via `get_cached_warehouses_bundle` with `ETag`, `X-Cache`, and `304`)
 - `PATCH / DELETE /api/v1/workspaces/<slug>/warehouses/<warehouse_id>/`
-- `GET /api/v1/workspaces/<slug>/inventory/`
+- `GET /api/v1/workspaces/<slug>/inventory/` (`GET` uses S2.7 caching via `get_cached_inventory_overview_bundle` with `ETag`, `X-Cache`, and `304`)
 - `PUT / PATCH /api/v1/workspaces/<slug>/inventory/stock/`
 - `GET / POST /api/v1/workspaces/<slug>/inventory/transfers/`
 
