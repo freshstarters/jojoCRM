@@ -684,3 +684,59 @@ class ResponseAndWorkspaceCachingTests(TestCase):
         self.assertEqual(p3["X-Cache"], "MISS")
         self.assertNotEqual(p3["ETag"], etag)
         self.assertTrue(any(s["name"] == "Technical Review" for s in p3.json()["stages"]))
+
+    def test_warehouses_and_inventory_endpoints_cache_with_etag_304_and_invalidate_on_mutation(self):
+        ws, _owner, _ = self._create_verified_workspace(
+            slug="retail-cache",
+            business_type="retail_trading",
+            email="owner-retail-cache@accra.gh",
+        )
+        w1 = self.client.get(f"/api/v1/workspaces/{ws.slug}/warehouses/")
+        self.assertEqual(w1.status_code, 200)
+        self.assertEqual(w1["X-Cache"], "MISS")
+        w_etag = w1["ETag"]
+
+        w2 = self.client.get(f"/api/v1/workspaces/{ws.slug}/warehouses/")
+        self.assertEqual(w2.status_code, 200)
+        self.assertEqual(w2["X-Cache"], "HIT")
+        self.assertEqual(w2["ETag"], w_etag)
+
+        w304 = self.client.get(
+            f"/api/v1/workspaces/{ws.slug}/warehouses/",
+            HTTP_IF_NONE_MATCH=w_etag,
+        )
+        self.assertEqual(w304.status_code, 304)
+
+        i1 = self.client.get(f"/api/v1/workspaces/{ws.slug}/inventory/")
+        self.assertEqual(i1.status_code, 200)
+        self.assertEqual(i1["X-Cache"], "MISS")
+        i_etag = i1["ETag"]
+
+        i2 = self.client.get(f"/api/v1/workspaces/{ws.slug}/inventory/")
+        self.assertEqual(i2.status_code, 200)
+        self.assertEqual(i2["X-Cache"], "HIT")
+        self.assertEqual(i2["ETag"], i_etag)
+
+        i304 = self.client.get(
+            f"/api/v1/workspaces/{ws.slug}/inventory/",
+            HTTP_IF_NONE_MATCH=i_etag,
+        )
+        self.assertEqual(i304.status_code, 304)
+
+        # Mutate warehouses -> immediate invalidation for both endpoints
+        create_wh = self.client.post(
+            f"/api/v1/workspaces/{ws.slug}/warehouses/",
+            data=json.dumps({"name": "Tema Depot", "code": "TEM", "location": "Tema"}),
+            content_type="application/json",
+        )
+        self.assertEqual(create_wh.status_code, 201)
+
+        w3 = self.client.get(f"/api/v1/workspaces/{ws.slug}/warehouses/")
+        self.assertEqual(w3.status_code, 200)
+        self.assertEqual(w3["X-Cache"], "MISS")
+        self.assertNotEqual(w3["ETag"], w_etag)
+
+        i3 = self.client.get(f"/api/v1/workspaces/{ws.slug}/inventory/")
+        self.assertEqual(i3.status_code, 200)
+        self.assertEqual(i3["X-Cache"], "MISS")
+        self.assertNotEqual(i3["ETag"], i_etag)

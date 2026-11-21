@@ -798,3 +798,63 @@ class InvoiceStoryTests(TestCase):
             LineItem.objects.filter(workspace=ws).count(),
         )
         self.assertEqual(snap_before, snap_after)
+
+    def test_invoice_summary_excludes_draft_and_void_by_default_with_opt_in_toggle(self):
+        client, ws, _ = self._signup_workspace(
+            slug='kumasi-rec',
+            workspace_name='Kumasi Receivables',
+            email='owner@kumasirec.gh',
+            business_type='education',
+        )
+        draft_inv = self._create_record(
+            client,
+            ws.slug,
+            'invoice',
+            {'issue_date': '2026-11-10', 'due_date': '2026-11-30', 'total_amount': '500.00'},
+        ).json()['record']
+        issued_inv = self._create_record(
+            client,
+            ws.slug,
+            'invoice',
+            {'issue_date': '2026-11-10', 'due_date': '2026-11-30', 'total_amount': '1000.00'},
+        ).json()['record']
+        self.assertEqual(
+            client.post(f'/api/v1/workspaces/{ws.slug}/records/invoice/{issued_inv["id"]}/issue/').status_code,
+            200,
+        )
+        void_inv = self._create_record(
+            client,
+            ws.slug,
+            'invoice',
+            {'issue_date': '2026-11-10', 'due_date': '2026-11-30', 'total_amount': '300.00'},
+        ).json()['record']
+        self.assertEqual(
+            client.post(f'/api/v1/workspaces/{ws.slug}/records/invoice/{void_inv["id"]}/issue/').status_code,
+            200,
+        )
+        self.assertEqual(
+            client.post(f'/api/v1/workspaces/{ws.slug}/records/invoice/{void_inv["id"]}/void/').status_code,
+            200,
+        )
+
+        rec_res = client.get(f'/api/v1/workspaces/{ws.slug}/records/invoice/')
+        self.assertEqual(rec_res.status_code, 200)
+        rec_summary = rec_res.json()['summary']
+        self.assertFalse(rec_summary['include_draft_void'])
+        self.assertEqual(rec_summary['total_invoiced'], '1000.00')
+        self.assertEqual(rec_summary['total_outstanding'], '1000.00')
+        self.assertEqual(rec_summary['all_total_invoiced'], '1800.00')
+        self.assertEqual(draft_inv['total_amount'], '500.00')
+
+        all_res = client.get(f'/api/v1/workspaces/{ws.slug}/records/invoice/?include_draft_void=1')
+        self.assertEqual(all_res.status_code, 200)
+        all_summary = all_res.json()['summary']
+        self.assertTrue(all_summary['include_draft_void'])
+        self.assertEqual(all_summary['total_invoiced'], '1800.00')
+        self.assertEqual(all_summary['receivable_total_invoiced'], '1000.00')
+
+        dash_res = client.get(f'/api/v1/workspaces/{ws.slug}/dashboard/')
+        self.assertEqual(dash_res.status_code, 200)
+        dash_inv = dash_res.json()['invoice_summary']
+        self.assertEqual(dash_inv['total_invoiced'], '1000.00')
+        self.assertEqual(dash_inv['all_total_invoiced'], '1800.00')
