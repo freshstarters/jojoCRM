@@ -17,6 +17,7 @@ from ..models import (
     Activity,
     Appointment,
     AuditLog,
+    Campaign,
     Contact,
     Contract,
     CustomerSubscription,
@@ -48,6 +49,15 @@ from .cache_service import (
     DOMAIN_ROLES,
     build_caller_cache_scope,
     get_or_set_workspace_cache_bundle,
+)
+from .campaign_service import (
+    CAMPAIGN_CHANNEL_LABELS,
+    CAMPAIGN_CHANNEL_OPTIONS,
+    attach_members_to_campaign,
+    get_campaign_members_snapshot,
+    normalize_campaign_channel,
+    normalize_campaign_status,
+    validate_campaign_dates,
 )
 from .catalog_service import ensure_workspace_catalog, get_workspace_table_record_counts
 from .commercial_service import (
@@ -126,6 +136,8 @@ OBJECT_KEY_ALIASES: dict[str, str] = {
     'visits': 'visit',
     'ticket': 'ticket',
     'tickets': 'ticket',
+    'campaign': 'campaign',
+    'campaigns': 'campaign',
     'product': 'product',
     'products': 'product',
     'line_item': 'line_item',
@@ -156,6 +168,7 @@ RECORD_CODE_PREFIXES: dict[str, str] = {
     'appointment': 'APT',
     'visit': 'VIS',
     'ticket': 'TCK',
+    'campaign': 'CMP',
     'product': 'PRD',
     'line_item': 'LI',
     'invoice': 'INV',
@@ -175,6 +188,7 @@ CRM_MODELS_BY_KEY = {
     'appointment': Appointment,
     'visit': Visit,
     'ticket': Ticket,
+    'campaign': Campaign,
     'product': Product,
     'line_item': LineItem,
     'invoice': Invoice,
@@ -430,6 +444,7 @@ REQUIRED_CREATE_FIELDS_BY_OBJECT: dict[str, tuple[str, ...]] = {
     'appointment': ('contact', 'scheduled_at'),
     'visit': ('contact', 'date', 'reason'),
     'ticket': ('title',),
+    'campaign': ('name', 'channel', 'start_date', 'end_date'),
     'activity': ('activity_type', 'summary'),
     'product': ('name',),
     'line_item': ('quantity',),
@@ -721,7 +736,7 @@ def _validate_choice(value: str, valid_choices: tuple[str, ...], *, field_name: 
 
 def get_record_label(record, object_key: str) -> str:
     """Return a concise human-readable label for a CRM record."""
-    if object_key in ('account', 'contact', 'lead', 'product'):
+    if object_key in ('account', 'contact', 'lead', 'product', 'campaign'):
         return record.name
     if object_key in ('deal', 'job', 'appointment', 'ticket', 'contract'):
         return record.title
@@ -1348,6 +1363,27 @@ def serialize_crm_record(
                 'description': record.description,
             }
         )
+    elif object_key == 'campaign':
+        members_snapshot = get_campaign_members_snapshot(record, user=user, workspace=ws)
+        data.update(
+            {
+                'name': record.name,
+                'channel': record.channel,
+                'channel_label': CAMPAIGN_CHANNEL_LABELS.get(record.channel, record.channel),
+                'status': record.status,
+                'start_date': record.start_date.isoformat() if record.start_date else None,
+                'end_date': record.end_date.isoformat() if record.end_date else None,
+                'subject': record.subject,
+                'message_body': record.message_body,
+                'notes': record.notes,
+                'member_count': members_snapshot['member_count'],
+                'visible_member_count': members_snapshot['visible_member_count'],
+                'hidden_member_count': members_snapshot['hidden_member_count'],
+                'total_member_count': members_snapshot['total_member_count'],
+            }
+        )
+        if include_detail:
+            data['members'] = members_snapshot['members']
     elif object_key == 'product':
         data.update(
             {
@@ -1801,6 +1837,23 @@ def _serialize_linked_records(record, object_key: str, *, user, workspace) -> di
             item['renewal_date'] = pol.renewal_date.isoformat() if pol.renewal_date else None
         return item
 
+    def _linked_campaign_item(cmp: Campaign) -> dict:
+        item = {
+            'id': cmp.id,
+            'code': f'CMP-{cmp.id}',
+            'name': _get_visible_record_label(cmp, 'campaign', user=user, workspace=workspace),
+        }
+        if get_field_right(user, workspace, 'campaign', 'channel') != FIELD_RIGHT_HIDDEN:
+            item['channel'] = cmp.channel
+            item['channel_label'] = CAMPAIGN_CHANNEL_LABELS.get(cmp.channel, cmp.channel)
+        if get_field_right(user, workspace, 'campaign', 'status') != FIELD_RIGHT_HIDDEN:
+            item['status'] = cmp.status
+        if get_field_right(user, workspace, 'campaign', 'start_date') != FIELD_RIGHT_HIDDEN:
+            item['start_date'] = cmp.start_date.isoformat() if cmp.start_date else None
+        if get_field_right(user, workspace, 'campaign', 'end_date') != FIELD_RIGHT_HIDDEN:
+            item['end_date'] = cmp.end_date.isoformat() if cmp.end_date else None
+        return item
+
     if object_key == 'account':
         _attach_source_leads(linked, record, user=user, workspace=workspace)
         if _is_enabled_and_readable(user, workspace, 'contact'):
@@ -1895,6 +1948,14 @@ def _serialize_linked_records(record, object_key: str, *, user, workspace) -> di
                 _linked_ticket_item(t)
                 for t in record.tickets.select_related('ticket_status').filter(workspace=workspace).filter(vis_q).order_by('-updated_at', '-id')[:50]
             ]
+        if _is_enabled_and_readable(user, workspace, 'campaign'):
+            linked['campaigns'] = [
+                _linked_campaign_item(cmp)
+                for cmp in Campaign.objects.filter(workspace=workspace, members__contact=record)
+                .filter(vis_q)
+                .distinct()
+                .order_by('-updated_at', '-id')[:50]
+            ]
 
     elif object_key == 'lead':
         if record.converted_account_id and _is_enabled_and_readable(user, workspace, 'account'):
@@ -1910,6 +1971,14 @@ def _serialize_linked_records(record, object_key: str, *, user, workspace) -> di
             if deal_ref is not None:
                 linked['deal'] = deal_ref
                 linked['deals'] = [deal_ref]
+        if _is_enabled_and_readable(user, workspace, 'campaign'):
+            linked['campaigns'] = [
+                _linked_campaign_item(cmp)
+                for cmp in Campaign.objects.filter(workspace=workspace, members__lead=record)
+                .filter(vis_q)
+                .distinct()
+                .order_by('-updated_at', '-id')[:50]
+            ]
 
     elif object_key in ('deal', 'job', 'ticket', 'invoice', 'contract'):
         if object_key == 'deal':
@@ -2112,6 +2181,8 @@ def _build_base_queryset(workspace, object_key: str, *, user=None):
         qs = qs.select_related('contact', 'assignee')
     elif object_key == 'ticket':
         qs = qs.select_related('account', 'contact', 'assignee', 'ticket_status')
+    elif object_key == 'campaign':
+        qs = qs.prefetch_related('members__contact__account', 'members__lead', 'members__added_by')
     elif object_key == 'line_item':
         qs = qs.select_related('product', 'warehouse', 'deal', 'invoice', 'contract')
     elif object_key == 'invoice':
@@ -2301,6 +2372,24 @@ def list_crm_records(
             qs = qs.filter(account_id=_parse_fk_id(query_params.get('account_id'), field_name='Account'))
         if query_params.get('contact_id') and _is_field_visible(user, workspace, 'ticket', 'contact'):
             qs = qs.filter(contact_id=_parse_fk_id(query_params.get('contact_id'), field_name='Contact'))
+
+    elif object_key == 'campaign':
+        if q:
+            search_q = Q()
+            for f in ('name', 'channel', 'status', 'subject', 'message_body', 'notes'):
+                if _is_field_visible(user, workspace, 'campaign', f):
+                    search_q |= Q(**{f'{f}__icontains': q})
+            qs = qs.filter(search_q) if search_q else qs.none()
+        channel_filter = (query_params.get('channel') or '').strip()
+        if channel_filter and channel_filter.upper() != 'ALL' and _is_field_visible(user, workspace, 'campaign', 'channel'):
+            qs = qs.filter(channel=normalize_campaign_channel(channel_filter))
+        status_filter = (query_params.get('status') or '').strip()
+        if status_filter and status_filter.upper() != 'ALL' and _is_field_visible(user, workspace, 'campaign', 'status'):
+            qs = qs.filter(status__iexact=status_filter)
+        if query_params.get('contact_id') and _is_field_visible(user, workspace, 'campaign', 'members'):
+            qs = qs.filter(members__contact_id=_parse_fk_id(query_params.get('contact_id'), field_name='Contact')).distinct()
+        if query_params.get('lead_id') and _is_field_visible(user, workspace, 'campaign', 'members'):
+            qs = qs.filter(members__lead_id=_parse_fk_id(query_params.get('lead_id'), field_name='Lead')).distinct()
 
     elif object_key == 'product':
         if q:
@@ -2583,6 +2672,30 @@ def _compute_list_summary(
                 priority_counts[row['priority']] = row['cnt']
             result['priority_counts'] = priority_counts
         return result
+    if object_key == 'campaign':
+        channel_vis = _is_field_visible(user, workspace, 'campaign', 'channel')
+        status_vis = _is_field_visible(user, workspace, 'campaign', 'status')
+        clean_qs = Campaign.objects.filter(id__in=qs.values('id'))
+        channel_counts = {c: 0 for c in Campaign.VALID_CHANNELS}
+        if channel_vis:
+            for row in clean_qs.values('channel').annotate(cnt=Count('id')):
+                key = row['channel']
+                if key in channel_counts:
+                    channel_counts[key] += int(row['cnt'] or 0)
+        status_counts = {s: 0 for s in Campaign.ALL_STATUSES}
+        if status_vis:
+            for row in clean_qs.values('status').annotate(cnt=Count('id')):
+                key = row['status']
+                status_counts[key] = status_counts.get(key, 0) + int(row['cnt'] or 0)
+        return {
+            'total_count': clean_qs.count(),
+            'draft_count': status_counts.get(Campaign.STATUS_DRAFT, 0) if status_vis else 0,
+            'planned_count': status_counts.get(Campaign.STATUS_PLANNED, 0) if status_vis else 0,
+            'paused_count': status_counts.get(Campaign.STATUS_PAUSED, 0) if status_vis else 0,
+            'cancelled_count': status_counts.get(Campaign.STATUS_CANCELLED, 0) if status_vis else 0,
+            'channel_counts': channel_counts if channel_vis else {},
+            'status_counts': status_counts if status_vis else {},
+        }
     if object_key == 'product':
         active_vis = _is_field_visible(user, workspace, 'product', 'is_active')
         return {
@@ -3090,6 +3203,61 @@ def create_crm_record(workspace, user, object_key: str, payload: dict) -> dict:
                     preserve_newlines=True,
                 ),
             )
+
+        elif object_key == 'campaign':
+            name = _parse_required_str(payload, 'name', 'title', label='Campaign name', max_length=255)
+            channel = normalize_campaign_channel(payload.get('channel'))
+            status = normalize_campaign_status(
+                payload.get('status', Campaign.STATUS_DRAFT),
+                allow_sent=False,
+            )
+            start_date = _parse_optional_date(
+                _first_present(payload, 'start_date', 'start'),
+                field_name='Start date',
+            )
+            end_date = _parse_optional_date(
+                _first_present(payload, 'end_date', 'end'),
+                field_name='End date',
+            )
+            validate_campaign_dates(start_date, end_date)
+            subject = _parse_optional_str(payload, 'subject', label='Subject', max_length=255)
+            message_body = _parse_optional_str(
+                payload,
+                'message_body',
+                'message',
+                'body',
+                label='Message body',
+                preserve_newlines=True,
+            )
+            notes = _parse_optional_str(payload, 'notes', label='Notes', preserve_newlines=True)
+            record = Campaign.objects.create(
+                workspace=workspace,
+                owner=user,
+                created_by=user,
+                visibility=visibility,
+                shared_role=shared_role,
+                name=name,
+                channel=channel,
+                status=status,
+                start_date=start_date,
+                end_date=end_date,
+                subject=subject,
+                message_body=message_body,
+                notes=notes,
+            )
+            raw_members = payload.get('members')
+            if raw_members is not None:
+                if not isinstance(raw_members, list):
+                    raise CrmDomainError('Campaign members must be a list.', status_code=400)
+                if raw_members:
+                    attach_members_to_campaign(
+                        campaign=record,
+                        workspace=workspace,
+                        user=user,
+                        specs=raw_members,
+                        raise_on_duplicate=False,
+                        audit_members=False,
+                    )
 
         elif object_key == 'product':
             name = _parse_required_str(payload, 'name', label='Product name', max_length=255)
@@ -4117,6 +4285,77 @@ def update_crm_record(workspace, user, object_key: str, record_id: int, payload:
                 _apply_field_update(record, 'account', next_account, changes)
                 _apply_field_update(record, 'contact', next_contact, changes)
 
+        elif object_key == 'campaign':
+            if record.status == Campaign.STATUS_SENT:
+                raise CrmDomainError(
+                    'Cannot edit this campaign because it has already been sent.',
+                    status_code=409,
+                )
+            if _has_any_key(payload, 'name', 'title'):
+                _apply_field_update(
+                    record,
+                    'name',
+                    _parse_required_str(payload, 'name', 'title', label='Campaign name', max_length=255),
+                    changes,
+                )
+            if 'channel' in payload:
+                _apply_field_update(
+                    record,
+                    'channel',
+                    normalize_campaign_channel(payload.get('channel')),
+                    changes,
+                )
+            if 'status' in payload:
+                _apply_field_update(
+                    record,
+                    'status',
+                    normalize_campaign_status(payload.get('status'), allow_sent=False),
+                    changes,
+                )
+            next_start = record.start_date
+            next_end = record.end_date
+            if _has_any_key(payload, 'start_date', 'start'):
+                next_start = _parse_optional_date(
+                    _first_present(payload, 'start_date', 'start'),
+                    field_name='Start date',
+                )
+            if _has_any_key(payload, 'end_date', 'end'):
+                next_end = _parse_optional_date(
+                    _first_present(payload, 'end_date', 'end'),
+                    field_name='End date',
+                )
+            validate_campaign_dates(next_start, next_end)
+            _apply_field_update(record, 'start_date', next_start, changes)
+            _apply_field_update(record, 'end_date', next_end, changes)
+            if 'subject' in payload:
+                _apply_field_update(
+                    record,
+                    'subject',
+                    _parse_optional_str(payload, 'subject', label='Subject', max_length=255),
+                    changes,
+                )
+            if _has_any_key(payload, 'message_body', 'message', 'body'):
+                _apply_field_update(
+                    record,
+                    'message_body',
+                    _parse_optional_str(
+                        payload,
+                        'message_body',
+                        'message',
+                        'body',
+                        label='Message body',
+                        preserve_newlines=True,
+                    ),
+                    changes,
+                )
+            if 'notes' in payload:
+                _apply_field_update(
+                    record,
+                    'notes',
+                    _parse_optional_str(payload, 'notes', label='Notes', preserve_newlines=True),
+                    changes,
+                )
+
         elif object_key == 'product':
             if 'name' in payload:
                 _apply_field_update(
@@ -5011,6 +5250,8 @@ def _compute_crm_options(workspace, user) -> dict:
             'appointment_statuses': list(Appointment.DEFAULT_STATUSES),
             'ticket_statuses': [serialize_ticket_status(s) for s in ticket_statuses],
             'ticket_priorities': list(Ticket.DEFAULT_PRIORITIES),
+            'campaign_channels': CAMPAIGN_CHANNEL_OPTIONS,
+            'campaign_statuses': list(Campaign.EDITABLE_STATUSES),
             'activity_types': list(Activity.VALID_SPRINT2_TYPES),
         },
     }
@@ -5089,6 +5330,7 @@ _DASHBOARD_PANE_MAP: dict[str, str] = {
     'appointment': 'appointments',
     'visit': 'visits',
     'ticket': 'tickets',
+    'campaign': 'campaigns',
 }
 
 
@@ -5598,6 +5840,11 @@ def _compute_workspace_dashboard_summary(workspace, user) -> dict:
                     meta_parts.append(row.status)
                 if _is_field_visible(user, workspace, 'ticket', 'priority'):
                     meta_parts.append(row.priority)
+            elif obj_key == 'campaign':
+                if _is_field_visible(user, workspace, 'campaign', 'channel'):
+                    meta_parts.append(CAMPAIGN_CHANNEL_LABELS.get(row.channel, row.channel))
+                if _is_field_visible(user, workspace, 'campaign', 'status'):
+                    meta_parts.append(row.status)
             elif obj_key == 'product':
                 if _is_field_visible(user, workspace, 'product', 'sku') and row.sku:
                     meta_parts.append(row.sku)

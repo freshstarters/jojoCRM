@@ -62,6 +62,7 @@ SEARCH_OBJECT_REGISTRY: tuple[SearchObjectSpec, ...] = (
     SearchObjectSpec('appointment', 'appointments', 'APT'),
     SearchObjectSpec('visit', 'visits', 'VIS'),
     SearchObjectSpec('ticket', 'tickets', 'TCK'),
+    SearchObjectSpec('campaign', 'campaigns', 'CMP'),
     SearchObjectSpec('product', 'products', 'PRD'),
     SearchObjectSpec('invoice', 'invoicing', 'INV'),
     SearchObjectSpec('payment', 'invoicing', 'PAY'),
@@ -328,6 +329,37 @@ def _build_object_search_queryset(
             readable_keys=readable_keys,
             query_text=query_text,
         )
+
+    elif object_key == 'campaign':
+        for field in ('name', 'channel', 'status', 'subject', 'message_body', 'notes'):
+            if _is_field_visible(user, workspace, 'campaign', field):
+                search_q |= Q(**{f'{field}__icontains': query_text})
+
+    elif object_key == 'campaign':
+        from .campaign_service import CAMPAIGN_CHANNEL_LABELS
+
+        if _is_field_visible(user, workspace, 'campaign', 'channel'):
+            subtitle_parts.append(CAMPAIGN_CHANNEL_LABELS.get(record.channel, record.channel))
+        if (
+            _is_field_visible(user, workspace, 'campaign', 'start_date')
+            and _is_field_visible(user, workspace, 'campaign', 'end_date')
+            and record.start_date
+            and record.end_date
+        ):
+            subtitle_parts.append(f'{record.start_date.isoformat()} to {record.end_date.isoformat()}')
+        if _is_field_visible(user, workspace, 'campaign', 'status') and record.status:
+            badge = record.status
+            badge_tone = (
+                'info'
+                if record.status == 'Planned'
+                else 'warn'
+                if record.status == 'Paused'
+                else 'danger'
+                if record.status == 'Cancelled'
+                else 'success'
+                if record.status == 'Sent'
+                else 'neutral'
+            )
 
     elif object_key == 'product':
         for field in ('name', 'sku', 'description'):
@@ -640,6 +672,32 @@ def _serialize_search_hit(
         if _is_field_visible(user, workspace, 'ticket', 'status') and record.status:
             badge = record.status
             badge_tone = _resolve_ticket_status_tone(record)
+
+    elif object_key == 'campaign':
+        from .campaign_service import CAMPAIGN_CHANNEL_LABELS
+
+        if _is_field_visible(user, workspace, 'campaign', 'channel'):
+            subtitle_parts.append(CAMPAIGN_CHANNEL_LABELS.get(record.channel, record.channel))
+        if (
+            _is_field_visible(user, workspace, 'campaign', 'start_date')
+            and _is_field_visible(user, workspace, 'campaign', 'end_date')
+            and record.start_date
+            and record.end_date
+        ):
+            subtitle_parts.append(f'{record.start_date.isoformat()} to {record.end_date.isoformat()}')
+        if _is_field_visible(user, workspace, 'campaign', 'status') and record.status:
+            badge = record.status
+            badge_tone = (
+                'info'
+                if record.status == 'Planned'
+                else 'warn'
+                if record.status == 'Paused'
+                else 'danger'
+                if record.status == 'Cancelled'
+                else 'success'
+                if record.status == 'Sent'
+                else 'neutral'
+            )
 
     elif object_key == 'product':
         if _is_field_visible(user, workspace, 'product', 'sku') and record.sku:
