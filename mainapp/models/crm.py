@@ -564,6 +564,129 @@ class Ticket(WorkspaceRecordBase):
         return f"{self.title} ({self.workspace_id})"
 
 
+class Campaign(WorkspaceRecordBase):
+    """Pack outreach campaign (email, SMS, or phone-call tasks) holding an explicit Contact/Lead list."""
+
+    OBJECT_KEY = 'campaign'
+
+    CHANNEL_EMAIL = 'email'
+    CHANNEL_SMS = 'sms'
+    CHANNEL_CALL = 'call'
+    CHANNEL_CHOICES = [
+        (CHANNEL_EMAIL, 'Email'),
+        (CHANNEL_SMS, 'SMS'),
+        (CHANNEL_CALL, 'Phone calls'),
+    ]
+    VALID_CHANNELS = (CHANNEL_EMAIL, CHANNEL_SMS, CHANNEL_CALL)
+
+    STATUS_DRAFT = 'Draft'
+    STATUS_PLANNED = 'Planned'
+    STATUS_PAUSED = 'Paused'
+    STATUS_CANCELLED = 'Cancelled'
+    STATUS_SENT = 'Sent'
+    EDITABLE_STATUSES = (STATUS_DRAFT, STATUS_PLANNED, STATUS_PAUSED, STATUS_CANCELLED)
+    ALL_STATUSES = (STATUS_DRAFT, STATUS_PLANNED, STATUS_PAUSED, STATUS_CANCELLED, STATUS_SENT)
+
+    name = models.CharField(max_length=255)
+    channel = models.CharField(
+        max_length=16,
+        choices=CHANNEL_CHOICES,
+        default=CHANNEL_EMAIL,
+    )
+    status = models.CharField(max_length=32, default=STATUS_DRAFT)
+    start_date = models.DateField()
+    end_date = models.DateField()
+    subject = models.CharField(max_length=255, blank=True, default='')
+    message_body = models.TextField(blank=True, default='')
+    notes = models.TextField(blank=True, default='')
+
+    class Meta:
+        ordering = ['-updated_at', '-id']
+        indexes = [
+            models.Index(fields=['workspace', 'channel', 'status'], name='cmp_ws_chan_stat_idx'),
+            models.Index(fields=['workspace', 'start_date', 'end_date'], name='cmp_ws_dates_idx'),
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.channel}, {self.workspace_id})"
+
+
+class CampaignMember(models.Model):
+    """Explicit Lead or Contact member entry belonging to one Campaign list (not a many-to-many field type)."""
+
+    MEMBER_TYPE_CONTACT = 'contact'
+    MEMBER_TYPE_LEAD = 'lead'
+    MEMBER_TYPE_CHOICES = [
+        (MEMBER_TYPE_CONTACT, 'Contact'),
+        (MEMBER_TYPE_LEAD, 'Lead'),
+    ]
+
+    workspace = models.ForeignKey(
+        'mainapp.Workspace',
+        on_delete=models.CASCADE,
+        related_name='campaign_members',
+    )
+    campaign = models.ForeignKey(
+        Campaign,
+        on_delete=models.CASCADE,
+        related_name='members',
+    )
+    member_type = models.CharField(max_length=16, choices=MEMBER_TYPE_CHOICES)
+    contact = models.ForeignKey(
+        Contact,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name='campaign_memberships',
+    )
+    lead = models.ForeignKey(
+        Lead,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name='campaign_memberships',
+    )
+    added_by = models.ForeignKey(
+        'mainapp.User',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='added_campaign_members',
+    )
+    added_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['added_at', 'id']
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(member_type='contact', contact__isnull=False, lead__isnull=True)
+                    | models.Q(member_type='lead', lead__isnull=False, contact__isnull=True)
+                ),
+                name='cmp_member_exactly_one_target',
+            ),
+            models.UniqueConstraint(
+                fields=['campaign', 'contact'],
+                condition=models.Q(contact__isnull=False),
+                name='unique_campaign_contact_member',
+            ),
+            models.UniqueConstraint(
+                fields=['campaign', 'lead'],
+                condition=models.Q(lead__isnull=False),
+                name='unique_campaign_lead_member',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['campaign', 'member_type'], name='cmp_mem_camp_type_idx'),
+            models.Index(fields=['workspace', 'contact'], name='cmp_mem_ws_con_idx'),
+            models.Index(fields=['workspace', 'lead'], name='cmp_mem_ws_lead_idx'),
+        ]
+
+    def __str__(self):
+        target = self.contact_id if self.member_type == self.MEMBER_TYPE_CONTACT else self.lead_id
+        return f"CampaignMember({self.campaign_id} -> {self.member_type}:{target})"
+
+
 class Activity(WorkspaceRecordBase):
     """Core note, task, call, or meeting logged against a workspace CRM record."""
 
@@ -590,6 +713,7 @@ class Activity(WorkspaceRecordBase):
         'appointment',
         'visit',
         'ticket',
+        'campaign',
         'product',
         'invoice',
         'payment',

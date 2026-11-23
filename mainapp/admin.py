@@ -4,6 +4,8 @@ from .models import (
     Activity,
     Appointment,
     AuditLog,
+    Campaign,
+    CampaignMember,
     Contact,
     Contract,
     CustomerSubscription,
@@ -54,6 +56,8 @@ admin.site.register(Appointment)
 admin.site.register(Visit)
 admin.site.register(TicketStatus)
 admin.site.register(Ticket)
+admin.site.register(Campaign)
+admin.site.register(CampaignMember)
 admin.site.register(Activity)
 admin.site.register(Product)
 admin.site.register(Warehouse)

@@ -6,6 +6,8 @@ from .models import (
     Account,
     Activity,
     Appointment,
+    Campaign,
+    CampaignMember,
     Contact,
     Contract,
     CustomerSubscription,
@@ -129,6 +131,10 @@ def invalidate_on_lookup_record_change(sender, instance, **kwargs):
 @receiver(post_delete, sender=Visit)
 @receiver(post_save, sender=Ticket)
 @receiver(post_delete, sender=Ticket)
+@receiver(post_save, sender=Campaign)
+@receiver(post_delete, sender=Campaign)
+@receiver(post_save, sender=CampaignMember)
+@receiver(post_delete, sender=CampaignMember)
 @receiver(post_save, sender=Invoice)
 @receiver(post_delete, sender=Invoice)
 @receiver(post_save, sender=Contract)
