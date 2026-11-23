@@ -16,6 +16,10 @@ from .views.auth_views import (
     signup_view,
     verify_email_view,
 )
+from .views.campaign_views import (
+    workspace_campaign_member_detail_view,
+    workspace_campaign_members_view,
+)
 from .views.commercial_views import (
     workspace_deal_create_contract_view,
     workspace_deal_create_invoice_view,
@@ -362,6 +366,26 @@ urlpatterns = [
         'workspaces/<slug:slug>/records/deals/<int:record_id>/create-contract/',
         workspace_deal_create_contract_view,
         name='workspace_deals_create_contract',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/campaign/<int:record_id>/members/',
+        workspace_campaign_members_view,
+        name='workspace_campaign_members',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/campaigns/<int:record_id>/members/',
+        workspace_campaign_members_view,
+        name='workspace_campaigns_members',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/campaign/<int:record_id>/members/<int:member_id>/',
+        workspace_campaign_member_detail_view,
+        name='workspace_campaign_member_detail',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/campaigns/<int:record_id>/members/<int:member_id>/',
+        workspace_campaign_member_detail_view,
+        name='workspace_campaigns_member_detail',
     ),
     path(
         'workspaces/<slug:slug>/records/<str:object_key>/',
