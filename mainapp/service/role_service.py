@@ -317,12 +317,15 @@ OBJECT_FIELD_SCHEMAS: dict[str, tuple[FieldSchema, ...]] = {
         FieldSchema('notes', 'Notes', ('notes',), ('notes',)),
     ),
     'policy': (
+        FieldSchema('policy_number', 'Policy number', ('policy_number',), ('policy_number',)),
+        FieldSchema('title', 'Schedule title', ('title',), ('title',)),
         FieldSchema(
             'product',
             'Product',
             ('product_id', 'product', 'product_name'),
             ('product_id', 'product', 'product_name', 'product_sku'),
         ),
+        FieldSchema('carrier', 'Carrier', ('carrier',), ('carrier',)),
         FieldSchema('account', 'Account', ('account_id', 'account'), ('account_id', 'account')),
         FieldSchema(
             'contact',
@@ -332,8 +335,14 @@ OBJECT_FIELD_SCHEMAS: dict[str, tuple[FieldSchema, ...]] = {
             uses_contact_label=True,
         ),
         FieldSchema('premium', 'Premium (GHS)', ('premium',), ('premium',)),
+        FieldSchema('billing_frequency', 'Billing frequency', ('billing_frequency',), ('billing_frequency',)),
+        FieldSchema('coverage_amount', 'Coverage amount (GHS)', ('coverage_amount',), ('coverage_amount',)),
+        FieldSchema('effective_date', 'Effective date', ('effective_date',), ('effective_date',)),
+        FieldSchema('expiry_date', 'Expiry date', ('expiry_date',), ('expiry_date',)),
         FieldSchema('status', 'Status', ('status',), ('status',)),
         FieldSchema('renewal_date', 'Renewal date', ('renewal_date', 'renewal'), ('renewal_date',)),
+        FieldSchema('beneficiary_summary', 'Beneficiary summary', ('beneficiary_summary',), ('beneficiary_summary',)),
+        FieldSchema('claims_notes', 'Claims notes', ('claims_notes',), ('claims_notes',)),
         FieldSchema('notes', 'Notes', ('notes',), ('notes',)),
     ),
 }

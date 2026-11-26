@@ -31,6 +31,7 @@ from ..models import (
     PipelineStage,
     Policy,
     Product,
+    RecordTag,
     Role,
     Ticket,
     TicketStatus,
@@ -41,6 +42,8 @@ from ..models import (
     WorkspaceTable,
 )
 from .audit_service import list_workspace_audit_entries, record_audit_event
+from .file_service import get_record_files_list
+from .tag_service import get_record_tags_map
 from .cache_service import (
     DOMAIN_CATALOG,
     DOMAIN_LOOKUP_RECORDS,
@@ -1180,6 +1183,7 @@ def serialize_crm_record(
     include_detail: bool = False,
     user=None,
     workspace=None,
+    preloaded_tags: list[dict] | None = None,
 ) -> dict:
     """Serialize any S2.1 CRM record for list or detail views, enforcing field rights and sharing."""
     ws = workspace or getattr(record, 'workspace', None)
@@ -1537,17 +1541,26 @@ def serialize_crm_record(
         product_ref = _serialize_product_ref(record.product, user=user, workspace=ws)
         data.update(
             {
+                'policy_number': record.policy_number,
+                'title': record.title,
                 'product_id': product_ref['id'] if product_ref else None,
                 'product': product_ref,
                 'product_name': record.product_name,
                 'product_sku': record.product_sku,
+                'carrier': record.carrier,
                 'account_id': account_ref['id'] if account_ref else None,
                 'account': account_ref,
                 'contact_id': contact_ref['id'] if contact_ref else None,
                 'contact': contact_ref,
                 'premium': f'{record.premium:.2f}',
+                'billing_frequency': record.billing_frequency,
+                'coverage_amount': f'{record.coverage_amount:.2f}' if record.coverage_amount is not None else None,
+                'effective_date': record.effective_date.isoformat() if record.effective_date else None,
+                'expiry_date': record.expiry_date.isoformat() if record.expiry_date else None,
                 'status': record.status,
                 'renewal_date': record.renewal_date.isoformat() if record.renewal_date else None,
+                'beneficiary_summary': record.beneficiary_summary,
+                'claims_notes': record.claims_notes,
                 'notes': record.notes,
             }
         )
@@ -1575,7 +1588,30 @@ def serialize_crm_record(
 
     _strip_hidden_fields(data, object_key, user=user, workspace=ws)
 
+    if object_key != 'activity':
+        can_read_tags = (
+            _is_enabled_and_readable(user, ws, 'tag')
+            if user is not None and ws is not None
+            else True
+        )
+        if can_read_tags and ws is not None:
+            data['tags'] = (
+                preloaded_tags
+                if preloaded_tags is not None
+                else get_record_tags_map(ws, object_key, [record.id]).get(record.id, [])
+            )
+        else:
+            data['tags'] = []
+
     if include_detail and ws is not None and user is not None:
+        if object_key != 'activity':
+            can_read_files = _is_enabled_and_readable(user, ws, 'file')
+            data['files_readable'] = can_read_files
+            data['files'] = (
+                get_record_files_list(ws, object_key, record.id)
+                if can_read_files
+                else []
+            )
         if object_key != 'activity':
             can_read_activities = _is_enabled_and_readable(user, ws, 'activity')
             data['activities_readable'] = can_read_activities
@@ -2512,6 +2548,12 @@ def list_crm_records(
     elif object_key == 'policy':
         if q:
             search_q = Q()
+            if _is_field_visible(user, workspace, 'policy', 'policy_number'):
+                search_q |= Q(policy_number__icontains=q)
+            if _is_field_visible(user, workspace, 'policy', 'title'):
+                search_q |= Q(title__icontains=q)
+            if _is_field_visible(user, workspace, 'policy', 'carrier'):
+                search_q |= Q(carrier__icontains=q)
             if _is_field_visible(user, workspace, 'policy', 'product'):
                 search_q |= Q(product_name__icontains=q) | Q(product_sku__icontains=q)
             if _is_field_visible(user, workspace, 'policy', 'status'):
@@ -2556,11 +2598,45 @@ def list_crm_records(
         if query_params.get('assignee_id') and _is_field_visible(user, workspace, 'activity', 'assignee'):
             qs = qs.filter(assignee_id=_parse_fk_id(query_params.get('assignee_id'), field_name='Assignee'))
 
+    if object_key != 'activity':
+        raw_tag_ids = (query_params.get('tag_ids') or query_params.get('tag_id') or '').strip()
+        if raw_tag_ids:
+            parsed_tag_ids: list[int] = []
+            for part in raw_tag_ids.split(','):
+                part_clean = part.strip()
+                if part_clean:
+                    parsed_tag_ids.append(_parse_fk_id(part_clean, field_name='Tag'))
+            if parsed_tag_ids:
+                tagged_ids = RecordTag.objects.filter(
+                    workspace=workspace,
+                    target_object_type=object_key,
+                    tag_id__in=parsed_tag_ids,
+                ).values('target_object_id')
+                qs = qs.filter(id__in=tagged_ids)
+        raw_tag_names = (query_params.get('tag') or query_params.get('tags') or '').strip()
+        if raw_tag_names:
+            name_q = Q()
+            for part in raw_tag_names.split(','):
+                part_clean = part.strip()
+                if part_clean:
+                    name_q |= Q(tag__name__iexact=part_clean)
+            if name_q:
+                tagged_ids = RecordTag.objects.filter(
+                    workspace=workspace,
+                    target_object_type=object_key,
+                ).filter(name_q).values('target_object_id')
+                qs = qs.filter(id__in=tagged_ids)
+
     summary = _compute_list_summary(workspace, object_key, qs, user=user, query_params=query_params)
     total_count = qs.count()
     total_pages = max(1, math.ceil(total_count / page_size)) if total_count else 1
     offset = (page - 1) * page_size
     rows = list(qs[offset : offset + page_size])
+    tags_map = (
+        get_record_tags_map(workspace, object_key, [row.id for row in rows])
+        if object_key != 'activity' and rows and _is_enabled_and_readable(user, workspace, 'tag')
+        else {}
+    )
 
     permissions_payload = {
         'can_create': user_has_object_right(user, workspace, object_key, 'create'),
@@ -2576,7 +2652,13 @@ def list_crm_records(
 
     return {
         'results': [
-            serialize_crm_record(row, object_key, user=user, workspace=workspace)
+            serialize_crm_record(
+                row,
+                object_key,
+                user=user,
+                workspace=workspace,
+                preloaded_tags=tags_map.get(row.id, []),
+            )
             for row in rows
         ],
         'total_count': total_count,
@@ -3643,6 +3725,26 @@ def create_crm_record(workspace, user, object_key: str, payload: dict) -> dict:
             )
             if renewal_date is None:
                 raise CrmDomainError('Renewal date is required.', status_code=400)
+            policy_number = _parse_optional_str(payload, 'policy_number', label='Policy number', max_length=80)
+            title = _parse_optional_str(payload, 'title', label='Schedule title', max_length=255)
+            carrier = _parse_optional_str(payload, 'carrier', label='Carrier', max_length=160)
+            billing_frequency = _parse_optional_str(payload, 'billing_frequency', label='Billing frequency', max_length=40)
+            raw_coverage = payload.get('coverage_amount')
+            coverage_amount = (
+                _parse_decimal(raw_coverage, field_name='Coverage amount (GHS)', allow_null=True)
+                if raw_coverage not in (None, '')
+                else None
+            )
+            if coverage_amount is not None and coverage_amount < Decimal('0.00'):
+                raise CrmDomainError('Coverage amount (GHS) cannot be negative.', status_code=400)
+            effective_date = _parse_optional_date(payload.get('effective_date'), field_name='Effective date')
+            expiry_date = _parse_optional_date(payload.get('expiry_date'), field_name='Expiry date')
+            beneficiary_summary = _parse_optional_str(
+                payload, 'beneficiary_summary', label='Beneficiary summary', preserve_newlines=True
+            )
+            claims_notes = _parse_optional_str(
+                payload, 'claims_notes', label='Claims notes', preserve_newlines=True
+            )
             notes = _parse_optional_str(payload, 'notes', label='Notes', preserve_newlines=True)
 
             record = Policy.objects.create(
@@ -3651,14 +3753,23 @@ def create_crm_record(workspace, user, object_key: str, payload: dict) -> dict:
                 created_by=user,
                 visibility=visibility,
                 shared_role=shared_role,
+                policy_number=policy_number,
+                title=title,
                 product=product,
                 product_name=product_name,
                 product_sku=product_sku,
+                carrier=carrier,
                 account=account,
                 contact=contact,
                 premium=premium,
+                billing_frequency=billing_frequency,
+                coverage_amount=coverage_amount,
+                effective_date=effective_date,
+                expiry_date=expiry_date,
                 status=status,
                 renewal_date=renewal_date,
+                beneficiary_summary=beneficiary_summary,
+                claims_notes=claims_notes,
                 notes=notes,
             )
 
@@ -4842,6 +4953,76 @@ def update_crm_record(workspace, user, object_key: str, record_id: int, payload:
                     raise CrmDomainError('Renewal date is required.', status_code=400)
                 _apply_field_update(record, 'renewal_date', next_renewal, changes)
 
+            if 'policy_number' in payload:
+                _apply_field_update(
+                    record,
+                    'policy_number',
+                    _parse_optional_str(payload, 'policy_number', label='Policy number', max_length=80),
+                    changes,
+                )
+            if 'title' in payload:
+                _apply_field_update(
+                    record,
+                    'title',
+                    _parse_optional_str(payload, 'title', label='Schedule title', max_length=255),
+                    changes,
+                )
+            if 'carrier' in payload:
+                _apply_field_update(
+                    record,
+                    'carrier',
+                    _parse_optional_str(payload, 'carrier', label='Carrier', max_length=160),
+                    changes,
+                )
+            if 'billing_frequency' in payload:
+                _apply_field_update(
+                    record,
+                    'billing_frequency',
+                    _parse_optional_str(payload, 'billing_frequency', label='Billing frequency', max_length=40),
+                    changes,
+                )
+            if 'coverage_amount' in payload:
+                raw_coverage = payload.get('coverage_amount')
+                next_coverage = (
+                    _parse_decimal(raw_coverage, field_name='Coverage amount (GHS)', allow_null=True)
+                    if raw_coverage not in (None, '')
+                    else None
+                )
+                if next_coverage is not None and next_coverage < Decimal('0.00'):
+                    raise CrmDomainError('Coverage amount (GHS) cannot be negative.', status_code=400)
+                _apply_field_update(record, 'coverage_amount', next_coverage, changes)
+            if 'effective_date' in payload:
+                _apply_field_update(
+                    record,
+                    'effective_date',
+                    _parse_optional_date(payload.get('effective_date'), field_name='Effective date'),
+                    changes,
+                )
+            if 'expiry_date' in payload:
+                _apply_field_update(
+                    record,
+                    'expiry_date',
+                    _parse_optional_date(payload.get('expiry_date'), field_name='Expiry date'),
+                    changes,
+                )
+            if 'beneficiary_summary' in payload:
+                _apply_field_update(
+                    record,
+                    'beneficiary_summary',
+                    _parse_optional_str(
+                        payload, 'beneficiary_summary', label='Beneficiary summary', preserve_newlines=True
+                    ),
+                    changes,
+                )
+            if 'claims_notes' in payload:
+                _apply_field_update(
+                    record,
+                    'claims_notes',
+                    _parse_optional_str(
+                        payload, 'claims_notes', label='Claims notes', preserve_newlines=True
+                    ),
+                    changes,
+                )
             if 'notes' in payload:
                 _apply_field_update(
                     record,
