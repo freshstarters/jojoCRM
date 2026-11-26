@@ -16,6 +16,7 @@ from .views.auth_views import (
     signup_view,
     verify_email_view,
 )
+from .views.bulk_action_views import workspace_record_bulk_action_view
 from .views.campaign_views import (
     workspace_campaign_member_detail_view,
     workspace_campaign_members_view,
@@ -112,6 +113,11 @@ from .views.public_views import (
     business_type_catalog_view,
     csrf_token_view,
     hello_world,
+)
+from .views.saved_view_views import (
+    workspace_saved_view_detail_view,
+    workspace_saved_view_set_default_view,
+    workspace_saved_views_view,
 )
 from .views.workspace_access_views import (
     workspace_member_deactivate_view,
@@ -496,9 +502,29 @@ urlpatterns = [
         name='workspace_record_export',
     ),
     path(
+        'workspaces/<slug:slug>/records/<str:object_key>/bulk-action/',
+        workspace_record_bulk_action_view,
+        name='workspace_record_bulk_action',
+    ),
+    path(
         'workspaces/<slug:slug>/records/<str:object_key>/',
         workspace_record_collection_view,
         name='workspace_record_collection',
+    ),
+    path(
+        'workspaces/<slug:slug>/saved-views/<str:object_key>/',
+        workspace_saved_views_view,
+        name='workspace_saved_views',
+    ),
+    path(
+        'workspaces/<slug:slug>/saved-views/<str:object_key>/<int:view_id>/',
+        workspace_saved_view_detail_view,
+        name='workspace_saved_view_detail',
+    ),
+    path(
+        'workspaces/<slug:slug>/saved-views/<str:object_key>/<int:view_id>/set-default/',
+        workspace_saved_view_set_default_view,
+        name='workspace_saved_view_set_default',
     ),
     path(
         'workspaces/<slug:slug>/records/<str:object_key>/<int:record_id>/',
