@@ -480,3 +480,60 @@ class AuditLog(models.Model):
             f"[{self.actor_kind}] {self.actor_label} "
             f"{self.object_type}({self.record_label}).{self.field_name}"
         )
+
+
+class SavedView(models.Model):
+    """Per-user (optionally workspace-shared) saved list view for columns, filters, and sort."""
+
+    SORT_ASC = 'asc'
+    SORT_DESC = 'desc'
+    SORT_DIR_CHOICES = [
+        (SORT_ASC, 'Ascending'),
+        (SORT_DESC, 'Descending'),
+    ]
+
+    workspace = models.ForeignKey(
+        Workspace,
+        on_delete=models.CASCADE,
+        related_name='saved_views',
+    )
+    created_by = models.ForeignKey(
+        User,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name='saved_views',
+    )
+    object_key = models.CharField(max_length=64)
+    name = models.CharField(max_length=120)
+    columns = models.JSONField(default=list)
+    filters = models.JSONField(default=dict)
+    sort_by = models.CharField(max_length=64, blank=True, default='')
+    sort_dir = models.CharField(max_length=4, choices=SORT_DIR_CHOICES, default=SORT_DESC)
+    is_shared = models.BooleanField(default=False)
+    is_default = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-is_default', 'name', 'id']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['workspace', 'object_key', 'created_by'],
+                condition=models.Q(is_default=True),
+                name='unique_default_saved_view_per_user_object',
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=['workspace', 'object_key', 'created_by'],
+                name='sv_ws_obj_user_idx',
+            ),
+            models.Index(
+                fields=['workspace', 'object_key', 'is_shared'],
+                name='sv_ws_obj_shared_idx',
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.workspace_id}:{self.object_key} - {self.name}"
