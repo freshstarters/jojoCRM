@@ -12,6 +12,7 @@ from .models import (
     Contract,
     CustomerSubscription,
     Deal,
+    FileAttachment,
     InventoryStock,
     Invoice,
     InvoiceStatus,
@@ -23,8 +24,10 @@ from .models import (
     PipelineStage,
     Policy,
     Product,
+    RecordTag,
     Role,
     StockTransfer,
+    Tag,
     Ticket,
     TicketStatus,
     User,
@@ -151,6 +154,12 @@ def invalidate_on_lookup_record_change(sender, instance, **kwargs):
 @receiver(post_delete, sender=InventoryStock)
 @receiver(post_save, sender=StockTransfer)
 @receiver(post_delete, sender=StockTransfer)
+@receiver(post_save, sender=Tag)
+@receiver(post_delete, sender=Tag)
+@receiver(post_save, sender=RecordTag)
+@receiver(post_delete, sender=RecordTag)
+@receiver(post_save, sender=FileAttachment)
+@receiver(post_delete, sender=FileAttachment)
 def invalidate_on_crm_record_change(sender, instance, **kwargs):
     invalidate_workspace_cache(
         getattr(instance, 'workspace_id', None),

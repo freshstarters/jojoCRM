@@ -11,6 +11,7 @@ from .models import (
     CustomerSubscription,
     Deal,
     ExternalIdentity,
+    FileAttachment,
     InventoryStock,
     Invoice,
     InvoiceStatus,
@@ -23,8 +24,10 @@ from .models import (
     PipelineStage,
     Policy,
     Product,
+    RecordTag,
     Role,
     StockTransfer,
+    Tag,
     Ticket,
     TicketStatus,
     User,
@@ -70,3 +73,6 @@ admin.site.register(CustomerSubscription)
 admin.site.register(Policy)
 admin.site.register(LineItem)
 admin.site.register(Payment)
+admin.site.register(Tag)
+admin.site.register(RecordTag)
+admin.site.register(FileAttachment)

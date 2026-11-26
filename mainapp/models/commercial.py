@@ -661,7 +661,16 @@ class Policy(WorkspaceRecordBase):
         STATUS_EXPIRED,
         STATUS_CANCELLED,
     )
+    BILLING_FREQUENCIES = (
+        'Monthly',
+        'Quarterly',
+        'Semi-Annual',
+        'Annual',
+        'One-Time',
+    )
 
+    policy_number = models.CharField(max_length=80, blank=True, default='')
+    title = models.CharField(max_length=255, blank=True, default='')
     product = models.ForeignKey(
         Product,
         null=True,
@@ -671,6 +680,7 @@ class Policy(WorkspaceRecordBase):
     )
     product_name = models.CharField(max_length=255)
     product_sku = models.CharField(max_length=80, blank=True, default='')
+    carrier = models.CharField(max_length=160, blank=True, default='')
     account = models.ForeignKey(
         'mainapp.Account',
         null=True,
@@ -690,8 +700,19 @@ class Policy(WorkspaceRecordBase):
         decimal_places=2,
         default=Decimal('0.00'),
     )
+    billing_frequency = models.CharField(max_length=40, blank=True, default='')
+    coverage_amount = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        null=True,
+        blank=True,
+    )
+    effective_date = models.DateField(null=True, blank=True)
+    expiry_date = models.DateField(null=True, blank=True)
     status = models.CharField(max_length=32, default=STATUS_ACTIVE)
     renewal_date = models.DateField()
+    beneficiary_summary = models.TextField(blank=True, default='')
+    claims_notes = models.TextField(blank=True, default='')
     notes = models.TextField(blank=True, default='')
 
     class Meta:

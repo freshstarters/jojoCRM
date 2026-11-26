@@ -751,3 +751,136 @@ class Activity(WorkspaceRecordBase):
 
     def __str__(self):
         return f"{self.activity_type} on {self.target_object_type}:{self.target_object_id}"
+
+
+class Tag(models.Model):
+    """Built-in workspace label that can be applied across multiple CRM records."""
+
+    OBJECT_KEY = 'tag'
+
+    VALID_COLORS = (
+        'neutral',
+        'info',
+        'success',
+        'warn',
+        'danger',
+        'indigo',
+        'violet',
+        'teal',
+        'orange',
+        'pink',
+    )
+
+    workspace = models.ForeignKey(
+        'mainapp.Workspace',
+        on_delete=models.CASCADE,
+        related_name='tags',
+    )
+    name = models.CharField(max_length=64)
+    color = models.CharField(max_length=24, default='neutral')
+    created_by = models.ForeignKey(
+        'mainapp.User',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='created_tags',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['name', 'id']
+        constraints = [
+            models.UniqueConstraint(
+                Lower('name'),
+                'workspace',
+                name='unique_tag_name_ci_per_workspace',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['workspace', 'name'], name='tag_ws_name_idx'),
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.workspace_id})"
+
+
+class RecordTag(models.Model):
+    """Many-to-polymorphic-record link between a workspace Tag and any CRM record."""
+
+    workspace = models.ForeignKey(
+        'mainapp.Workspace',
+        on_delete=models.CASCADE,
+        related_name='record_tags',
+    )
+    tag = models.ForeignKey(
+        Tag,
+        on_delete=models.CASCADE,
+        related_name='record_links',
+    )
+    target_object_type = models.CharField(max_length=64, db_index=True)
+    target_object_id = models.PositiveBigIntegerField(db_index=True)
+    created_by = models.ForeignKey(
+        'mainapp.User',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='created_record_tags',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at', 'id']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['tag', 'target_object_type', 'target_object_id'],
+                name='unique_tag_target_record',
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=['workspace', 'target_object_type', 'target_object_id'],
+                name='rtag_ws_target_idx',
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.tag_id} -> {self.target_object_type}:{self.target_object_id}"
+
+
+class FileAttachment(models.Model):
+    """File attachment stored in Cloudflare R2 and linked to any workspace CRM record."""
+
+    OBJECT_KEY = 'file'
+
+    workspace = models.ForeignKey(
+        'mainapp.Workspace',
+        on_delete=models.CASCADE,
+        related_name='file_attachments',
+    )
+    target_object_type = models.CharField(max_length=64, db_index=True)
+    target_object_id = models.PositiveBigIntegerField(db_index=True)
+    name = models.CharField(max_length=255)
+    file_size = models.PositiveBigIntegerField(default=0)
+    mime_type = models.CharField(max_length=120, blank=True, default='application/octet-stream')
+    storage_key = models.CharField(max_length=512)
+    uploaded_by = models.ForeignKey(
+        'mainapp.User',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='uploaded_files',
+    )
+    notes = models.TextField(blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+        indexes = [
+            models.Index(
+                fields=['workspace', 'target_object_type', 'target_object_id', '-created_at'],
+                name='file_ws_target_idx',
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.target_object_type}:{self.target_object_id})"
