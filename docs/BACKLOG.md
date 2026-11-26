@@ -276,6 +276,17 @@ The reviewer confirms:
 - The form has no bank-account or KYC upload.
 - Retail and trading does not include Policy.
 
+### S3.6 Demo seed data for Sprint 3
+
+Extends S2.8 for Sprint 3 manual QA testing.
+
+Running `manage.py seed_demo_data` idempotently populates Sprint 3 commercial, inventory, contract, subscription, and policy records across matching demo tenants (`Products`, `Warehouses`, stock levels and sample transfers, `Invoices` in Draft/Issued/Partially paid states with payments and line items, `Contracts`, `CustomerSubscriptions`, and `Policies`) so no Sprint 3 table or chart renders empty during manual testing.
+
+The reviewer confirms:
+
+- Running `manage.py seed_demo_data` populates non-empty Invoices, Payments, Products, Warehouses/stock, Contracts, CustomerSubscriptions, and Policies on matching demo workspaces.
+- Re-running `seed_demo_data` is idempotent and does not duplicate Sprint 3 records.
+
 ## Sprint 4 — Campaigns and files
 
 Completes the saved-view part of acceptance 10. Sending waits for sprint 6. Tickets are reviewed on Healthcare. Campaigns are reviewed on Retail and trading.
@@ -311,7 +322,7 @@ The reviewer confirms:
 
 Serves the starter-object scope of the PRD.
 
-A file attaches to any starter record, and later to a tenant-created record. A tag is a workspace label that can be applied to a record. Tags are not relation fields. `Contract` records can also generate a downloadable printable commercial summary PDF carrying linked account, contact, dates, renewal date, GHS value, notes, and catalog line items, and `Policy` records can generate a downloadable printable schedule/certificate summary PDF (carrying policy number, title, product/type, carrier, status, account, contact, premium, billing frequency, coverage amount, effective/expiry/renewal dates, beneficiary summary, and claims notes while excluding bank/KYC fields).
+A file attaches to any starter record, and later to a tenant-created record. A tag is a workspace label that can be applied to a record. Tags are not relation fields. Tag chips and tag filtering (`TagFilterDropdown`) work consistently across all taggable CRM list panes (Accounts, Contacts, Leads, Deals, Jobs, Appointments, Tickets, Visits, Products, Invoicing, Contracts, Policies, and Campaigns). All CRM numeric inputs use the shared `NumberInput` stepper component, and transient action notifications use the bottom-right `Toast` stack. `Contract` records can also generate a downloadable printable commercial summary PDF carrying linked account, contact, dates, renewal date, GHS value, notes, and catalog line items, and `Policy` records can generate a downloadable printable schedule/certificate summary PDF (carrying policy number, title, product/type, carrier, status, account, contact, premium, billing frequency, coverage amount, effective/expiry/renewal dates, beneficiary summary, and claims notes while excluding bank/KYC fields).
 
 The reviewer confirms:
 
@@ -370,6 +381,17 @@ The reviewer confirms:
 - A General services workspace can add a second sales pipeline (e.g., Renewals), create/move deals on its Kanban board, and select it during Lead conversion without disturbing the default pipeline.
 - Moving a deal into a stage marked Won or Lost records `closed_at`, separates won/lost revenue from active open pipeline totals even when stage names are customized, and updates conversion funnel, cycle velocity, and win/loss breakdowns within caller S2.4 permissions.
 
+### S4.8 Demo seed data for Sprint 4
+
+Extends S2.8 for Sprint 4 manual QA testing.
+
+Running `manage.py seed_demo_data` idempotently populates Sprint 4 records across matching demo tenants: custom `TicketStatus` coverage across seeded `Tickets`, sample `Campaigns` with `CampaignMember` lists, workspace `Tags` and `RecordTag` assignments across CRM objects, and (once S4.5–S4.7 land) `SavedViews`, cross-object `Activity`/task records, and secondary sales pipelines with stage outcomes so Sprint 4 views never render empty during manual testing.
+
+The reviewer confirms:
+
+- Running `manage.py seed_demo_data` populates non-empty Tickets across statuses, Campaigns with members, and workspace Tags/RecordTag assignments across demo workspaces.
+- Re-running `seed_demo_data` is idempotent and does not duplicate Sprint 4 records.
+
 ## Sprint 5 — Custom platform and theme
 
 Unlocks the custom-table and script parts of acceptance 9, and the rest of acceptance 10.
@@ -423,6 +445,16 @@ The reviewer confirms:
 - A logo and a changed primary color show on the shell and on a record page.
 - Light and dark both apply the tokens.
 - A CSS value pasted into a color or font control is rejected.
+
+### S5.5 Demo seed data for Sprint 5
+
+Extends S2.8 for Sprint 5 manual QA testing.
+
+Running `manage.py seed_demo_data` idempotently populates Sprint 5 records on demo tenants: sample `CustomTable` definitions and rows, sample sandbox scripts, baseline dashboard/record layout builder widget layouts, and preset theme token configurations.
+
+The reviewer confirms:
+
+- Running `manage.py seed_demo_data` populates sample custom tables with rows, scripts, and baseline widget layouts on demo workspaces without duplicating records on re-run.
 
 ## Sprint 6 — Mail, SMS, and automations
 
@@ -506,6 +538,16 @@ The reviewer confirms:
 - Sending an image, video, or document over WhatsApp does not store that non-audio file in CRM file storage, while voice notes and audio recordings are stored and playable.
 - WhatsApp events from an unknown phone number do not create a Contact or Lead and do not appear in search.
 
+### S6.7 Demo seed data for Sprint 6
+
+Extends S2.8 for Sprint 6 manual QA testing.
+
+Running `manage.py seed_demo_data` idempotently populates Sprint 6 records on demo tenants: sample outbound/synced email `Activity` logs, SMS wallet top-up/ledger entries, sample campaign send logs, baseline automation workflows and run logs, and sample WhatsApp/call timeline logs.
+
+The reviewer confirms:
+
+- Running `manage.py seed_demo_data` populates non-empty Sprint 6 messaging, SMS wallet, automation, and WhatsApp timeline records on demo workspaces without duplicating records on re-run.
+
 ## Sprint 7 — AI
 
 Unlocks acceptance 11 and 12.
@@ -577,6 +619,16 @@ The reviewer confirms:
 - Describing a business (e.g., an auto repair shop or private clinic) returns tailored business-type, catalog table, and `Contact` label recommendations with plain-language explanations.
 - Declining or closing the advisor leaves existing workspace packs and tables untouched, and confirming applies only the selected pack/table updates cleanly.
 - A non-Owner role without pack-management permission cannot apply table recommendations from the advisor.
+
+### S7.5 Demo seed data for Sprint 7
+
+Extends S2.8 for Sprint 7 manual QA testing.
+
+Running `manage.py seed_demo_data` idempotently populates Sprint 7 records on demo tenants: sample on-demand AI assist history entries, duplicate candidate suggestions, unattended agent run logs, and AI workspace setup advisor snapshots.
+
+The reviewer confirms:
+
+- Running `manage.py seed_demo_data` populates non-empty Sprint 7 AI assist, duplicate suggestion, and agent run records on demo workspaces without duplicating records on re-run.
 
 ## Sprint 8 — Billing, privacy, and production
 
