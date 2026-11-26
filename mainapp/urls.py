@@ -21,6 +21,8 @@ from .views.campaign_views import (
     workspace_campaign_members_view,
 )
 from .views.commercial_views import (
+    workspace_contract_pdf_view,
+    workspace_contract_save_pdf_to_files_view,
     workspace_deal_create_contract_view,
     workspace_deal_create_invoice_view,
     workspace_deal_create_job_view,
@@ -30,6 +32,17 @@ from .views.commercial_views import (
     workspace_invoice_statuses_reorder_view,
     workspace_invoice_statuses_view,
     workspace_invoice_void_view,
+    workspace_policy_pdf_view,
+    workspace_policy_save_pdf_to_files_view,
+)
+from .views.file_tag_views import (
+    workspace_record_file_detail_view,
+    workspace_record_file_download_view,
+    workspace_record_files_view,
+    workspace_record_tag_detail_view,
+    workspace_record_tags_view,
+    workspace_tag_detail_view,
+    workspace_tags_view,
 )
 from .views.inventory_views import (
     workspace_inventory_overview_view,
@@ -386,6 +399,81 @@ urlpatterns = [
         'workspaces/<slug:slug>/records/campaigns/<int:record_id>/members/<int:member_id>/',
         workspace_campaign_member_detail_view,
         name='workspace_campaigns_member_detail',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/contract/<int:record_id>/pdf/',
+        workspace_contract_pdf_view,
+        name='workspace_contract_pdf',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/contracts/<int:record_id>/pdf/',
+        workspace_contract_pdf_view,
+        name='workspace_contracts_pdf',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/contract/<int:record_id>/save-pdf-to-files/',
+        workspace_contract_save_pdf_to_files_view,
+        name='workspace_contract_save_pdf_to_files',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/contracts/<int:record_id>/save-pdf-to-files/',
+        workspace_contract_save_pdf_to_files_view,
+        name='workspace_contracts_save_pdf_to_files',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/policy/<int:record_id>/pdf/',
+        workspace_policy_pdf_view,
+        name='workspace_policy_pdf',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/policies/<int:record_id>/pdf/',
+        workspace_policy_pdf_view,
+        name='workspace_policies_pdf',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/policy/<int:record_id>/save-pdf-to-files/',
+        workspace_policy_save_pdf_to_files_view,
+        name='workspace_policy_save_pdf_to_files',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/policies/<int:record_id>/save-pdf-to-files/',
+        workspace_policy_save_pdf_to_files_view,
+        name='workspace_policies_save_pdf_to_files',
+    ),
+    path(
+        'workspaces/<slug:slug>/tags/',
+        workspace_tags_view,
+        name='workspace_tags',
+    ),
+    path(
+        'workspaces/<slug:slug>/tags/<int:tag_id>/',
+        workspace_tag_detail_view,
+        name='workspace_tag_detail',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/<str:object_key>/<int:record_id>/tags/',
+        workspace_record_tags_view,
+        name='workspace_record_tags',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/<str:object_key>/<int:record_id>/tags/<int:tag_id>/',
+        workspace_record_tag_detail_view,
+        name='workspace_record_tag_detail',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/<str:object_key>/<int:record_id>/files/',
+        workspace_record_files_view,
+        name='workspace_record_files',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/<str:object_key>/<int:record_id>/files/<int:file_id>/download/',
+        workspace_record_file_download_view,
+        name='workspace_record_file_download',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/<str:object_key>/<int:record_id>/files/<int:file_id>/',
+        workspace_record_file_detail_view,
+        name='workspace_record_file_detail',
     ),
     path(
         'workspaces/<slug:slug>/records/<str:object_key>/',
