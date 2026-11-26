@@ -1,6 +1,6 @@
-# S1.5 — Owner, Staff, and Audit
+# Owner, Staff, and Audit
 
-Story S1.5 completes Sprint 1 tenancy, identity governance, self-service account security settings, and workspace audit logging across `jojoCRM` (Django backend) and `jojoCRM-frontend` (React + Vite UI).
+completes Sprint 1 tenancy, identity governance, self-service account security settings, and workspace audit logging across `jojoCRM` (Django backend) and `jojoCRM-frontend` (React + Vite UI).
 
 ---
 
@@ -11,14 +11,14 @@ Added in `mainapp/models.py` and applied via `0005_user_session_version_role_use
 ### `Role`
 Workspace-scoped role definitions anchored to `Workspace`:
 - **Identity & Protection**:
-  - `is_owner`: Unique partial constraint (`uniq_owner_role_per_workspace`) ensuring at most one `Owner` role per workspace. `Owner` cannot be deactivated or removed.
-  - `is_default_staff`: Unique partial constraint (`uniq_staff_role_per_workspace`) ensuring at most one default `Staff` template role per workspace (ready for cloning in S2.4).
-  - Case-insensitive name uniqueness per workspace (`uniq_role_workspace_ci_name`).
+ - `is_owner`: Unique partial constraint (`uniq_owner_role_per_workspace`) ensuring at most one `Owner` role per workspace. `Owner` cannot be deactivated or removed.
+ - `is_default_staff`: Unique partial constraint (`uniq_staff_role_per_workspace`) ensuring at most one default `Staff` template role per workspace (ready for cloning in).
+ - Case-insensitive name uniqueness per workspace (`uniq_role_workspace_ci_name`).
 - **Owner-Exclusive Billing & Wallet Authorities** (enforced at DB level via `CheckConstraint` so only `is_owner=True` roles may hold them):
-  - `can_manage_seat_plan`
-  - `can_manage_sms_wallet`
+ - `can_manage_seat_plan`
+ - `can_manage_sms_wallet`
 - **Seven Stored PRD Capability Switches** (serialized cleanly under `switches`):
-  - `import` (`allow_import`), `export` (`allow_export`), `automations`, `scripts`, `users_and_roles`, `theme_and_layouts`, `unattended_agent`.
+ - `import` (`allow_import`), `export` (`allow_export`), `automations`, `scripts`, `users_and_roles`, `theme_and_layouts`, `unattended_agent`.
 
 ### `User` Extensions
 - `role`: Nullable `ForeignKey(Role, on_delete=models.SET_NULL, related_name='users')` so future workspace deletion does not hit `ProtectedError`; role deletion protections for `Owner` and default `Staff` live in the service and API layers.
@@ -34,17 +34,17 @@ Immutable change log table indexed by `(workspace, -created_at)` and `(workspace
 ## 2. Backend Services & Session Enforcement
 
 - **`mainapp/service/role_service.py`**:
-  - `ensure_workspace_default_roles(workspace)`: Idempotently ensures permanent `Owner` and default `Staff` roles exist for a workspace and repairs `role=None` legacy members.
-  - `is_workspace_owner(user, workspace)`: Checks `workspace.created_by_id` or `user.role.is_owner`.
-  - `user_can_manage_users_and_roles(user, workspace)`: Grants member & invite management only to an active verified Owner or a role holding `users_and_roles=True`.
-  - `count_active_seats(workspace)`: Counts verified, active users (`is_active=True, email_verified=True`). Deactivated members are excluded immediately and re-included upon reactivation.
+ - `ensure_workspace_default_roles(workspace)`: Idempotently ensures permanent `Owner` and default `Staff` roles exist for a workspace and repairs `role=None` legacy members.
+ - `is_workspace_owner(user, workspace)`: Checks `workspace.created_by_id` or `user.role.is_owner`.
+ - `user_can_manage_users_and_roles(user, workspace)`: Grants member & invite management only to an active verified Owner or a role holding `users_and_roles=True`.
+ - `count_active_seats(workspace)`: Counts verified, active users (`is_active=True, email_verified=True`). Deactivated members are excluded immediately and re-included upon reactivation.
 - **`mainapp/service/session_service.py` & `mainapp/signals.py`**:
-  - `sync_session_version(request, user)`: Connected to Django's `user_logged_in` signal so every newly authenticated session binds the user's current `session_version`.
-  - `invalidate_user_sessions(user, *, exclude_session_key=None)`: Increments `user.session_version` atomically, purges expired `django_session` rows, and deletes active `django_session` rows matching `_auth_user_id` (bounded at `MAX_SESSION_SCAN = 200` ordered by `-expire_date`), optionally preserving `exclude_session_key`.
+ - `sync_session_version(request, user)`: Connected to Django's `user_logged_in` signal so every newly authenticated session binds the user's current `session_version`.
+ - `invalidate_user_sessions(user, *, exclude_session_key=None)`: Increments `user.session_version` atomically, purges expired `django_session` rows, and deletes active `django_session` rows matching `_auth_user_id` (bounded at `MAX_SESSION_SCAN = 200` ordered by `-expire_date`), optionally preserving `exclude_session_key`.
 - **`mainapp/middleware.py` (`ActiveSessionEnforcementMiddleware`)**:
-  - Installed right after `AuthenticationMiddleware` in `jojoCRM/settings.py`. Even if a cached or pre-existing session cookie presents an inactive user (`not user.is_active`), stale `session_version`, or missing `SESSION_VERSION_KEY` (defaulting to version `1`), Django immediately calls `logout(request)` before reaching any view.
+ - Installed right after `AuthenticationMiddleware` in `jojoCRM/settings.py`. Even if a cached or pre-existing session cookie presents an inactive user (`not user.is_active`), stale `session_version`, or missing `SESSION_VERSION_KEY` (defaulting to version `1`), Django immediately calls `logout(request)` before reaching any view.
 - **`mainapp/service/audit_service.py`**:
-  - `record_audit_event(...)` and `serialize_audit_entry(...)`.
+ - `record_audit_event(...)` and `serialize_audit_entry(...)`.
 
 ---
 
@@ -74,6 +74,6 @@ All login, passkey, OAuth, verification, and password reset endpoints reject dea
 - **Direct Session Recovery & Unverified Signup Guard (`src/App.jsx`, `src/screens/SignupScreen.jsx`, `src/components/Button.jsx`, `src/screens/LoginScreen.jsx`, `src/screens/AcceptInviteScreen.jsx`)**: Visiting `/`, `/login`, or `/signup` checks `GET /api/v1/auth/session/` before flashing auth screens. Verified active sessions replace history directly to `/{slug}` via `window.history.replaceState`, while unverified sessions redirect to `/{slug}/verify` (or surface the pending-verification/sign-out screen cleanly on `/signup` without HTTP `403` loops). Handles live timezone updates (`onUserUpdated`) and `401` session revocation (`onSessionExpired`), fixes logout URL (`/api/v1/logout/`) in `SignupScreen.jsx`, adds a `ghost` variant to `Button.jsx`, and replaces raw inline action buttons in `LoginScreen.jsx` and `AcceptInviteScreen.jsx` with reusable `Button` components.
 - **Reusable Drawer, Blurry Dropdowns & Icon-Only Controls (`src/components/Drawer.jsx`, `src/components/AuditLogDrawer.jsx`, `src/screens/WorkspaceShell.jsx`, `src/components/Select.jsx`, `src/index.css`)**: Frosted slide-over drawer (`36rem` width for **Workspace Audit Log**, styled with `border-left: 1px solid var(--border-strong)`) triggered from the workspace topbar icon-only **Audit Log** button (`variant="icon"`, `.icon-plain`, `data-tooltip`), alongside an icon-only **Sign out** button (which opens a confirmation modal before logging out) and theme toggle. All action buttons in the Audit Log drawer (**Close**, **Refresh**, **Previous**, and **Next**) are icon-only controls with tooltips and `aria-label` attributes. All dropdown portals (`.custom-select-portal`) use `var(--bg-surface)` with `blur(18px)` frosted glass for consistent translucent blurry backgrounds matching the UI template.
 - **Settings (`src/screens/SettingsPane.jsx`)**: Reorganized into **Account & Security**, **People**, and **Roles** subtabs:
-  - **Account & Security**: Profile & IANA timezone selector (shared via `src/utils/timezones.js` with `AcceptInviteScreen.jsx`), verified Password change form, Google & Microsoft unlink confirmation modal alongside active Email/Password, Mailbox connection notice, and Passkeys.
-  - **People (`src/components/SettingsPeopleSection.jsx`)**: Active paid seat badge, Owner/Staff role badges, Active/Deactivated status, Deactivate confirmation modal, Reactivate action, permanent Owner guard, and invite `last_sent_at`/`expires_at` timestamps formatted in the current user's configured `timezone` (`Africa/Accra` fallback).
-  - **Roles (`src/components/SettingsRolesSection.jsx`)**: Read-only comparison of Owner vs default Staff, Owner-only Seat Plan & SMS Wallet, and the 7 PRD switches (role cloning deferred to S2.4).
+ - **Account & Security**: Profile & IANA timezone selector (shared via `src/utils/timezones.js` with `AcceptInviteScreen.jsx`), verified Password change form, Google & Microsoft unlink confirmation modal alongside active Email/Password, Mailbox connection notice, and Passkeys.
+ - **People (`src/components/SettingsPeopleSection.jsx`)**: Active paid seat badge, Owner/Staff role badges, Active/Deactivated status, Deactivate confirmation modal, Reactivate action, permanent Owner guard, and invite `last_sent_at`/`expires_at` timestamps formatted in the current user's configured `timezone` (`Africa/Accra` fallback).
+ - **Roles (`src/components/SettingsRolesSection.jsx`)**: Read-only comparison of Owner vs default Staff, Owner-only Seat Plan & SMS Wallet, and the 7 PRD switches (role cloning deferred to).

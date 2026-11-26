@@ -1,6 +1,6 @@
-# S1.3 — Additional Sign-In (Google, Microsoft, and Passkeys)
+# Additional Sign-In (Google, Microsoft, and Passkeys)
 
-Story **S1.3** adds Google OIDC sign-in, Microsoft OIDC sign-in, and optional WebAuthn passkeys as additional sign-in methods into an existing jojoCRM account identified by email.
+adds Google OIDC sign-in, Microsoft OIDC sign-in, and optional WebAuthn passkeys as additional sign-in methods into an existing jojoCRM account identified by email.
 
 ## 1. Core Guarantees
 
@@ -34,16 +34,16 @@ Register these exact URIs in your Google Cloud Console and Azure App Registratio
 ## 3. Data Model (`mainapp/models.py`)
 
 1. **`ExternalIdentity`** (`mainapp/migrations/0003_passkeycredential_externalidentity.py`):
-   - `user`: ForeignKey to `User`
-   - `provider`: `google` or `microsoft`
-   - `subject`: OIDC `sub` claim (pinned per `(user, provider)` and unique per `(provider, subject)`)
-   - `email_at_link`: normalized verified email returned by the provider
-   - `created_at`, `last_used_at`
+ - `user`: ForeignKey to `User`
+ - `provider`: `google` or `microsoft`
+ - `subject`: OIDC `sub` claim (pinned per `(user, provider)` and unique per `(provider, subject)`)
+ - `email_at_link`: normalized verified email returned by the provider
+ - `created_at`, `last_used_at`
 2. **`PasskeyCredential`**:
-   - `user`: ForeignKey to `User`
-   - `credential_id`: unique base64url WebAuthn credential ID
-   - `public_key`: base64url COSE public key
-   - `sign_count`, `transports`, `name`, `aaguid`, `backed_up`, `created_at`, `last_used_at`
+ - `user`: ForeignKey to `User`
+ - `credential_id`: unique base64url WebAuthn credential ID
+ - `public_key`: base64url COSE public key
+ - `sign_count`, `transports`, `name`, `aaguid`, `backed_up`, `created_at`, `last_used_at`
 
 ## 4. Verification Rules & API Endpoints
 
@@ -51,21 +51,21 @@ All endpoints live under `/api/v1/`:
 
 - `GET /api/v1/auth/providers/`: Reports configuration status (`google`, `microsoft`, `passkey`).
 - `GET /api/v1/auth/google/start/` and `GET /api/v1/auth/microsoft/start/`:
-  - Fail closed with `503` if client credentials are missing.
-  - Store PKCE `code_verifier`, `state`, and `nonce` in the Django session and redirect (`302`) — or return `{"authorization_url": ...}` when `?response=json` is supplied — with `scope=openid email profile`.
+ - Fail closed with `503` if client credentials are missing.
+ - Store PKCE `code_verifier`, `state`, and `nonce` in the Django session and redirect (`302`) — or return `{"authorization_url": ...}` when `?response=json` is supplied — with `scope=openid email profile`.
 - `GET /api/v1/auth/google/callback/` and `GET /api/v1/auth/microsoft/callback/`:
-  - Validate single-use `state`, exchange `code` + PKCE `code_verifier`, verify OIDC `id_token` signature against provider JWKS, `aud`, `iss`, `exp`, and `nonce`.
-  - Google requires `email_verified: true`.
-  - Microsoft requires `email` (rejecting if `xms_edov` is false/`0`), falling back to `preferred_username` only when `email` is absent and `xms_edov` is verified (`true`/`1`).
-  - Matches an existing active `User` by normalized email (marking `email_verified = True` if previously unverified), enforces `(user, provider)` subject pinning, starts a Django session, and redirects to `/{slug}` (or `/login?auth_error=...` on failure).
+ - Validate single-use `state`, exchange `code` + PKCE `code_verifier`, verify OIDC `id_token` signature against provider JWKS, `aud`, `iss`, `exp`, and `nonce`.
+ - Google requires `email_verified: true`.
+ - Microsoft requires `email` (rejecting if `xms_edov` is false/`0`), falling back to `preferred_username` only when `email` is absent and `xms_edov` is verified (`true`/`1`).
+ - Matches an existing active `User` by normalized email (marking `email_verified = True` if previously unverified), enforces `(user, provider)` subject pinning, starts a Django session, and redirects to `/{slug}` (or `/login?auth_error=...` on failure).
 - `GET /api/v1/auth/methods/` (authenticated, verified):
-  - Returns `has_password`, linked providers (`google`, `microsoft`), registered passkeys, and `mailbox_connection: {"connected": false, "provider": null}`.
+ - Returns `has_password`, linked providers (`google`, `microsoft`), registered passkeys, and `mailbox_connection: {"connected": false, "provider": null}`.
 - `POST /api/v1/auth/passkey/register/options/` and `POST /api/v1/auth/passkey/register/verify/` (authenticated, verified):
-  - Registers a WebAuthn passkey for the current user without altering their password.
+ - Registers a WebAuthn passkey for the current user without altering their password.
 - `DELETE /api/v1/auth/passkey/<id>/` (authenticated, verified):
-  - Removes a passkey belonging to the current user.
+ - Removes a passkey belonging to the current user.
 - `POST /api/v1/auth/passkey/login/options/` and `POST /api/v1/auth/passkey/login/verify/`:
-  - Supports both email-scoped (`allowCredentials` when `email` is provided) and discoverable (`allowCredentials: []` when `email` is omitted) WebAuthn sign-in.
+ - Supports both email-scoped (`allowCredentials` when `email` is provided) and discoverable (`allowCredentials: []` when `email` is omitted) WebAuthn sign-in.
 
 ## 5. Frontend Screens & Components (`jojoCRM-frontend`)
 

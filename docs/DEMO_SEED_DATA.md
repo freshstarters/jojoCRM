@@ -1,10 +1,10 @@
-# S2.8 Demo Seed Data for Manual Testing
+# Demo Seed Data for Manual Testing
 
 Implemented in `/home/demiz/Projects/jojo_crm_venv/jojoCRM`.
 
 ## Overview
 
-S2.8 provides a non-production, idempotent Django management command (`manage.py seed_demo_data`) backed by [`mainapp/service/demo_seed_service.py`](../mainapp/service/demo_seed_service.py) that populates verified Owner, Staff, and QA role accounts alongside realistic Ghanaian CRM data across **all 20 starter business types** (or any subset via `--only`).
+provides a non-production, idempotent Django management command (`manage.py seed_demo_data`) backed by [`mainapp/service/demo_seed_service.py`](../mainapp/service/demo_seed_service.py) that populates verified Owner, Staff, and QA role accounts alongside realistic Ghanaian CRM data across **all 20 starter business types** (or any subset via `--only`).
 
 Self-serve workspace signups (`POST /api/v1/signup/`) are completely unaffected and continue to start empty.
 
@@ -33,17 +33,17 @@ python manage.py seed_demo_data --force --password "StagingQaPass99!"
 
 1. **Non-production restriction**: Running `seed_demo_data` with `DEBUG=False` without `--force` is immediately refused (`CommandError`) with zero database writes.
 2. **Fail-closed non-debug password**:
-   - When `DEBUG=True`, newly created demo users default to `DemoPass123!` unless `--password` or the `DEMO_SEED_PASSWORD` environment variable is supplied.
-   - When `DEBUG=False` with `--force`, an explicit `--password` or `DEMO_SEED_PASSWORD` (at least 8 characters) is **required**; omitting it fails closed.
+ - When `DEBUG=True`, newly created demo users default to `DemoPass123!` unless `--password` or the `DEMO_SEED_PASSWORD` environment variable is supplied.
+ - When `DEBUG=False` with `--force`, an explicit `--password` or `DEMO_SEED_PASSWORD` (at least 8 characters) is **required**; omitting it fails closed.
 3. **Password Configuration & CLI Output**:
-   - Newly created demo accounts resolve their password via `--password`, then `DEMO_SEED_PASSWORD`, then the `DEBUG=True` dev fallback `DemoPass123!`.
-   - CLI summary output reports `Password for newly created accounts` matching that exact resolved password (never hardcoding `DemoPass123!` when an override is active).
+ - Newly created demo accounts resolve their password via `--password`, then `DEMO_SEED_PASSWORD`, then the `DEBUG=True` dev fallback `DemoPass123!`.
+ - CLI summary output reports `Password for newly created accounts` matching that exact resolved password (never hardcoding `DemoPass123!` when an override is active).
 4. **Strict demo-workspace ownership check on `--reset` and re-runs**:
-   - Demo workspaces use deterministic `demo-<pack-key>` slugs (e.g., `demo-general-services`) and `@demo.jojocrm.gh` accounts.
-   - Before modifying or deleting an existing workspace matching a demo slug, `_assert_safe_demo_workspace()` verifies that `workspace.created_by` and all workspace Owner users belong to `@demo.jojocrm.gh`. Any colliding non-demo workspace is refused and never modified or deleted.
+ - Demo workspaces use deterministic `demo-<pack-key>` slugs (e.g., `demo-general-services`) and `@demo.jojocrm.gh` accounts.
+ - Before modifying or deleting an existing workspace matching a demo slug, `_assert_safe_demo_workspace()` verifies that `workspace.created_by` and all workspace Owner users belong to `@demo.jojocrm.gh`. Any colliding non-demo workspace is refused and never modified or deleted.
 5. **Non-destructive idempotency**:
-   - Plain re-runs (`seed_demo_data` without `--reset`) use `get_or_create` keyed on stable natural keys per workspace, preserving manual QA edits while filling in any missing baseline records.
-   - `--reset` deletes only verified targeted demo workspaces (cascading their child rows) and recreates the clean baseline, invalidating all workspace cache domains (`ALL_WORKSPACE_DOMAINS`).
+ - Plain re-runs (`seed_demo_data` without `--reset`) use `get_or_create` keyed on stable natural keys per workspace, preserving manual QA edits while filling in any missing baseline records.
+ - `--reset` deletes only verified targeted demo workspaces (cascading their child rows) and recreates the clean baseline, invalidating all workspace cache domains (`ALL_WORKSPACE_DOMAINS`).
 
 ## Seeded Tenants & QA Coverage
 
@@ -76,10 +76,10 @@ Future stories (invoices, payments, stock, warehouses, custom dashboard widgets)
 from mainapp.service.demo_seed_service import register_demo_seed_extension
 
 def seed_sprint3_invoicing(ctx):
-    if 'invoice' not in ctx.enabled_tables:
-        return {}
-    # Create idempotent invoices/payments/stock for ctx.workspace
-    return {'invoices': 3}
+ if 'invoice' not in ctx.enabled_tables:
+ return {}
+ # Create idempotent invoices/payments/stock for ctx.workspace
+ return {'invoices': 3}
 
 register_demo_seed_extension('sprint3_invoicing', seed_sprint3_invoicing)
 ```

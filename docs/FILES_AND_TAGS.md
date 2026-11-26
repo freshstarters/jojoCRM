@@ -1,8 +1,8 @@
-# S4.3 — Files and Tags
+# Files and Tags
 
 ## Overview
 
-S4.3 adds three cross-cutting capabilities to every CRM record in jojoCRM:
+adds three cross-cutting capabilities to every CRM record in jojoCRM:
 
 1. **File Attachments** — Upload, download, and delete files stored in Cloudflare R2 (S3-compatible cloud storage). Files are attached to any record (Account, Contact, Deal, Invoice, Contract, Policy, Ticket, Lead, etc.).
 2. **Workspace Tags** — Coloured labels created once at the workspace level and applied across any number of records. Removing a tag from one record never affects other records that carry it.
@@ -65,7 +65,7 @@ R2_ACCOUNT_ID
 R2_ACCESS_KEY_ID
 R2_SECRET_ACCESS_KEY
 R2_BUCKET_NAME
-R2_ENDPOINT_URL   # optional override; defaults to https://<account_id>.r2.cloudflarestorage.com
+R2_ENDPOINT_URL # optional override; defaults to https://<account_id>.r2.cloudflarestorage.com
 ```
 
 #### Fail-closed guarantee
@@ -107,34 +107,34 @@ File and tag access inherits the parent record's permissions:
 #### Tags
 
 ```
-GET    /api/v1/workspaces/<slug>/tags/
-POST   /api/v1/workspaces/<slug>/tags/
+GET /api/v1/workspaces/<slug>/tags/
+POST /api/v1/workspaces/<slug>/tags/
 DELETE /api/v1/workspaces/<slug>/tags/<tag_id>/
 
-GET    /api/v1/workspaces/<slug>/records/<object_key>/<record_id>/tags/
-POST   /api/v1/workspaces/<slug>/records/<object_key>/<record_id>/tags/
+GET /api/v1/workspaces/<slug>/records/<object_key>/<record_id>/tags/
+POST /api/v1/workspaces/<slug>/records/<object_key>/<record_id>/tags/
 DELETE /api/v1/workspaces/<slug>/records/<object_key>/<record_id>/tags/<tag_id>/
 ```
 
 #### Files
 
 ```
-GET    /api/v1/workspaces/<slug>/records/<object_key>/<record_id>/files/
-POST   /api/v1/workspaces/<slug>/records/<object_key>/<record_id>/files/
-GET    /api/v1/workspaces/<slug>/records/<object_key>/<record_id>/files/<file_id>/download/
+GET /api/v1/workspaces/<slug>/records/<object_key>/<record_id>/files/
+POST /api/v1/workspaces/<slug>/records/<object_key>/<record_id>/files/
+GET /api/v1/workspaces/<slug>/records/<object_key>/<record_id>/files/<file_id>/download/
 DELETE /api/v1/workspaces/<slug>/records/<object_key>/<record_id>/files/<file_id>/
 ```
 
 #### PDF export
 
 ```
-GET    /api/v1/workspaces/<slug>/records/contract/<record_id>/pdf/
-POST   /api/v1/workspaces/<slug>/records/contract/<record_id>/save-pdf-to-files/
-GET    /api/v1/workspaces/<slug>/records/policy/<record_id>/pdf/
-POST   /api/v1/workspaces/<slug>/records/policy/<record_id>/save-pdf-to-files/
+GET /api/v1/workspaces/<slug>/records/contract/<record_id>/pdf/
+POST /api/v1/workspaces/<slug>/records/contract/<record_id>/save-pdf-to-files/
+GET /api/v1/workspaces/<slug>/records/policy/<record_id>/pdf/
+POST /api/v1/workspaces/<slug>/records/policy/<record_id>/save-pdf-to-files/
 ```
 
-The `GET /pdf/` endpoints return a streaming `application/pdf` response (download).  
+The `GET /pdf/` endpoints return a streaming `application/pdf` response (download). 
 The `POST /save-pdf-to-files/` endpoints generate the PDF, upload it to R2 as a `FileAttachment`, and return the new file metadata as JSON.
 
 ### Migration

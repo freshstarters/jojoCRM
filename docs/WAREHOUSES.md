@@ -1,4 +1,4 @@
-# S3.2 — Warehouses
+# Warehouses
 
 Implements multi-warehouse **Inventory** management, **Stock Transfers**, **Invoice Line Warehouse Fulfillment** (deducting stock on issue, restoring on unpaid void, leaving stock unchanged on payment), **Pack Gating**, and **Demo QA Seeding** across `jojoCRM` and `jojoCRM-frontend`.
 
@@ -15,24 +15,24 @@ Implements multi-warehouse **Inventory** management, **Stock Transfers**, **Invo
 
 ### Services (`mainapp/service/`)
 - **`inventory_service.py`**:
-  - Strictly gates all warehouse/inventory endpoints behind `is_table_enabled(workspace, 'inventory')` (`404` when disabled, e.g., General services) and S2.4 `inventory` CRUD rights (`read`, `create`, `update`, `delete`).
-  - Warehouse lifecycle: `list_warehouses`, `create_warehouse` (first warehouse automatically becomes default), `update_warehouse` (switching default atomically clears previous default; refuses unsetting/deactivating the active default), `delete_warehouse` (hard-delete permitted only when zero stock, zero transfer history, and zero invoice line references exist; otherwise returns `409` so the user can deactivate instead).
-  - `get_inventory_overview` & `upsert_inventory_stock`: multi-warehouse stock matrix (`In Stock`, `Low Stock`, `Out of Stock`) and per-warehouse `quantity_on_hand` / `reorder_level` updates with audit logging.
-  - `create_stock_transfer` & `list_stock_transfers`: validates `quantity <= source.quantity_on_hand` (`400` otherwise), locks both `InventoryStock` rows deterministically, updates both warehouses, records `transferred_by=user`, and writes **both sides** (`inventory` updates on source and destination) plus the `stock_transfer` entry to `AuditLog`.
-  - `deduct_stock_for_invoice` & `restore_stock_for_invoice`: atomic, lock-ordered stock deduction on invoice issue (`409` if insufficient stock, `400` if any product line lacks an active warehouse) and restoration on void of unpaid Issued invoices.
+ - Strictly gates all warehouse/inventory endpoints behind `is_table_enabled(workspace, 'inventory')` (`404` when disabled, e.g., General services) and `inventory` CRUD rights (`read`, `create`, `update`, `delete`).
+ - Warehouse lifecycle: `list_warehouses`, `create_warehouse` (first warehouse automatically becomes default), `update_warehouse` (switching default atomically clears previous default; refuses unsetting/deactivating the active default), `delete_warehouse` (hard-delete permitted only when zero stock, zero transfer history, and zero invoice line references exist; otherwise returns `409` so the user can deactivate instead).
+ - `get_inventory_overview` & `upsert_inventory_stock`: multi-warehouse stock matrix (`In Stock`, `Low Stock`, `Out of Stock`) and per-warehouse `quantity_on_hand` / `reorder_level` updates with audit logging.
+ - `create_stock_transfer` & `list_stock_transfers`: validates `quantity <= source.quantity_on_hand` (`400` otherwise), locks both `InventoryStock` rows deterministically, updates both warehouses, records `transferred_by=user`, and writes **both sides** (`inventory` updates on source and destination) plus the `stock_transfer` entry to `AuditLog`.
+ - `deduct_stock_for_invoice` & `restore_stock_for_invoice`: atomic, lock-ordered stock deduction on invoice issue (`409` if insufficient stock, `400` if any product line lacks an active warehouse) and restoration on void of unpaid Issued invoices.
 - **`commercial_service.py` & `crm_service.py`**:
-  - Invoice lines on Inventory-enabled workspaces require an explicit active `warehouse_id` (`400` if omitted).
-  - Deal-to-Draft-Invoice handoff copies Deal line items with `warehouse=None`; issuing that Draft invoice is blocked (`400`) until every product line has an active warehouse selected.
-  - Payments remain decoupled from `InventoryStock` (paying an invoice never moves stock; voiding `Partially paid` or `Paid` invoices or any invoice with active `Recorded` payments is refused with `409`).
-  - `assert_product_can_be_deleted` also refuses deleting products holding non-zero stock or stock transfer history (`409`).
-  - Product detail serialization includes read-only `warehouse_stocks` when `inventory` is enabled and readable.
+ - Invoice lines on Inventory-enabled workspaces require an explicit active `warehouse_id` (`400` if omitted).
+ - Deal-to-Draft-Invoice handoff copies Deal line items with `warehouse=None`; issuing that Draft invoice is blocked (`400`) until every product line has an active warehouse selected.
+ - Payments remain decoupled from `InventoryStock` (paying an invoice never moves stock; voiding `Partially paid` or `Paid` invoices or any invoice with active `Recorded` payments is refused with `409`).
+ - `assert_product_can_be_deleted` also refuses deleting products holding non-zero stock or stock transfer history (`409`).
+ - Product detail serialization includes read-only `warehouse_stocks` when `inventory` is enabled and readable.
 - **`invoice_pdf_service.py`**: renders each line item's fulfillment warehouse on the commercial PDF when present.
 - **`commercial_seed_service.py`**: extends `seed_demo_data` so Inventory-enabled demo tenants idempotently receive 3 Ghana warehouses (`Accra Central` default, `Tema Port Depot`, `Kumasi Hub`), multi-warehouse stock levels, invoice line warehouse links (`stock_deducted=True` on issued invoices), and 2 sample transfers with two-sided audit logs. Non-Inventory tenants (e.g. General services) receive 0 warehouses.
 
 ### Endpoints (`mainapp/views/inventory_views.py` & `mainapp/urls.py`)
-- `GET / POST /api/v1/workspaces/<slug>/warehouses/` (`GET` uses S2.7 caching via `get_cached_warehouses_bundle` with `ETag`, `X-Cache`, and `304`)
+- `GET / POST /api/v1/workspaces/<slug>/warehouses/` (`GET` uses caching via `get_cached_warehouses_bundle` with `ETag`, `X-Cache`, and `304`)
 - `PATCH / DELETE /api/v1/workspaces/<slug>/warehouses/<warehouse_id>/`
-- `GET /api/v1/workspaces/<slug>/inventory/` (`GET` uses S2.7 caching via `get_cached_inventory_overview_bundle` with `ETag`, `X-Cache`, and `304`)
+- `GET /api/v1/workspaces/<slug>/inventory/` (`GET` uses caching via `get_cached_inventory_overview_bundle` with `ETag`, `X-Cache`, and `304`)
 - `PUT / PATCH /api/v1/workspaces/<slug>/inventory/stock/`
 - `GET / POST /api/v1/workspaces/<slug>/inventory/transfers/`
 

@@ -1,10 +1,10 @@
-# S2.2 Lead Conversion
+# Lead Conversion
 
 Implemented in `/home/demiz/Projects/jojo_crm_venv/jojoCRM` and `/home/demiz/Projects/jojoCRM-frontend`.
 
 ## Overview
 
-S2.2 delivers Lead-to-Deal conversion on workspaces whose enabled tables include `Deal` (such as General services), while keeping conversion completely unavailable on packs without `Deal` (such as Healthcare and wellness).
+delivers Lead-to-Deal conversion on workspaces whose enabled tables include `Deal` (such as General services), while keeping conversion completely unavailable on packs without `Deal` (such as Healthcare and wellness).
 
 Converting an open `Lead` atomically creates or links an `Account`, a `Contact`, and a `Deal`, keeps the `Lead` on record marked `converted`, records conversion note activities and audit history, and refuses any second conversion attempt with `409 Conflict`.
 
@@ -15,7 +15,7 @@ Migration `mainapp/migrations/0011_account_source_lead_contact_source_lead_and_m
 - `Account.source_lead`, `Contact.source_lead`, and `Deal.source_lead` (`related_name='converted_accounts'`, `'converted_contacts'`, `'converted_deals'`) point newly created records back to their originating `Lead`.
 - `Lead.converted_at`, `Lead.converted_by`, `Lead.converted_account`, `Lead.converted_contact`, and `Lead.converted_deal` (`related_name='source_leads'`) record conversion metadata and point to the converted/reused records.
 
-Using `SET_NULL` preserves the converted `Lead` history even if an `Account`, `Contact`, or `Deal` is later removed or merged in `S7.2`.
+Using `SET_NULL` preserves the converted `Lead` history even if an `Account`, `Contact`, or `Deal` is later removed or merged in ``.
 
 ## Service Layer & Business Rules
 
@@ -24,14 +24,14 @@ Implemented across [`mainapp/service/lead_conversion_service.py`](../mainapp/ser
 - **Pack / Table Gating**: `is_lead_conversion_available(workspace)` checks that `Account`, `Contact`, `Lead`, and `Deal` are all enabled in `WorkspaceTable`. Workspaces without `Deal` (such as Healthcare and wellness) report `conversion_available=False` and return `404` from conversion endpoints.
 - **Role Permissions**: `get_lead_conversion_capability(user, workspace)` and `convert_lead_record` enforce `lead.update`, `deal.create`, `account.create` (or `account.read` when reusing an existing Account), and `contact.create` (or `contact.read` plus `contact.update` when linking a standalone Contact). Missing rights return `403`.
 - **Match Detection & Reuse (`conversion-preview`)**:
-  - `get_lead_conversion_preview` scans the workspace for matching `Account` rows (case-insensitive `name`, `email`, or normalized `phone`) and `Contact` rows (case-insensitive `email`, normalized `phone`, or `name`), returning `match_reasons`, default field values (`account_name` falling back to `lead.company or lead.name`, `deal_stage='Qualified'`, `deal_amount='0.00'`), and role capabilities.
-  - Choosing to reuse an existing Account or Contact keeps its existing fields unchanged. Reusing a standalone Contact links it to the resolved Account (audited on `contact.account`), and pairing a Contact that already belongs to a different Account raises `400`.
+ - `get_lead_conversion_preview` scans the workspace for matching `Account` rows (case-insensitive `name`, `email`, or normalized `phone`) and `Contact` rows (case-insensitive `email`, normalized `phone`, or `name`), returning `match_reasons`, default field values (`account_name` falling back to `lead.company or lead.name`, `deal_stage='Qualified'`, `deal_amount='0.00'`), and role capabilities.
+ - Choosing to reuse an existing Account or Contact keeps its existing fields unchanged. Reusing a standalone Contact links it to the resolved Account (audited on `contact.account`), and pairing a Contact that already belongs to a different Account raises `400`.
 - **Idempotency & Post-Conversion Protections**:
-  - `convert_lead_record` locks the `Lead` inside `transaction.atomic()` with `select_for_update(of=('self',))` and rejects a second conversion attempt with `409 Conflict`.
-  - Converted leads cannot be deleted (`409 Conflict`) and lock their identity fields (`name`, `company`, `email`, `phone` return `400` if changed via `PATCH`), while `notes`, `sms_consent`, and attached `Activity` records remain editable.
+ - `convert_lead_record` locks the `Lead` inside `transaction.atomic()` with `select_for_update(of=('self',))` and rejects a second conversion attempt with `409 Conflict`.
+ - Converted leads cannot be deleted (`409 Conflict`) and lock their identity fields (`name`, `company`, `email`, `phone` return `400` if changed via `PATCH`), while `notes`, `sms_consent`, and attached `Activity` records remain editable.
 - **Activities & Audit**:
-  - Pre-conversion activities remain on the `Lead`. When `activity` is enabled, conversion logs a conversion `Note` on the `Lead`, `Account`, `Contact`, and `Deal`.
-  - `AuditLog` records `create` events for newly created records, `update` for any standalone Contact linked to an Account, and `update` on `lead.status` (`open` -> `converted`) and `lead.converted_deal`.
+ - Pre-conversion activities remain on the `Lead`. When `activity` is enabled, conversion logs a conversion `Note` on the `Lead`, `Account`, `Contact`, and `Deal`.
+ - `AuditLog` records `create` events for newly created records, `update` for any standalone Contact linked to an Account, and `update` on `lead.status` (`open` -> `converted`) and `lead.converted_deal`.
 
 ## API Endpoints
 
