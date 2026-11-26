@@ -118,6 +118,168 @@ from .role_service import (
 
 DEFAULT_PAGE_SIZE = 25
 MAX_PAGE_SIZE = 100
+
+# Maps object_key -> {sort_key: (orm_field, field_right_key_or_None)}
+SORTABLE_FIELDS_BY_OBJECT: dict[str, dict[str, tuple[str, str | None]]] = {
+    'account': {
+        'name': ('name', 'name'),
+        'city': ('city', 'city'),
+        'email': ('email', 'email'),
+        'phone': ('phone', 'phone'),
+        'created_at': ('created_at', None),
+        'updated_at': ('updated_at', None),
+    },
+    'contact': {
+        'name': ('name', 'name'),
+        'title': ('title', 'title'),
+        'email': ('email', 'email'),
+        'phone': ('phone', 'phone'),
+        'account': ('account__name', 'account'),
+        'created_at': ('created_at', None),
+        'updated_at': ('updated_at', None),
+    },
+    'lead': {
+        'name': ('name', 'name'),
+        'company': ('company', 'company'),
+        'email': ('email', 'email'),
+        'phone': ('phone', 'phone'),
+        'status': ('status', 'status'),
+        'created_at': ('created_at', None),
+        'updated_at': ('updated_at', None),
+    },
+    'deal': {
+        'title': ('title', 'title'),
+        'amount': ('amount', 'amount'),
+        'stage': ('stage', 'stage'),
+        'target_close_date': ('target_close_date', 'target_close_date'),
+        'win_probability': ('win_probability', 'win_probability'),
+        'estimated_margin': ('estimated_margin', 'estimated_margin'),
+        'account': ('account__name', 'account'),
+        'contact': ('contact__name', 'contact'),
+        'created_at': ('created_at', None),
+        'updated_at': ('updated_at', None),
+    },
+    'job': {
+        'title': ('title', 'title'),
+        'status': ('status', 'status'),
+        'due_date': ('due_date', 'due_date'),
+        'account': ('account__name', 'account'),
+        'contact': ('contact__name', 'contact'),
+        'assignee': ('assignee__email', 'assignee'),
+        'created_at': ('created_at', None),
+        'updated_at': ('updated_at', None),
+    },
+    'appointment': {
+        'title': ('title', 'title'),
+        'scheduled_at': ('scheduled_at', 'scheduled_at'),
+        'status': ('status', 'status'),
+        'contact': ('contact__name', 'contact'),
+        'assignee': ('assignee__email', 'assignee'),
+        'created_at': ('created_at', None),
+        'updated_at': ('updated_at', None),
+    },
+    'visit': {
+        'date': ('date', 'date'),
+        'reason': ('reason', 'reason'),
+        'contact': ('contact__name', 'contact'),
+        'assignee': ('assignee__email', 'assignee'),
+        'created_at': ('created_at', None),
+        'updated_at': ('updated_at', None),
+    },
+    'ticket': {
+        'title': ('title', 'title'),
+        'status': ('status', 'status'),
+        'priority': ('priority', 'priority'),
+        'account': ('account__name', 'account'),
+        'contact': ('contact__name', 'contact'),
+        'assignee': ('assignee__email', 'assignee'),
+        'created_at': ('created_at', None),
+        'updated_at': ('updated_at', None),
+    },
+    'campaign': {
+        'name': ('name', 'name'),
+        'channel': ('channel', 'channel'),
+        'status': ('status', 'status'),
+        'start_date': ('start_date', 'start_date'),
+        'end_date': ('end_date', 'end_date'),
+        'created_at': ('created_at', None),
+        'updated_at': ('updated_at', None),
+    },
+    'product': {
+        'name': ('name', 'name'),
+        'sku': ('sku', 'sku'),
+        'unit_price': ('unit_price', 'unit_price'),
+        'is_active': ('is_active', 'is_active'),
+        'created_at': ('created_at', None),
+        'updated_at': ('updated_at', None),
+    },
+    'invoice': {
+        'invoice_number': ('invoice_number', 'invoice_number'),
+        'status': ('status', 'status'),
+        'issue_date': ('issue_date', 'issue_date'),
+        'due_date': ('due_date', 'due_date'),
+        'total_amount': ('total_amount', 'total_amount'),
+        'amount_paid': ('amount_paid', 'amount_paid'),
+        'balance_due': ('balance_due', 'balance_due'),
+        'account': ('account__name', 'account'),
+        'contact': ('contact__name', 'contact'),
+        'created_at': ('created_at', None),
+        'updated_at': ('updated_at', None),
+    },
+    'customer_subscription': {
+        'title': ('title', 'title'),
+        'status': ('status', 'status'),
+        'billing_frequency': ('billing_frequency', 'billing_frequency'),
+        'amount': ('amount', 'amount'),
+        'next_billing_date': ('next_billing_date', 'next_billing_date'),
+        'account': ('account__name', 'account'),
+        'product': ('product__name', 'product'),
+        'created_at': ('created_at', None),
+        'updated_at': ('updated_at', None),
+    },
+    'contract': {
+        'title': ('title', 'title'),
+        'status': ('status', 'status'),
+        'start_date': ('start_date', 'start_date'),
+        'end_date': ('end_date', 'end_date'),
+        'renewal_date': ('renewal_date', 'renewal_date'),
+        'value': ('value', 'value'),
+        'account': ('account__name', 'account'),
+        'contact': ('contact__name', 'contact'),
+        'created_at': ('created_at', None),
+        'updated_at': ('updated_at', None),
+    },
+    'policy': {
+        'policy_number': ('policy_number', 'policy_number'),
+        'title': ('title', 'title'),
+        'product': ('product_name', 'product'),
+        'carrier': ('carrier', 'carrier'),
+        'status': ('status', 'status'),
+        'effective_date': ('effective_date', 'effective_date'),
+        'renewal_date': ('renewal_date', 'renewal_date'),
+        'premium': ('premium', 'premium'),
+        'account': ('account__name', 'account'),
+        'contact': ('contact__name', 'contact'),
+        'created_at': ('created_at', None),
+        'updated_at': ('updated_at', None),
+    },
+    'payment': {
+        'amount': ('amount', 'amount'),
+        'payment_date': ('payment_date', 'payment_date'),
+        'method': ('method', 'method'),
+        'status': ('status', 'status'),
+        'reference': ('reference', 'reference'),
+        'created_at': ('created_at', None),
+        'updated_at': ('updated_at', None),
+    },
+    'activity': {
+        'activity_type': ('activity_type', 'activity_type'),
+        'due_at': ('due_at', 'due_at'),
+        'is_completed': ('is_completed', 'is_completed'),
+        'created_at': ('created_at', None),
+        'updated_at': ('updated_at', None),
+    },
+}
 DEFAULT_BOARD_PER_STAGE_LIMIT = 100
 
 OBJECT_KEY_ALIASES: dict[str, str] = {
@@ -2628,6 +2790,17 @@ def list_crm_records(
                 qs = qs.filter(id__in=tagged_ids)
 
     summary = _compute_list_summary(workspace, object_key, qs, user=user, query_params=query_params)
+    sort_by = (query_params.get('sort_by') or '').strip()
+    sort_dir = (query_params.get('sort_dir') or 'desc').strip().lower()
+    if sort_dir not in ('asc', 'desc'):
+        sort_dir = 'desc'
+    sortable_map = SORTABLE_FIELDS_BY_OBJECT.get(object_key, {})
+    if sort_by and sort_by in sortable_map:
+        orm_field, field_right_key = sortable_map[sort_by]
+        if field_right_key is None or _is_field_visible(user, workspace, object_key, field_right_key):
+            order_prefix = '' if sort_dir == 'asc' else '-'
+            qs = qs.order_by(f'{order_prefix}{orm_field}', '-id')
+
     total_count = qs.count()
     total_pages = max(1, math.ceil(total_count / page_size)) if total_count else 1
     offset = (page - 1) * page_size

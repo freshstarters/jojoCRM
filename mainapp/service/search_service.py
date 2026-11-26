@@ -1009,10 +1009,32 @@ def search_workspace_records(
     ]
 
     total_pages = max(1, math.ceil(total_count / page_size)) if total_count else 1
+    commands = _build_search_commands(
+        workspace,
+        user,
+        query_text=query_text,
+        enabled_keys=enabled_keys,
+        readable_keys=readable_keys,
+        readable_specs=readable_specs,
+    )
+    quick_create = (
+        _build_quick_create_shortcuts(
+            workspace,
+            user,
+            query_text=query_text,
+            enabled_keys=enabled_keys,
+            norm_object_type=norm_object_type,
+        )
+        if total_count == 0 and query_text
+        else []
+    )
+
     return {
         'query': query_text,
         'object_type': norm_object_type,
         'results': results,
+        'commands': commands,
+        'quick_create': quick_create,
         'searchable_objects': searchable_objects,
         'counts_by_object': counts_by_object,
         'total_count': total_count,
@@ -1023,3 +1045,183 @@ def search_workspace_records(
         'has_next': page < total_pages,
         'has_previous': page > 1,
     }
+
+
+_EMAIL_LIKE_RE = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+_PHONE_LIKE_RE = re.compile(r'^[\d\s+\-().]{6,}$')
+
+_QUICK_CREATE_OBJECTS: tuple[tuple[str, str, str, str], ...] = (
+    ('contact', 'Contact', 'contacts', 'name'),
+    ('lead', 'Lead', 'leads', 'name'),
+    ('account', 'Account', 'accounts', 'name'),
+    ('deal', 'Deal', 'deals', 'title'),
+    ('ticket', 'Ticket', 'tickets', 'title'),
+    ('job', 'Job', 'jobs', 'title'),
+    ('appointment', 'Appointment', 'appointments', 'title'),
+    ('campaign', 'Campaign', 'campaigns', 'name'),
+    ('product', 'Product', 'products', 'name'),
+    ('contract', 'Contract', 'contracts', 'title'),
+    ('policy', 'Policy', 'policies', 'title'),
+)
+
+
+def _build_search_commands(
+    workspace,
+    user,
+    *,
+    query_text: str,
+    enabled_keys: set[str],
+    readable_keys: set[str],
+    readable_specs: list,
+) -> list[dict]:
+    """Return permission- and pack-aware quick-navigation commands for Global Search."""
+    contact_label = getattr(workspace, 'contact_label', '') or 'Contact'
+    contact_plural = f'{contact_label}s' if not contact_label.endswith('s') else contact_label
+
+    candidates: list[dict] = [
+        {
+            'id': 'nav_dashboard',
+            'label': 'Go to Dashboard',
+            'subtitle': 'Workspace overview & KPIs',
+            'pane_id': 'dashboard',
+            'subtab': '',
+            'action': 'navigate',
+            'keywords': 'dashboard home overview kpi',
+        },
+    ]
+
+    if 'deal' in enabled_keys and 'deal' in readable_keys:
+        candidates.append(
+            {
+                'id': 'nav_deals_board',
+                'label': 'Go to Deals Board',
+                'subtitle': 'Pipeline Kanban view',
+                'pane_id': 'deals',
+                'subtab': 'board',
+                'action': 'navigate',
+                'keywords': 'deals board kanban pipeline',
+            }
+        )
+        candidates.append(
+            {
+                'id': 'nav_deals_list',
+                'label': 'Go to Deals List',
+                'subtitle': 'Deals table & saved views',
+                'pane_id': 'deals',
+                'subtab': 'list',
+                'action': 'navigate',
+                'keywords': 'deals list table',
+            }
+        )
+
+    seen_panes: set[str] = {'dashboard', 'deals'}
+    for spec in readable_specs:
+        if spec.key in ('activity', 'payment') or spec.pane_id in seen_panes:
+            continue
+        seen_panes.add(spec.pane_id)
+        obj_def = OBJECTS_BY_KEY.get(spec.key)
+        default_plural = obj_def.plural_label if obj_def else spec.key.replace('_', ' ').title()
+        plural = contact_plural if spec.key == 'contact' else default_plural
+        candidates.append(
+            {
+                'id': f'nav_{spec.pane_id}',
+                'label': f'Go to {plural}',
+                'subtitle': f'{plural} list',
+                'pane_id': spec.pane_id,
+                'subtab': '',
+                'action': 'navigate',
+                'keywords': f'{plural.lower()} {spec.key} list',
+            }
+        )
+
+    candidates.append(
+        {
+            'id': 'nav_audit',
+            'label': 'Open Audit Log',
+            'subtitle': 'Workspace activity & change history',
+            'pane_id': '',
+            'subtab': '',
+            'action': 'open_audit_log',
+            'keywords': 'audit log history changes trail',
+        }
+    )
+    candidates.append(
+        {
+            'id': 'nav_settings',
+            'label': 'Go to Settings',
+            'subtitle': 'Workspace, roles, packs & preferences',
+            'pane_id': 'settings',
+            'subtab': '',
+            'action': 'navigate',
+            'keywords': 'settings preferences roles packs',
+        }
+    )
+
+    q_lower = query_text.strip().lower()
+    if q_lower:
+        candidates = [
+            cmd
+            for cmd in candidates
+            if q_lower in cmd['label'].lower()
+            or q_lower in cmd['subtitle'].lower()
+            or q_lower in cmd['keywords']
+        ]
+    return [
+        {k: v for k, v in cmd.items() if k != 'keywords'}
+        for cmd in candidates[:8]
+    ]
+
+
+def _build_quick_create_shortcuts(
+    workspace,
+    user,
+    *,
+    query_text: str,
+    enabled_keys: set[str],
+    norm_object_type: str,
+) -> list[dict]:
+    """Build zero-match quick-create shortcuts pre-filled from the search query."""
+    q = query_text.strip()
+    if not q:
+        return []
+
+    is_email = bool(_EMAIL_LIKE_RE.match(q))
+    digits_count = sum(ch.isdigit() for ch in q)
+    is_phone = (not is_email) and bool(_PHONE_LIKE_RE.match(q)) and digits_count >= 5
+
+    contact_label = getattr(workspace, 'contact_label', '') or 'Contact'
+    shortcuts: list[dict] = []
+
+    for obj_key, default_label, pane_id, primary_field in _QUICK_CREATE_OBJECTS:
+        if norm_object_type and norm_object_type != obj_key:
+            continue
+        if obj_key not in enabled_keys:
+            continue
+        if not user_has_object_right(user, workspace, obj_key, 'create'):
+            continue
+
+        prefill: dict[str, str] = {}
+        if is_email and obj_key in ('account', 'contact', 'lead') and _is_field_visible(user, workspace, obj_key, 'email'):
+            prefill['email'] = q
+        elif is_phone and obj_key in ('account', 'contact', 'lead') and _is_field_visible(user, workspace, obj_key, 'phone'):
+            prefill['phone'] = q
+        elif _is_field_visible(user, workspace, obj_key, primary_field):
+            prefill[primary_field] = q
+
+        if not prefill:
+            continue
+
+        label = contact_label if obj_key == 'contact' else default_label
+        shortcuts.append(
+            {
+                'object_key': obj_key,
+                'object_label': label,
+                'pane_id': pane_id,
+                'label': f'Create {label} "{q}"',
+                'prefill': prefill,
+            }
+        )
+        if len(shortcuts) >= 4:
+            break
+
+    return shortcuts
