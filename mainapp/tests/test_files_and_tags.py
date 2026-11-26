@@ -8,13 +8,19 @@ from django.test import Client, TestCase, override_settings
 from mainapp.integrations.storage import MAX_FILE_SIZE_BYTES, STORAGE_UNCONFIGURED_MESSAGE
 from mainapp.models import (
     Account,
+    Campaign,
+    Contact,
+    Deal,
     FileAttachment,
     Invoice,
+    Lead,
     RecordTag,
     Role,
     Tag,
+    Ticket,
     User,
     Workspace,
+    WorkspaceTable,
 )
 from mainapp.service.role_service import build_default_object_rights
 from mainapp.tests.helpers import CLEAR_GH_PAYLOAD, make_mock_urlopen
@@ -269,3 +275,89 @@ class FilesAndTagsTests(TestCase):
             data={'file': upload},
         )
         self.assertEqual(up_resp.status_code, 403)
+
+    def test_tag_filtering_on_campaign_and_ticket(self):
+        client, ws, owner = self._signup_workspace(
+            slug='s43-campaign-ticket',
+            email='ownerct@s43.example',
+        )
+        # Enable campaign and ticket tables via WorkspaceTable (the ORM-backed approach)
+        for obj_key in ('campaign', 'ticket'):
+            WorkspaceTable.objects.get_or_create(
+                workspace=ws,
+                object_key=obj_key,
+                defaults={'is_enabled': True},
+            )
+
+        today = date.today()
+        c1 = Campaign.objects.create(
+            workspace=ws, owner=owner, created_by=owner,
+            name='VIP Launch', start_date=today, end_date=today,
+        )
+        Campaign.objects.create(
+            workspace=ws, owner=owner, created_by=owner,
+            name='Other Campaign', start_date=today, end_date=today,
+        )
+        t1 = Ticket.objects.create(workspace=ws, owner=owner, created_by=owner, title='Urgent Ticket')
+        Ticket.objects.create(workspace=ws, owner=owner, created_by=owner, title='Normal Ticket')
+
+        tag_resp = client.post(
+            f'/api/v1/workspaces/{ws.slug}/records/campaign/{c1.id}/tags/',
+            data=json.dumps({'name': 'Priority', 'color': 'warn'}),
+            content_type='application/json',
+        )
+        self.assertEqual(tag_resp.status_code, 201)
+        tag_id = tag_resp.json()['tag']['id']
+
+        t_tag_resp = client.post(
+            f'/api/v1/workspaces/{ws.slug}/records/ticket/{t1.id}/tags/',
+            data=json.dumps({'tag_id': tag_id}),
+            content_type='application/json',
+        )
+        self.assertEqual(t_tag_resp.status_code, 201)
+
+        c_list = client.get(f'/api/v1/workspaces/{ws.slug}/records/campaign/?tag_ids={tag_id}')
+        self.assertEqual(c_list.status_code, 200)
+        self.assertEqual([r['id'] for r in c_list.json()['results']], [c1.id])
+        self.assertEqual(c_list.json()['results'][0]['tags'][0]['name'], 'Priority')
+
+        t_list = client.get(f'/api/v1/workspaces/{ws.slug}/records/ticket/?tag_ids={tag_id}')
+        self.assertEqual(t_list.status_code, 200)
+        self.assertEqual([r['id'] for r in t_list.json()['results']], [t1.id])
+        self.assertEqual(t_list.json()['results'][0]['tags'][0]['name'], 'Priority')
+
+    def test_tag_seed_extension_idempotent(self):
+        """Verify tag_seed_service is idempotent when called twice on the same workspace."""
+        from ..service.tag_seed_service import seed_tag_demo_data
+
+        client, ws, owner = self._signup_workspace(
+            slug='s43-seed-idem',
+            email='ownerseed@s43.example',
+        )
+
+        # Create a few CRM records so the seed has something to tag
+        Account.objects.create(workspace=ws, created_by=owner, name='Acme Corp')
+        Account.objects.create(workspace=ws, created_by=owner, name='Beta Ltd')
+        Contact.objects.create(workspace=ws, created_by=owner, name='Alice Smith')
+
+        # Minimal seed context (matches what demo_seed_service passes)
+        class _Ctx:
+            workspace = ws
+            owner = None   # set below
+            accounts = []
+            contacts = []
+            leads = []
+            deals = []
+
+        ctx = _Ctx()
+        ctx.owner = owner
+
+        result1 = seed_tag_demo_data(ctx)
+        self.assertEqual(result1['tags'], 5)
+        self.assertGreater(result1['record_tags'], 0)
+
+        # Second run must not create any new records
+        result2 = seed_tag_demo_data(ctx)
+        self.assertEqual(result2['tags'], 0)
+        self.assertEqual(result2['record_tags'], 0)
+        self.assertEqual(Tag.objects.filter(workspace=ws).count(), 5)
