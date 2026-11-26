@@ -35,6 +35,11 @@ from .views.commercial_views import (
     workspace_policy_pdf_view,
     workspace_policy_save_pdf_to_files_view,
 )
+from .views.csv_views import (
+    workspace_record_export_view,
+    workspace_record_import_execute_view,
+    workspace_record_import_preview_view,
+)
 from .views.file_tag_views import (
     workspace_record_file_detail_view,
     workspace_record_file_download_view,
@@ -474,6 +479,21 @@ urlpatterns = [
         'workspaces/<slug:slug>/records/<str:object_key>/<int:record_id>/files/<int:file_id>/',
         workspace_record_file_detail_view,
         name='workspace_record_file_detail',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/<str:object_key>/import/preview/',
+        workspace_record_import_preview_view,
+        name='workspace_record_import_preview',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/<str:object_key>/import/',
+        workspace_record_import_execute_view,
+        name='workspace_record_import_execute',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/<str:object_key>/export/',
+        workspace_record_export_view,
+        name='workspace_record_export',
     ),
     path(
         'workspaces/<slug:slug>/records/<str:object_key>/',
