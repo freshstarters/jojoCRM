@@ -726,6 +726,21 @@ def user_has_object_right(user, workspace, object_key: str, action: str) -> bool
     return bool(rights.get(object_key, {}).get(action, False))
 
 
+def user_has_role_switch(user, workspace, switch_key: str) -> bool:
+    """Check whether the user's effective role enables the requested capability switch."""
+    if not _is_verified_active_workspace_member(user, workspace):
+        return False
+    model_field = ROLE_SWITCH_MODEL_FIELDS.get(switch_key)
+    if not model_field:
+        return False
+    if is_workspace_owner(user, workspace):
+        return True
+    role = resolve_effective_user_role(user, workspace)
+    if role is None:
+        return False
+    return bool(getattr(role, model_field, False))
+
+
 def get_user_field_rights(user, workspace, object_key: str) -> dict[str, str]:
     """Return {field_key: hidden|read_only|editable} for user on object_key."""
     if object_key not in OBJECT_FIELD_SCHEMAS:
