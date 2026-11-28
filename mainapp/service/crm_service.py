@@ -576,6 +576,28 @@ def _parse_datetime_value(
     return dt.astimezone(ZoneInfo('UTC'))
 
 
+def _parse_filter_datetime(raw, *, end_of_day: bool = False):
+    """Parse ISO datetime or date query parameter, restoring '+' offsets if URL-decoded as space."""
+    text = (raw or '').strip()
+    if not text:
+        return None
+    if ' ' in text and ('T' in text or len(text) > 19):
+        head, tail = text.rsplit(' ', 1)
+        if len(tail) in (4, 5) and (':' in tail or tail.isdigit()):
+            text = f'{head}+{tail}'
+    dt = parse_datetime(text)
+    if dt is None:
+        parsed_date = parse_date(text)
+        if parsed_date is not None:
+            if end_of_day:
+                dt = datetime(parsed_date.year, parsed_date.month, parsed_date.day, 23, 59, 59, 999999)
+            else:
+                dt = datetime(parsed_date.year, parsed_date.month, parsed_date.day)
+    if dt is not None and timezone.is_naive(dt):
+        dt = timezone.make_aware(dt, timezone.get_current_timezone())
+    return dt
+
+
 def _parse_fk_id(raw, *, field_name: str) -> int | None:
     if raw is None or raw == '':
         return None
@@ -1733,6 +1755,7 @@ def serialize_crm_record(
                 'type': record.activity_type,
                 'target_object_type': record.target_object_type,
                 'target_object_id': record.target_object_id,
+                'target_pane_id': _DASHBOARD_PANE_MAP.get(record.target_object_type),
                 'target_record_label': _resolve_target_record_label(
                     ws,
                     record.target_object_type,
@@ -2510,6 +2533,13 @@ def list_crm_records(
             qs = qs.filter(assignee_id=_parse_fk_id(query_params.get('assignee_id'), field_name='Assignee'))
         if query_params.get('contact_id') and _is_field_visible(user, workspace, 'appointment', 'contact'):
             qs = qs.filter(contact_id=_parse_fk_id(query_params.get('contact_id'), field_name='Contact'))
+        if _is_field_visible(user, workspace, 'appointment', 'scheduled_at'):
+            dt_from = _parse_filter_datetime(query_params.get('scheduled_from'))
+            if dt_from is not None:
+                qs = qs.filter(scheduled_at__gte=dt_from)
+            dt_to = _parse_filter_datetime(query_params.get('scheduled_to'), end_of_day=True)
+            if dt_to is not None:
+                qs = qs.filter(scheduled_at__lte=dt_to)
 
     elif object_key == 'visit':
         if q:
@@ -2535,6 +2565,13 @@ def list_crm_records(
                 qs = qs.exclude(follow_up='')
             elif raw_follow_up in ('no', 'false', '0', 'off'):
                 qs = qs.filter(follow_up='')
+        if _is_field_visible(user, workspace, 'visit', 'date'):
+            dt_from = _parse_filter_datetime(query_params.get('date_from'))
+            if dt_from is not None:
+                qs = qs.filter(date__gte=dt_from)
+            dt_to = _parse_filter_datetime(query_params.get('date_to'), end_of_day=True)
+            if dt_to is not None:
+                qs = qs.filter(date__lte=dt_to)
 
     elif object_key == 'ticket':
         if q:
@@ -2759,6 +2796,12 @@ def list_crm_records(
             )
         if query_params.get('assignee_id') and _is_field_visible(user, workspace, 'activity', 'assignee'):
             qs = qs.filter(assignee_id=_parse_fk_id(query_params.get('assignee_id'), field_name='Assignee'))
+        raw_is_completed = (query_params.get('is_completed') or '').strip().lower()
+        if raw_is_completed and _is_field_visible(user, workspace, 'activity', 'is_completed'):
+            if raw_is_completed in ('true', '1', 'yes', 'completed'):
+                qs = qs.filter(is_completed=True)
+            elif raw_is_completed in ('false', '0', 'no', 'open'):
+                qs = qs.filter(is_completed=False)
 
     if object_key != 'activity':
         raw_tag_ids = (query_params.get('tag_ids') or query_params.get('tag_id') or '').strip()
@@ -3137,6 +3180,28 @@ def _compute_list_summary(
                 if (status_vis and premium_vis)
                 else {}
             ),
+        }
+    if object_key == 'activity':
+        completed_vis = _is_field_visible(user, workspace, 'activity', 'is_completed')
+        due_vis = _is_field_visible(user, workspace, 'activity', 'due_at')
+        type_vis = _is_field_visible(user, workspace, 'activity', 'activity_type')
+        now = timezone.now()
+        by_type = {}
+        if type_vis:
+            for t in ('note', 'task', 'call', 'meeting'):
+                by_type[t] = qs.filter(activity_type=t).count()
+        tasks_qs = qs.filter(activity_type=Activity.TYPE_TASK) if type_vis else qs.none()
+        open_task_count = tasks_qs.filter(is_completed=False).count() if completed_vis else tasks_qs.count()
+        return {
+            'total_count': qs.count(),
+            'open_task_count': open_task_count,
+            'completed_task_count': tasks_qs.filter(is_completed=True).count() if completed_vis else 0,
+            'overdue_task_count': (
+                tasks_qs.filter(is_completed=False, due_at__lt=now).count()
+                if (completed_vis and due_vis)
+                else 0
+            ),
+            'by_type': by_type,
         }
     return {}
 
@@ -6005,6 +6070,22 @@ def _compute_workspace_dashboard_summary(workspace, user) -> dict:
                 or get_user_field_rights(user, workspace, 'activity').get('is_completed') == FIELD_RIGHT_EDITABLE
             )
         )
+        act_field_rights = get_user_field_rights(user, workspace, 'activity')
+        creatable_target_types = [
+            obj_key for obj_key in Activity.VALID_TARGET_OBJECTS
+            if obj_key in readable_object_keys
+        ]
+        can_create_tasks = (
+            user_has_object_right(user, workspace, 'activity', 'create')
+            and bool(creatable_target_types)
+            and (
+                is_workspace_owner(user, workspace)
+                or (
+                    act_field_rights.get('summary') == FIELD_RIGHT_EDITABLE
+                    and act_field_rights.get('activity_type') == FIELD_RIGHT_EDITABLE
+                )
+            )
+        )
 
         ordered_tasks = list(tasks_qs.order_by('is_completed', 'due_at', '-updated_at', '-id')[:6])
         task_items: list[dict] = []
@@ -6038,6 +6119,8 @@ def _compute_workspace_dashboard_summary(workspace, user) -> dict:
             'open_count': open_task_count,
             'overdue_count': overdue_count,
             'can_toggle': can_toggle_tasks,
+            'can_create': can_create_tasks,
+            'creatable_target_types': creatable_target_types,
             'items': task_items,
         }
 

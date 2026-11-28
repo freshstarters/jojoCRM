@@ -9,6 +9,7 @@ from django.utils.dateparse import parse_date
 from ..helpers.crm_errors import CrmDomainError
 from ..models import (
     Account,
+    Activity,
     AuditLog,
     Contact,
     Contract,
@@ -1148,4 +1149,462 @@ def create_contract_from_deal(
 
     detail = get_crm_record_detail(workspace, user, 'contract', contract.id)
     detail['message'] = f'Contract "{contract.title}" created from deal "{deal.title}".'
+    return detail
+
+
+def renew_contract_record(
+    workspace,
+    user,
+    contract_id: int,
+    payload: dict | None = None,
+) -> dict:
+    """Renew an existing Contract into a pre-filled successor, marking the prior Contract Renewed."""
+    from .crm_service import (
+        _ensure_writable_fields,
+        _parse_decimal,
+        _parse_optional_date,
+        _parse_optional_str,
+        _parse_required_str,
+        _resolve_account_and_contact_pair,
+        _resolve_sharing_fields,
+        _validate_choice,
+        ensure_object_permission,
+        get_crm_record_detail,
+    )
+
+    payload = payload or {}
+    ensure_object_permission(user, workspace, 'contract', 'read')
+    ensure_object_permission(user, workspace, 'contract', 'create')
+    ensure_object_permission(user, workspace, 'contract', 'update')
+    if payload:
+        _ensure_writable_fields(user, workspace, 'contract', payload, is_create=True)
+
+    today = timezone.localdate()
+
+    with transaction.atomic():
+        prior = (
+            Contract.objects.select_related('account', 'contact', 'source_deal', 'owner')
+            .filter(workspace=workspace, id=contract_id)
+            .first()
+        )
+        if prior is None or not user_can_see_record(user, workspace, prior):
+            raise CrmDomainError('Contract not found.', status_code=404)
+        if prior.status == Contract.STATUS_RENEWED:
+            raise CrmDomainError('This contract has already been renewed.', status_code=400)
+
+        if 'account_id' in payload or 'account' in payload or 'contact_id' in payload or 'contact' in payload:
+            account, contact = _resolve_account_and_contact_pair(
+                workspace,
+                {
+                    **({'account_id': prior.account_id} if prior.account_id and 'account_id' not in payload and 'account' not in payload else {}),
+                    **({'contact_id': prior.contact_id} if prior.contact_id and 'contact_id' not in payload and 'contact' not in payload else {}),
+                    **payload,
+                },
+                user=user,
+            )
+        else:
+            account = prior.account
+            contact = prior.contact
+
+        if 'title' in payload or 'name' in payload:
+            title = _parse_required_str(payload, 'title', 'name', label='Title', max_length=255)
+        else:
+            title = f'Renewal of {prior.title}'[:255]
+
+        allowed_successor_statuses = tuple(
+            s for s in Contract.DEFAULT_STATUSES if s != Contract.STATUS_RENEWED
+        )
+        if 'status' in payload and payload.get('status') not in (None, ''):
+            status = _validate_choice(payload.get('status'), allowed_successor_statuses, field_name='Status')
+        else:
+            status = Contract.STATUS_DRAFT
+
+        default_start = (prior.end_date + timedelta(days=1)) if prior.end_date else today
+        if 'start_date' in payload and payload.get('start_date'):
+            start_date = _parse_optional_date(payload.get('start_date'), field_name='Start date')
+        else:
+            start_date = default_start
+        if start_date is None:
+            raise CrmDomainError('Start date is required.', status_code=400)
+
+        prior_duration = (
+            (prior.end_date - prior.start_date)
+            if (prior.start_date and prior.end_date and prior.end_date >= prior.start_date)
+            else timedelta(days=365)
+        )
+        default_end = start_date + prior_duration
+        if 'end_date' in payload and payload.get('end_date'):
+            end_date = _parse_optional_date(payload.get('end_date'), field_name='End date')
+        else:
+            end_date = default_end
+        if end_date is None:
+            raise CrmDomainError('End date is required.', status_code=400)
+        if end_date < start_date:
+            raise CrmDomainError('End date cannot be earlier than start date.', status_code=400)
+
+        if 'renewal_date' in payload:
+            renewal_date = _parse_optional_date(payload.get('renewal_date'), field_name='Renewal date')
+        else:
+            candidate_renewal = end_date - timedelta(days=30)
+            renewal_date = candidate_renewal if candidate_renewal >= start_date else end_date
+
+        if 'value' in payload and payload.get('value') not in (None, ''):
+            value = _parse_decimal(payload.get('value'), field_name='Value (GHS)', allow_null=False)
+        else:
+            value = prior.value or Decimal('0.00')
+
+        prior_ref = f'CTR-{prior.id}: {prior.title}'
+        if 'notes' in payload:
+            notes = _parse_optional_str(payload, 'notes', label='Notes', preserve_newlines=True)
+        else:
+            notes = f'Renewed from {prior_ref}'
+
+        if 'visibility' in payload or 'shared_role_id' in payload:
+            visibility, shared_role, _ = _resolve_sharing_fields(
+                workspace,
+                payload,
+                existing=None,
+                user=user,
+            )
+        else:
+            visibility = prior.visibility
+            shared_role = prior.shared_role
+
+        owner = prior.owner or user
+
+        successor = Contract.objects.create(
+            workspace=workspace,
+            owner=owner,
+            created_by=user,
+            visibility=visibility,
+            shared_role=shared_role,
+            title=title,
+            account=account,
+            contact=contact,
+            source_deal=prior.source_deal,
+            status=status,
+            start_date=start_date,
+            end_date=end_date,
+            renewal_date=renewal_date,
+            value=value,
+            notes=notes.strip(),
+        )
+
+        prior_lines = list(
+            LineItem.objects.select_related('product')
+            .filter(workspace=workspace, contract=prior)
+            .order_by('position', 'id')
+        )
+        if prior_lines and is_table_enabled(workspace, 'line_item'):
+            copied = [
+                LineItem(
+                    workspace=workspace,
+                    owner=owner,
+                    created_by=user,
+                    visibility=successor.visibility,
+                    shared_role=successor.shared_role,
+                    contract=successor,
+                    product=li.product,
+                    product_name=li.product_name,
+                    product_sku=li.product_sku,
+                    description=li.description,
+                    quantity=li.quantity,
+                    unit_price=li.unit_price,
+                    line_total=li.line_total,
+                    position=idx,
+                )
+                for idx, li in enumerate(prior_lines, start=1)
+            ]
+            LineItem.objects.bulk_create(copied)
+
+        previous_status = prior.status
+        prior.status = Contract.STATUS_RENEWED
+        prior.save(update_fields=['status', 'updated_at'])
+
+        record_audit_event(
+            workspace=workspace,
+            object_type='contract',
+            object_id=prior.id,
+            record_label=prior.title,
+            action=AuditLog.ACTION_UPDATE,
+            field_name='status',
+            previous_value=previous_status,
+            new_value=Contract.STATUS_RENEWED,
+            actor_kind=AuditLog.ACTOR_KIND_PERSON,
+            actor_user=user,
+            record=prior,
+        )
+        record_audit_event(
+            workspace=workspace,
+            object_type='contract',
+            object_id=successor.id,
+            record_label=successor.title,
+            action=AuditLog.ACTION_CREATE,
+            field_name='record',
+            previous_value=None,
+            new_value=successor.title,
+            actor_kind=AuditLog.ACTOR_KIND_PERSON,
+            actor_user=user,
+            record=successor,
+        )
+
+        if is_table_enabled(workspace, 'activity'):
+            Activity.objects.create(
+                workspace=workspace,
+                owner=user,
+                created_by=user,
+                visibility=prior.visibility,
+                shared_role=prior.shared_role,
+                activity_type=Activity.TYPE_NOTE,
+                target_object_type='contract',
+                target_object_id=prior.id,
+                summary=f'Renewed into CTR-{successor.id}: {successor.title}',
+                assignee=user,
+            )
+            Activity.objects.create(
+                workspace=workspace,
+                owner=user,
+                created_by=user,
+                visibility=successor.visibility,
+                shared_role=successor.shared_role,
+                activity_type=Activity.TYPE_NOTE,
+                target_object_type='contract',
+                target_object_id=successor.id,
+                summary=f'Renewed from CTR-{prior.id}: {prior.title}',
+                assignee=user,
+            )
+
+    detail = get_crm_record_detail(workspace, user, 'contract', successor.id)
+    detail['prior_record_id'] = prior.id
+    detail['message'] = f'Contract "{prior.title}" renewed into "{successor.title}".'
+    return detail
+
+
+def renew_policy_record(
+    workspace,
+    user,
+    policy_id: int,
+    payload: dict | None = None,
+) -> dict:
+    """Renew an existing Policy into a pre-filled successor, marking the prior Policy Renewed."""
+    from .crm_service import (
+        _ensure_writable_fields,
+        _parse_decimal,
+        _parse_optional_date,
+        _parse_optional_str,
+        _resolve_account_and_contact_pair,
+        _resolve_sharing_fields,
+        _validate_choice,
+        ensure_object_permission,
+        get_crm_record_detail,
+    )
+
+    payload = payload or {}
+    ensure_object_permission(user, workspace, 'policy', 'read')
+    ensure_object_permission(user, workspace, 'policy', 'create')
+    ensure_object_permission(user, workspace, 'policy', 'update')
+    if payload:
+        _ensure_writable_fields(user, workspace, 'policy', payload, is_create=True)
+
+    today = timezone.localdate()
+
+    with transaction.atomic():
+        prior = (
+            Policy.objects.select_related('product', 'account', 'contact', 'owner')
+            .filter(workspace=workspace, id=policy_id)
+            .first()
+        )
+        if prior is None or not user_can_see_record(user, workspace, prior):
+            raise CrmDomainError('Policy not found.', status_code=404)
+        if prior.status == Policy.STATUS_RENEWED:
+            raise CrmDomainError('This policy has already been renewed.', status_code=400)
+
+        if 'account_id' in payload or 'account' in payload or 'contact_id' in payload or 'contact' in payload:
+            account, contact = _resolve_account_and_contact_pair(
+                workspace,
+                {
+                    **({'account_id': prior.account_id} if prior.account_id and 'account_id' not in payload and 'account' not in payload else {}),
+                    **({'contact_id': prior.contact_id} if prior.contact_id and 'contact_id' not in payload and 'contact' not in payload else {}),
+                    **payload,
+                },
+                user=user,
+            )
+        else:
+            account = prior.account
+            contact = prior.contact
+
+        allowed_successor_statuses = tuple(
+            s for s in Policy.DEFAULT_STATUSES if s != Policy.STATUS_RENEWED
+        )
+        if 'status' in payload and payload.get('status') not in (None, ''):
+            status = _validate_choice(payload.get('status'), allowed_successor_statuses, field_name='Status')
+        else:
+            status = Policy.STATUS_ACTIVE
+
+        default_effective = (prior.expiry_date + timedelta(days=1)) if prior.expiry_date else today
+        if 'effective_date' in payload:
+            effective_date = _parse_optional_date(payload.get('effective_date'), field_name='Effective date')
+        else:
+            effective_date = default_effective
+
+        prior_duration = (
+            (prior.expiry_date - prior.effective_date)
+            if (prior.effective_date and prior.expiry_date and prior.expiry_date >= prior.effective_date)
+            else timedelta(days=365)
+        )
+        default_expiry = (effective_date + prior_duration) if effective_date else (today + timedelta(days=365))
+        if 'expiry_date' in payload:
+            expiry_date = _parse_optional_date(payload.get('expiry_date'), field_name='Expiry date')
+        else:
+            expiry_date = default_expiry
+
+        if 'renewal_date' in payload and payload.get('renewal_date'):
+            renewal_date = _parse_optional_date(payload.get('renewal_date'), field_name='Renewal date')
+        elif expiry_date is not None:
+            renewal_date = expiry_date
+        else:
+            renewal_date = prior.renewal_date + timedelta(days=365)
+
+        if renewal_date is None:
+            raise CrmDomainError('Renewal date is required.', status_code=400)
+
+        if 'title' in payload:
+            title = _parse_optional_str(payload, 'title', label='Title', max_length=255)
+        else:
+            title = (prior.title or f'Renewal of {prior.policy_number or prior.product_name}')[:255]
+
+        if 'policy_number' in payload:
+            policy_number = _parse_optional_str(payload, 'policy_number', label='Policy number', max_length=80)
+        else:
+            policy_number = ''
+
+        if 'premium' in payload and payload.get('premium') not in (None, ''):
+            premium = _parse_decimal(payload.get('premium'), field_name='Premium (GHS)', allow_null=False)
+        else:
+            premium = prior.premium or Decimal('0.00')
+
+        if 'coverage_amount' in payload:
+            coverage_amount = _parse_decimal(payload.get('coverage_amount'), field_name='Coverage amount', allow_null=True)
+        else:
+            coverage_amount = prior.coverage_amount
+
+        if 'billing_frequency' in payload and payload.get('billing_frequency') not in (None, ''):
+            billing_frequency = _validate_choice(
+                payload.get('billing_frequency'),
+                Policy.BILLING_FREQUENCIES,
+                field_name='Billing frequency',
+            )
+        else:
+            billing_frequency = prior.billing_frequency
+
+        if 'beneficiary_summary' in payload:
+            beneficiary_summary = _parse_optional_str(payload, 'beneficiary_summary', label='Beneficiary summary', preserve_newlines=True)
+        else:
+            beneficiary_summary = prior.beneficiary_summary
+
+        prior_label = prior.policy_number or prior.title or prior.product_name or f'POL-{prior.id}'
+        if 'notes' in payload:
+            notes = _parse_optional_str(payload, 'notes', label='Notes', preserve_newlines=True)
+        else:
+            notes = f'Renewed from POL-{prior.id}: {prior_label}'
+
+        if 'visibility' in payload or 'shared_role_id' in payload:
+            visibility, shared_role, _ = _resolve_sharing_fields(
+                workspace,
+                payload,
+                existing=None,
+                user=user,
+            )
+        else:
+            visibility = prior.visibility
+            shared_role = prior.shared_role
+
+        owner = prior.owner or user
+
+        successor = Policy.objects.create(
+            workspace=workspace,
+            owner=owner,
+            created_by=user,
+            visibility=visibility,
+            shared_role=shared_role,
+            policy_number=policy_number,
+            title=title,
+            product=prior.product,
+            product_name=prior.product_name,
+            product_sku=prior.product_sku,
+            carrier=prior.carrier,
+            account=account,
+            contact=contact,
+            premium=premium,
+            billing_frequency=billing_frequency,
+            coverage_amount=coverage_amount,
+            effective_date=effective_date,
+            expiry_date=expiry_date,
+            status=status,
+            renewal_date=renewal_date,
+            beneficiary_summary=beneficiary_summary,
+            notes=notes.strip(),
+        )
+
+        previous_status = prior.status
+        prior.status = Policy.STATUS_RENEWED
+        prior.save(update_fields=['status', 'updated_at'])
+
+        record_audit_event(
+            workspace=workspace,
+            object_type='policy',
+            object_id=prior.id,
+            record_label=prior_label,
+            action=AuditLog.ACTION_UPDATE,
+            field_name='status',
+            previous_value=previous_status,
+            new_value=Policy.STATUS_RENEWED,
+            actor_kind=AuditLog.ACTOR_KIND_PERSON,
+            actor_user=user,
+            record=prior,
+        )
+        successor_label = successor.policy_number or successor.title or successor.product_name or f'POL-{successor.id}'
+        record_audit_event(
+            workspace=workspace,
+            object_type='policy',
+            object_id=successor.id,
+            record_label=successor_label,
+            action=AuditLog.ACTION_CREATE,
+            field_name='record',
+            previous_value=None,
+            new_value=successor_label,
+            actor_kind=AuditLog.ACTOR_KIND_PERSON,
+            actor_user=user,
+            record=successor,
+        )
+
+        if is_table_enabled(workspace, 'activity'):
+            Activity.objects.create(
+                workspace=workspace,
+                owner=user,
+                created_by=user,
+                visibility=prior.visibility,
+                shared_role=prior.shared_role,
+                activity_type=Activity.TYPE_NOTE,
+                target_object_type='policy',
+                target_object_id=prior.id,
+                summary=f'Renewed into POL-{successor.id}: {successor_label}',
+                assignee=user,
+            )
+            Activity.objects.create(
+                workspace=workspace,
+                owner=user,
+                created_by=user,
+                visibility=successor.visibility,
+                shared_role=successor.shared_role,
+                activity_type=Activity.TYPE_NOTE,
+                target_object_type='policy',
+                target_object_id=successor.id,
+                summary=f'Renewed from POL-{prior.id}: {prior_label}',
+                assignee=user,
+            )
+
+    detail = get_crm_record_detail(workspace, user, 'policy', successor.id)
+    detail['prior_record_id'] = prior.id
+    detail['message'] = f'Policy "{prior_label}" renewed into "{successor_label}".'
     return detail
