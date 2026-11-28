@@ -465,11 +465,13 @@ class Contract(WorkspaceRecordBase):
     STATUS_ACTIVE = 'Active'
     STATUS_EXPIRED = 'Expired'
     STATUS_TERMINATED = 'Terminated'
+    STATUS_RENEWED = 'Renewed'
     DEFAULT_STATUSES = (
         STATUS_DRAFT,
         STATUS_ACTIVE,
         STATUS_EXPIRED,
         STATUS_TERMINATED,
+        STATUS_RENEWED,
     )
 
     title = models.CharField(max_length=255)
@@ -654,12 +656,14 @@ class Policy(WorkspaceRecordBase):
     STATUS_PENDING_RENEWAL = 'Pending Renewal'
     STATUS_EXPIRED = 'Expired'
     STATUS_CANCELLED = 'Cancelled'
+    STATUS_RENEWED = 'Renewed'
     DEFAULT_STATUSES = (
         STATUS_DRAFT,
         STATUS_ACTIVE,
         STATUS_PENDING_RENEWAL,
         STATUS_EXPIRED,
         STATUS_CANCELLED,
+        STATUS_RENEWED,
     )
     BILLING_FREQUENCIES = (
         'Monthly',
