@@ -23,6 +23,7 @@ from .views.campaign_views import (
 )
 from .views.commercial_views import (
     workspace_contract_pdf_view,
+    workspace_contract_renew_view,
     workspace_contract_save_pdf_to_files_view,
     workspace_deal_create_contract_view,
     workspace_deal_create_invoice_view,
@@ -34,6 +35,7 @@ from .views.commercial_views import (
     workspace_invoice_statuses_view,
     workspace_invoice_void_view,
     workspace_policy_pdf_view,
+    workspace_policy_renew_view,
     workspace_policy_save_pdf_to_files_view,
 )
 from .views.csv_views import (
@@ -450,6 +452,26 @@ urlpatterns = [
         'workspaces/<slug:slug>/records/policies/<int:record_id>/save-pdf-to-files/',
         workspace_policy_save_pdf_to_files_view,
         name='workspace_policies_save_pdf_to_files',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/contract/<int:record_id>/renew/',
+        workspace_contract_renew_view,
+        name='workspace_contract_renew',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/contracts/<int:record_id>/renew/',
+        workspace_contract_renew_view,
+        name='workspace_contracts_renew',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/policy/<int:record_id>/renew/',
+        workspace_policy_renew_view,
+        name='workspace_policy_renew',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/policies/<int:record_id>/renew/',
+        workspace_policy_renew_view,
+        name='workspace_policies_renew',
     ),
     path(
         'workspaces/<slug:slug>/tags/',

@@ -12,6 +12,8 @@ from ..service.commercial_service import (
     create_draft_invoice_from_deal,
     create_job_from_deal,
     issue_invoice_record,
+    renew_contract_record,
+    renew_policy_record,
     void_invoice_record,
 )
 from ..service.contract_pdf_service import render_contract_pdf
@@ -227,6 +229,40 @@ def workspace_deal_create_contract_view(request, slug: str, record_id: int):
     try:
         result = create_contract_from_deal(workspace, user, record_id, payload)
         return JsonResponse(result, status=201)
+    except CrmDomainError as exc:
+        return JsonResponse({'error': exc.message}, status=exc.status_code)
+
+
+@require_http_methods(['POST'])
+def workspace_contract_renew_view(request, slug: str, record_id: int):
+    """Renew a Contract into a successor Contract and mark the prior Contract Renewed."""
+    user, workspace, error_response = require_workspace_member(request, slug)
+    if error_response is not None:
+        return error_response
+
+    payload, parse_error = _parse_optional_json_object(request)
+    if parse_error is not None:
+        return parse_error
+
+    try:
+        return JsonResponse(renew_contract_record(workspace, user, record_id, payload), status=201)
+    except CrmDomainError as exc:
+        return JsonResponse({'error': exc.message}, status=exc.status_code)
+
+
+@require_http_methods(['POST'])
+def workspace_policy_renew_view(request, slug: str, record_id: int):
+    """Renew a Policy into a successor Policy and mark the prior Policy Renewed."""
+    user, workspace, error_response = require_workspace_member(request, slug)
+    if error_response is not None:
+        return error_response
+
+    payload, parse_error = _parse_optional_json_object(request)
+    if parse_error is not None:
+        return parse_error
+
+    try:
+        return JsonResponse(renew_policy_record(workspace, user, record_id, payload), status=201)
     except CrmDomainError as exc:
         return JsonResponse({'error': exc.message}, status=exc.status_code)
 

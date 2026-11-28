@@ -114,7 +114,7 @@ def serialize_saved_view(view: SavedView, *, user, workspace) -> dict:
         'can_edit': can_edit,
         'created_by_id': view.created_by_id,
         'created_by_name': (
-            (view.created_by.full_name or view.created_by.email)
+            view.created_by.email
             if view.created_by
             else ''
         ),
