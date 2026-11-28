@@ -9,7 +9,7 @@ S4.5 introduces persistent list views, server-side sorting, multi-row bulk actio
 ### Data Model (`mainapp.models.core.SavedView`)
 
 - `workspace` (`ForeignKey` to `Workspace`)
-- `user` (`ForeignKey` to `User`) — creator/owner of the view
+- `created_by` (`ForeignKey` to `User`) — creator/owner of the view
 - `object_key` (`CharField`, e.g. `account`, `contact`, `lead`, `deal`, `job`, `appointment`, `visit`, `ticket`, `campaign`, `product`, `invoice`, `contract`, `policy`)
 - `name` (`CharField`)
 - `columns` (`JSONField`) — ordered list of visible column keys
@@ -47,7 +47,7 @@ S4.5 introduces persistent list views, server-side sorting, multi-row bulk actio
   - `set_assignee` (Jobs, Appointments, Visits, Tickets, Activities)
   - `add_tags` / `remove_tags`
   - `delete`
-- Checks caller's object-level (`update` / `delete`) and field-level permissions. Executes best-effort across selected IDs, auditing each successful mutation via `AuditLog`, and returns `updated_count`, `skipped_count`, and `skipped` reasons.
+- Checks caller's object-level (`update` / `delete`) and field-level permissions. Executes best-effort across selected IDs, auditing each successful mutation via `AuditLog`, and returns `updated_count`, `skipped_count`, `updated_ids`, `errors`, and `message`.
 
 ## URL State & Deep Linking
 
