@@ -9,14 +9,15 @@ from ..models import (
     AuditLog,
     Contact,
     Deal,
+    Job,
     Lead,
-    Membership,
     Role,
     SavedView,
     Tag,
     User,
     Workspace,
 )
+from ..service.role_service import build_default_object_rights
 from .helpers import (
     CLEAR_GH_PAYLOAD,
     extract_token_from_email_body,
@@ -76,21 +77,26 @@ class SavedViewsAndBulkActionTests(TestCase):
         *,
         email: str,
         role_name: str,
-        permissions: dict,
+        object_rights: dict | None = None,
+        field_rights: dict | None = None,
         password: str = "StrongPass123!",
     ) -> tuple[Client, User, Role]:
+        merged_rights = build_default_object_rights(is_owner=False)
+        if object_rights:
+            merged_rights.update(object_rights)
         role = Role.objects.create(
             workspace=workspace,
             name=role_name,
-            permissions=permissions,
+            object_rights=merged_rights,
+            field_rights=field_rights or {},
         )
         user = User.objects.create_user(
-            username=email,
             email=email,
             password=password,
+            workspace=workspace,
+            role=role,
             email_verified=True,
         )
-        Membership.objects.create(workspace=workspace, user=user, role=role)
         client = Client()
         with patch(
             "mainapp.integrations.geolocation.urllib.request.urlopen",
@@ -114,10 +120,8 @@ class SavedViewsAndBulkActionTests(TestCase):
             workspace,
             email="staff-sv@example.com",
             role_name="Sales Rep",
-            permissions={
-                "objects": {
-                    "account": {"read": True, "create": True, "update": True, "delete": False},
-                }
+            object_rights={
+                "account": {"read": True, "create": True, "update": True, "delete": False},
             },
         )
 
@@ -138,7 +142,7 @@ class SavedViewsAndBulkActionTests(TestCase):
             content_type="application/json",
         )
         self.assertEqual(create_res.status_code, 201, create_res.content)
-        owner_view = create_res.json()["saved_view"]
+        owner_view = create_res.json()["view"]
         self.assertEqual(owner_view["name"], "Accra Accounts")
         self.assertTrue(owner_view["is_default"])
         self.assertFalse(owner_view["is_shared"])
@@ -159,14 +163,14 @@ class SavedViewsAndBulkActionTests(TestCase):
             content_type="application/json",
         )
         self.assertEqual(staff_res.status_code, 201, staff_res.content)
-        staff_view = staff_res.json()["saved_view"]
+        staff_view = staff_res.json()["view"]
 
         # Staff only sees their own private view, not owner's private view
         list_staff = staff_client.get(
             f"/api/v1/workspaces/{workspace.slug}/saved-views/account/"
         )
         self.assertEqual(list_staff.status_code, 200)
-        staff_ids = [v["id"] for v in list_staff.json()["saved_views"]]
+        staff_ids = [v["id"] for v in list_staff.json()["views"]]
         self.assertIn(staff_view["id"], staff_ids)
         self.assertNotIn(owner_view["id"], staff_ids)
 
@@ -183,13 +187,13 @@ class SavedViewsAndBulkActionTests(TestCase):
             content_type="application/json",
         )
         self.assertEqual(patch_res.status_code, 200)
-        self.assertTrue(patch_res.json()["saved_view"]["is_shared"])
+        self.assertTrue(patch_res.json()["view"]["is_shared"])
 
         # Now staff sees both their own view and the shared view, and cannot delete owner's shared view
         list_staff_after = staff_client.get(
             f"/api/v1/workspaces/{workspace.slug}/saved-views/account/"
         )
-        staff_ids_after = [v["id"] for v in list_staff_after.json()["saved_views"]]
+        staff_ids_after = [v["id"] for v in list_staff_after.json()["views"]]
         self.assertIn(staff_view["id"], staff_ids_after)
         self.assertIn(owner_view["id"], staff_ids_after)
 
@@ -214,16 +218,14 @@ class SavedViewsAndBulkActionTests(TestCase):
             workspace,
             email="staff-hf@example.com",
             role_name="Restricted Rep",
-            permissions={
-                "objects": {
-                    "contact": {"read": True, "create": True, "update": True, "delete": False},
-                },
-                "field_rights": {
-                    "contact": {
-                        "email": "hidden",
-                        "phone": "read_only",
-                    }
-                },
+            object_rights={
+                "contact": {"read": True, "create": True, "update": True, "delete": False},
+            },
+            field_rights={
+                "contact": {
+                    "email": "hidden",
+                    "phone": "read_only",
+                }
             },
         )
 
@@ -243,14 +245,14 @@ class SavedViewsAndBulkActionTests(TestCase):
             content_type="application/json",
         )
         self.assertEqual(create_res.status_code, 201, create_res.content)
-        shared_id = create_res.json()["saved_view"]["id"]
+        shared_id = create_res.json()["view"]["id"]
 
         # When staff fetches saved views, hidden field "email" is stripped from columns, filters, and sort_by
         staff_list = staff_client.get(
             f"/api/v1/workspaces/{workspace.slug}/saved-views/contact/"
         )
         self.assertEqual(staff_list.status_code, 200)
-        sv = next(v for v in staff_list.json()["saved_views"] if v["id"] == shared_id)
+        sv = next(v for v in staff_list.json()["views"] if v["id"] == shared_id)
         self.assertNotIn("email", sv["columns"])
         self.assertIn("name", sv["columns"])
         self.assertNotIn("email", sv["filters"])
@@ -283,68 +285,66 @@ class SavedViewsAndBulkActionTests(TestCase):
         staff_client, staff, _ = self._create_member_with_role(
             workspace,
             email="staff-bulk@example.com",
-            role_name="Lead Editor",
-            permissions={
-                "objects": {
-                    "lead": {"read": True, "create": True, "update": True, "delete": False},
-                    "tag": {"read": True, "create": True, "update": True, "delete": False},
-                }
+            role_name="Job Editor",
+            object_rights={
+                "job": {"read": True, "create": True, "update": True, "delete": False},
+                "tag": {"read": True, "create": True, "update": True, "delete": False},
             },
         )
 
-        lead1 = Lead.objects.create(workspace=workspace, created_by=staff, name="Lead One", status="New")
-        lead2 = Lead.objects.create(workspace=workspace, created_by=staff, name="Lead Two", status="New")
-        private_lead = Lead.objects.create(
+        job1 = Job.objects.create(workspace=workspace, created_by=staff, title="Job One", status="Pending")
+        job2 = Job.objects.create(workspace=workspace, created_by=staff, title="Job Two", status="Pending")
+        private_job = Job.objects.create(
             workspace=workspace,
             created_by=owner,
-            name="Owner Private Lead",
-            status="New",
+            title="Owner Private Job",
+            status="Pending",
             visibility="private",
         )
         vip_tag = Tag.objects.create(workspace=workspace, created_by=owner, name="VIP", color="emerald")
 
-        # Staff runs bulk status update across lead1, lead2, and private_lead (should update 2, skip 1)
+        # Staff runs bulk status update across job1, job2, and private_job (should update 2, skip 1)
         bulk_status_res = staff_client.post(
-            f"/api/v1/workspaces/{workspace.slug}/records/lead/bulk-action/",
+            f"/api/v1/workspaces/{workspace.slug}/records/job/bulk-action/",
             data=json.dumps(
                 {
                     "action": "set_status",
-                    "record_ids": [lead1.id, lead2.id, private_lead.id],
-                    "payload": {"status": "Qualified"},
+                    "record_ids": [job1.id, job2.id, private_job.id],
+                    "payload": {"status": "Completed"},
                 }
             ),
             content_type="application/json",
         )
         self.assertEqual(bulk_status_res.status_code, 200, bulk_status_res.content)
         body = bulk_status_res.json()
-        self.assertEqual(body["updated_count"], 2)
-        self.assertEqual(body["skipped_count"], 1)
+        self.assertEqual(body["updated_count"], 2, body)
+        self.assertEqual(body["skipped_count"], 1, body)
 
-        lead1.refresh_from_db()
-        lead2.refresh_from_db()
-        private_lead.refresh_from_db()
-        self.assertEqual(lead1.status, "Qualified")
-        self.assertEqual(lead2.status, "Qualified")
-        self.assertEqual(private_lead.status, "New")
+        job1.refresh_from_db()
+        job2.refresh_from_db()
+        private_job.refresh_from_db()
+        self.assertEqual(job1.status, "Completed")
+        self.assertEqual(job2.status, "Completed")
+        self.assertEqual(private_job.status, "Pending")
 
-        # Audit log recorded for updated leads
+        # Audit log recorded for updated jobs
         self.assertEqual(
             AuditLog.objects.filter(
                 workspace=workspace,
-                object_type="lead",
-                action=AuditLog.ACTION_UPDATED,
-                object_id__in=[str(lead1.id), str(lead2.id)],
+                object_type="job",
+                action=AuditLog.ACTION_UPDATE,
+                object_id__in=[str(job1.id), str(job2.id)],
             ).count(),
             2,
         )
 
         # Staff runs bulk add_tags
         bulk_tag_res = staff_client.post(
-            f"/api/v1/workspaces/{workspace.slug}/records/lead/bulk-action/",
+            f"/api/v1/workspaces/{workspace.slug}/records/job/bulk-action/",
             data=json.dumps(
                 {
                     "action": "add_tags",
-                    "record_ids": [lead1.id, lead2.id],
+                    "record_ids": [job1.id, job2.id],
                     "payload": {"tag_ids": [vip_tag.id]},
                 }
             ),
@@ -355,11 +355,11 @@ class SavedViewsAndBulkActionTests(TestCase):
 
         # Staff cannot run bulk delete because role lacks delete permission
         bulk_del_denied = staff_client.post(
-            f"/api/v1/workspaces/{workspace.slug}/records/lead/bulk-action/",
+            f"/api/v1/workspaces/{workspace.slug}/records/job/bulk-action/",
             data=json.dumps(
                 {
                     "action": "delete",
-                    "record_ids": [lead1.id],
+                    "record_ids": [job1.id],
                 }
             ),
             content_type="application/json",
@@ -368,18 +368,18 @@ class SavedViewsAndBulkActionTests(TestCase):
 
         # Owner can run bulk delete
         bulk_del_ok = owner_client.post(
-            f"/api/v1/workspaces/{workspace.slug}/records/lead/bulk-action/",
+            f"/api/v1/workspaces/{workspace.slug}/records/job/bulk-action/",
             data=json.dumps(
                 {
                     "action": "delete",
-                    "record_ids": [lead1.id, lead2.id],
+                    "record_ids": [job1.id, job2.id],
                 }
             ),
             content_type="application/json",
         )
         self.assertEqual(bulk_del_ok.status_code, 200, bulk_del_ok.content)
         self.assertEqual(bulk_del_ok.json()["updated_count"], 2)
-        self.assertFalse(Lead.objects.filter(id__in=[lead1.id, lead2.id]).exists())
+        self.assertFalse(Job.objects.filter(id__in=[job1.id, job2.id]).exists())
 
     def test_global_search_commands_and_quick_create_shortcuts(self):
         owner_client, workspace, owner = self._create_verified_workspace(
@@ -390,29 +390,48 @@ class SavedViewsAndBulkActionTests(TestCase):
             workspace,
             email="staff-gs@example.com",
             role_name="Read Only Contact Viewer",
-            permissions={
-                "objects": {
-                    "contact": {"read": True, "create": False, "update": False, "delete": False},
-                    "account": {"read": True, "create": True, "update": False, "delete": False},
-                },
-                "audit_log_read": False,
+            object_rights={
+                "contact": {"read": True, "create": False, "update": False, "delete": False},
+                "account": {"read": True, "create": True, "update": False, "delete": False},
+                "deal": {"read": False, "create": False, "update": False, "delete": False},
             },
         )
 
-        # Owner gets commands including Audit Log and zero-match quick_create shortcuts with email prefill
+        # Owner gets commands including Audit Log when querying with empty or matching query
+        owner_cmd_search = owner_client.get(
+            f"/api/v1/workspaces/{workspace.slug}/search/?q="
+        )
+        self.assertEqual(owner_cmd_search.status_code, 200, owner_cmd_search.content)
+        cmd_ids = [c["id"] for c in owner_cmd_search.json()["commands"]]
+        self.assertIn("nav_dashboard", cmd_ids)
+        self.assertIn("nav_deals_board", cmd_ids)
+
+        owner_audit_search = owner_client.get(
+            f"/api/v1/workspaces/{workspace.slug}/search/?q=audit"
+        )
+        self.assertEqual(owner_audit_search.status_code, 200, owner_audit_search.content)
+        audit_cmd_ids = [c["id"] for c in owner_audit_search.json()["commands"]]
+        self.assertIn("nav_audit", audit_cmd_ids)
+
+        # Zero-match email query offers quick_create shortcuts with email prefill
         owner_search = owner_client.get(
             f"/api/v1/workspaces/{workspace.slug}/search/?q=newclient@example.com"
         )
         self.assertEqual(owner_search.status_code, 200, owner_search.content)
         owner_data = owner_search.json()
-        cmd_ids = [c["id"] for c in owner_data["commands"]]
-        self.assertIn("nav_dashboard", cmd_ids)
-        self.assertIn("nav_deals_board", cmd_ids)
-        self.assertIn("nav_audit", cmd_ids)
 
         qc_objects = {q["object_key"]: q for q in owner_data["quick_create"]}
         self.assertIn("contact", qc_objects)
         self.assertEqual(qc_objects["contact"]["prefill"].get("email"), "newclient@example.com")
+
+        # Staff without deal.read does NOT get nav_deals_board
+        staff_cmd_search = staff_client.get(
+            f"/api/v1/workspaces/{workspace.slug}/search/?q="
+        )
+        self.assertEqual(staff_cmd_search.status_code, 200, staff_cmd_search.content)
+        staff_cmd_ids = [c["id"] for c in staff_cmd_search.json()["commands"]]
+        self.assertIn("nav_dashboard", staff_cmd_ids)
+        self.assertNotIn("nav_deals_board", staff_cmd_ids)
 
         # Staff without contact.create does NOT get contact quick_create, but gets account quick_create with phone prefill
         staff_search = staff_client.get(
@@ -420,9 +439,6 @@ class SavedViewsAndBulkActionTests(TestCase):
         )
         self.assertEqual(staff_search.status_code, 200, staff_search.content)
         staff_data = staff_search.json()
-        staff_cmd_ids = [c["id"] for c in staff_data["commands"]]
-        self.assertIn("nav_dashboard", staff_cmd_ids)
-        self.assertNotIn("nav_deals_board", staff_cmd_ids)
 
         staff_qc_objects = {q["object_key"]: q for q in staff_data["quick_create"]}
         self.assertNotIn("contact", staff_qc_objects)
