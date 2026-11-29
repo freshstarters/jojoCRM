@@ -110,17 +110,20 @@ class PipelineTests(TestCase):
 
         pipe_res = owner_client.get(f"/api/v1/workspaces/{workspace.slug}/pipelines/")
         self.assertEqual(pipe_res.status_code, 200)
-        pipe_data = pipe_res.json()
-        self.assertEqual(pipe_data["pipeline"]["name"], "Sales Pipeline")
-        self.assertTrue(pipe_data["permissions"]["can_manage_sales_settings"])
+        pipe_list = pipe_res.json()
+        self.assertTrue(pipe_list["permissions"]["can_manage_sales_settings"])
+        self.assertEqual(len(pipe_list["pipelines"]), 1)
+        pipe_data = pipe_list["pipelines"][0]
+        self.assertEqual(pipe_data["name"], "Sales Pipeline")
+        self.assertTrue(pipe_data["is_default"])
         self.assertEqual(
-            [(s["name"], s["position"], s["tone"]) for s in pipe_data["stages"]],
+            [(s["name"], s["position"], s["tone"], s["outcome"]) for s in pipe_data["stages"]],
             [
-                ("New", 1, "neutral"),
-                ("Qualified", 2, "info"),
-                ("Proposal", 3, "warn"),
-                ("Won", 4, "success"),
-                ("Lost", 5, "danger"),
+                ("New", 1, "neutral", "open"),
+                ("Qualified", 2, "info", "open"),
+                ("Proposal", 3, "warn", "open"),
+                ("Won", 4, "success", "won"),
+                ("Lost", 5, "danger", "lost"),
             ],
         )
 
@@ -148,12 +151,13 @@ class PipelineTests(TestCase):
         self.assertEqual(read_res.status_code, 200)
         self.assertFalse(read_res.json()["permissions"]["can_manage_sales_settings"])
 
-        stages = read_res.json()["stages"]
+        pipeline_id = read_res.json()["default_pipeline_id"]
+        stages = read_res.json()["pipelines"][0]["stages"]
         first_id = stages[0]["id"]
 
         self.assertEqual(
             staff_client.patch(
-                f"/api/v1/workspaces/{slug}/pipelines/",
+                f"/api/v1/workspaces/{slug}/pipelines/{pipeline_id}/",
                 data=json.dumps({"name": "Blocked Rename"}),
                 content_type="application/json",
             ).status_code,
@@ -161,7 +165,7 @@ class PipelineTests(TestCase):
         )
         self.assertEqual(
             staff_client.post(
-                f"/api/v1/workspaces/{slug}/pipelines/stages/",
+                f"/api/v1/workspaces/{slug}/pipelines/{pipeline_id}/stages/",
                 data=json.dumps({"name": "Blocked Stage"}),
                 content_type="application/json",
             ).status_code,
@@ -169,7 +173,7 @@ class PipelineTests(TestCase):
         )
         self.assertEqual(
             staff_client.patch(
-                f"/api/v1/workspaces/{slug}/pipelines/stages/{first_id}/",
+                f"/api/v1/workspaces/{slug}/pipelines/{pipeline_id}/stages/{first_id}/",
                 data=json.dumps({"name": "Blocked Edit"}),
                 content_type="application/json",
             ).status_code,
@@ -177,7 +181,7 @@ class PipelineTests(TestCase):
         )
         self.assertEqual(
             staff_client.put(
-                f"/api/v1/workspaces/{slug}/pipelines/stages/reorder/",
+                f"/api/v1/workspaces/{slug}/pipelines/{pipeline_id}/stages/reorder/",
                 data=json.dumps({"stage_ids": [s["id"] for s in reversed(stages)]}),
                 content_type="application/json",
             ).status_code,
@@ -185,7 +189,7 @@ class PipelineTests(TestCase):
         )
         self.assertEqual(
             staff_client.delete(
-                f"/api/v1/workspaces/{slug}/pipelines/stages/{first_id}/"
+                f"/api/v1/workspaces/{slug}/pipelines/{pipeline_id}/stages/{first_id}/"
             ).status_code,
             403,
         )
@@ -200,7 +204,7 @@ class PipelineTests(TestCase):
         staff_user.save(update_fields=["role"])
 
         add_res = staff_client.post(
-            f"/api/v1/workspaces/{slug}/pipelines/stages/",
+            f"/api/v1/workspaces/{slug}/pipelines/{pipeline_id}/stages/",
             data=json.dumps({"name": "Negotiation", "tone": "warn"}),
             content_type="application/json",
         )
@@ -216,7 +220,7 @@ class PipelineTests(TestCase):
         staff_user.role = users_admin_role
         staff_user.save(update_fields=["role"])
         rename_pipe = staff_client.patch(
-            f"/api/v1/workspaces/{slug}/pipelines/",
+            f"/api/v1/workspaces/{slug}/pipelines/{pipeline_id}/",
             data=json.dumps({"name": "Commercial Pipeline"}),
             content_type="application/json",
         )
@@ -226,6 +230,7 @@ class PipelineTests(TestCase):
     def test_pipeline_rename_add_edit_reorder_and_per_deal_audit(self):
         owner_client, workspace, owner = self._create_verified_workspace()
         slug = workspace.slug
+        pipeline_id = owner_client.get(f"/api/v1/workspaces/{slug}/pipelines/").json()["default_pipeline_id"]
 
         deal_res = owner_client.post(
             f"/api/v1/workspaces/{slug}/records/deal/",
@@ -244,7 +249,7 @@ class PipelineTests(TestCase):
 
         # Duplicate stage name rejected
         dup_res = owner_client.post(
-            f"/api/v1/workspaces/{slug}/pipelines/stages/",
+            f"/api/v1/workspaces/{slug}/pipelines/{pipeline_id}/stages/",
             data=json.dumps({"name": "proposal"}),
             content_type="application/json",
         )
@@ -252,7 +257,7 @@ class PipelineTests(TestCase):
 
         # Add Negotiation stage
         add_res = owner_client.post(
-            f"/api/v1/workspaces/{slug}/pipelines/stages/",
+            f"/api/v1/workspaces/{slug}/pipelines/{pipeline_id}/stages/",
             data=json.dumps({"name": "Negotiation", "tone": "warn"}),
             content_type="application/json",
         )
@@ -263,7 +268,7 @@ class PipelineTests(TestCase):
 
         # Rename Proposal -> Technical Proposal and change tone -> info
         edit_res = owner_client.patch(
-            f"/api/v1/workspaces/{slug}/pipelines/stages/{proposal_stage['id']}/",
+            f"/api/v1/workspaces/{slug}/pipelines/{pipeline_id}/stages/{proposal_stage['id']}/",
             data=json.dumps({"name": "Technical Proposal", "tone": "info"}),
             content_type="application/json",
         )
@@ -310,7 +315,7 @@ class PipelineTests(TestCase):
         # Invalid reorder missing a stage returns 400
         self.assertEqual(
             owner_client.put(
-                f"/api/v1/workspaces/{slug}/pipelines/stages/reorder/",
+                f"/api/v1/workspaces/{slug}/pipelines/{pipeline_id}/stages/reorder/",
                 data=json.dumps({"stage_ids": reorder_ids[:-1]}),
                 content_type="application/json",
             ).status_code,
@@ -318,7 +323,7 @@ class PipelineTests(TestCase):
         )
 
         reorder_res = owner_client.put(
-            f"/api/v1/workspaces/{slug}/pipelines/stages/reorder/",
+            f"/api/v1/workspaces/{slug}/pipelines/{pipeline_id}/stages/reorder/",
             data=json.dumps({"stage_ids": reorder_ids}),
             content_type="application/json",
         )
@@ -366,7 +371,9 @@ class PipelineTests(TestCase):
             )
             self.assertEqual(res.status_code, 201)
 
-        stages = owner_client.get(f"/api/v1/workspaces/{slug}/pipelines/").json()["stages"]
+        pipe_list = owner_client.get(f"/api/v1/workspaces/{slug}/pipelines/").json()
+        pipeline_id = pipe_list["default_pipeline_id"]
+        stages = pipe_list["pipelines"][0]["stages"]
         by_name = {s["name"]: s for s in stages}
         proposal = by_name["Proposal"]
         qualified = by_name["Qualified"]
@@ -374,13 +381,13 @@ class PipelineTests(TestCase):
 
         # Deleting stage with deals without destination fails 400
         no_target = owner_client.delete(
-            f"/api/v1/workspaces/{slug}/pipelines/stages/{proposal['id']}/"
+            f"/api/v1/workspaces/{slug}/pipelines/{pipeline_id}/stages/{proposal['id']}/"
         )
         self.assertEqual(no_target.status_code, 400)
 
         # Deleting stage with self as destination fails 400
         self_target = owner_client.delete(
-            f"/api/v1/workspaces/{slug}/pipelines/stages/{proposal['id']}/",
+            f"/api/v1/workspaces/{slug}/pipelines/{pipeline_id}/stages/{proposal['id']}/",
             data=json.dumps({"move_to_stage_id": proposal["id"]}),
             content_type="application/json",
         )
@@ -388,7 +395,7 @@ class PipelineTests(TestCase):
 
         # Deleting Proposal moving deals to Qualified succeeds
         remove_res = owner_client.delete(
-            f"/api/v1/workspaces/{slug}/pipelines/stages/{proposal['id']}/",
+            f"/api/v1/workspaces/{slug}/pipelines/{pipeline_id}/stages/{proposal['id']}/",
             data=json.dumps({"move_to_stage_id": qualified["id"]}),
             content_type="application/json",
         )
@@ -431,19 +438,22 @@ class PipelineTests(TestCase):
             ).exists()
         )
 
-        # Empty stage removes cleanly until only 1 stage remains
-        for stage in updated_stages:
-            if stage["name"] in ("New", "Won", "Lost"):
-                r = owner_client.delete(
-                    f"/api/v1/workspaces/{slug}/pipelines/stages/{stage['id']}/"
-                )
-                self.assertEqual(r.status_code, 200)
-
-        # Last remaining stage (Qualified) cannot be removed
-        last_res = owner_client.delete(
-            f"/api/v1/workspaces/{slug}/pipelines/stages/{qualified['id']}/"
+        # Empty open stage ("New") removes cleanly, while sole Won/Lost stages are guarded (400)
+        new_stage = next(s for s in updated_stages if s["name"] == "New")
+        self.assertEqual(
+            owner_client.delete(
+                f"/api/v1/workspaces/{slug}/pipelines/{pipeline_id}/stages/{new_stage['id']}/"
+            ).status_code,
+            200,
         )
-        self.assertEqual(last_res.status_code, 400)
+        for outcome_name in ("Won", "Lost"):
+            target = next(s for s in updated_stages if s["name"] == outcome_name)
+            self.assertEqual(
+                owner_client.delete(
+                    f"/api/v1/workspaces/{slug}/pipelines/{pipeline_id}/stages/{target['id']}/"
+                ).status_code,
+                400,
+            )
 
     def test_deal_stage_move_preserves_win_prob_and_board_per_stage_isolation(self):
         owner_client, workspace, owner = self._create_verified_workspace()
@@ -569,13 +579,15 @@ class PipelineTests(TestCase):
         self.assertEqual(lead_res.status_code, 201)
         lead_id = lead_res.json()["record"]["id"]
 
-        stages = owner_client.get(f"/api/v1/workspaces/{slug}/pipelines/").json()["stages"]
+        pipe_list = owner_client.get(f"/api/v1/workspaces/{slug}/pipelines/").json()
+        pipeline_id = pipe_list["default_pipeline_id"]
+        stages = pipe_list["pipelines"][0]["stages"]
         qualified_id = next(s["id"] for s in stages if s["name"] == "Qualified")
 
         # Rename Qualified -> Discovery
         self.assertEqual(
             owner_client.patch(
-                f"/api/v1/workspaces/{slug}/pipelines/stages/{qualified_id}/",
+                f"/api/v1/workspaces/{slug}/pipelines/{pipeline_id}/stages/{qualified_id}/",
                 data=json.dumps({"name": "Discovery"}),
                 content_type="application/json",
             ).status_code,
@@ -601,7 +613,7 @@ class PipelineTests(TestCase):
         # Removing the renamed stage still falls back cleanly to the first active stage
         self.assertEqual(
             owner_client.delete(
-                f"/api/v1/workspaces/{slug}/pipelines/stages/{qualified_id}/",
+                f"/api/v1/workspaces/{slug}/pipelines/{pipeline_id}/stages/{qualified_id}/",
                 data=json.dumps({}),
                 content_type="application/json",
             ).status_code,
@@ -632,7 +644,7 @@ class PipelineTests(TestCase):
         )
         self.assertEqual(
             hc_client.post(
-                f"/api/v1/workspaces/{slug}/pipelines/stages/",
+                f"/api/v1/workspaces/{slug}/pipelines/1/stages/",
                 data=json.dumps({"name": "Custom"}),
                 content_type="application/json",
             ).status_code,
@@ -662,7 +674,7 @@ class PipelineTests(TestCase):
         pipe_res = hc_client.get(f"/api/v1/workspaces/{slug}/pipelines/")
         self.assertEqual(pipe_res.status_code, 200)
         self.assertEqual(
-            [s["name"] for s in pipe_res.json()["stages"]],
+            [s["name"] for s in pipe_res.json()["pipelines"][0]["stages"]],
             ["New", "Qualified", "Proposal", "Won", "Lost"],
         )
 
@@ -676,8 +688,10 @@ class PipelineTests(TestCase):
             email="beta@services.example",
         )
 
-        stages_a = client_a.get(f"/api/v1/workspaces/{ws_a.slug}/pipelines/").json()["stages"]
-        stages_b = client_b.get(f"/api/v1/workspaces/{ws_b.slug}/pipelines/").json()["stages"]
+        pipe_a = client_a.get(f"/api/v1/workspaces/{ws_a.slug}/pipelines/").json()["pipelines"][0]
+        pipe_b = client_b.get(f"/api/v1/workspaces/{ws_b.slug}/pipelines/").json()["pipelines"][0]
+        stages_a = pipe_a["stages"]
+        stages_b = pipe_b["stages"]
 
         self.assertEqual(
             client_b.get(f"/api/v1/workspaces/{ws_a.slug}/pipelines/").status_code,
@@ -689,7 +703,7 @@ class PipelineTests(TestCase):
         )
         self.assertEqual(
             client_b.patch(
-                f"/api/v1/workspaces/{ws_b.slug}/pipelines/stages/{stages_a[0]['id']}/",
+                f"/api/v1/workspaces/{ws_b.slug}/pipelines/{pipe_b['id']}/stages/{stages_a[0]['id']}/",
                 data=json.dumps({"name": "Hijack"}),
                 content_type="application/json",
             ).status_code,
@@ -697,7 +711,7 @@ class PipelineTests(TestCase):
         )
         self.assertEqual(
             client_b.put(
-                f"/api/v1/workspaces/{ws_b.slug}/pipelines/stages/reorder/",
+                f"/api/v1/workspaces/{ws_b.slug}/pipelines/{pipe_b['id']}/stages/reorder/",
                 data=json.dumps({"stage_ids": [s["id"] for s in stages_a]}),
                 content_type="application/json",
             ).status_code,
@@ -713,7 +727,7 @@ class PipelineTests(TestCase):
         prop_b = next(s for s in stages_b if s["name"] == "Proposal")
         self.assertEqual(
             client_b.delete(
-                f"/api/v1/workspaces/{ws_b.slug}/pipelines/stages/{prop_b['id']}/",
+                f"/api/v1/workspaces/{ws_b.slug}/pipelines/{pipe_b['id']}/stages/{prop_b['id']}/",
                 data=json.dumps({"move_to_stage_id": stages_a[0]["id"]}),
                 content_type="application/json",
             ).status_code,
@@ -728,10 +742,11 @@ class PipelineTests(TestCase):
         )
         staff_client, _staff = self._invite_and_accept_staff(owner_client, workspace)
         slug = workspace.slug
+        pipeline_id = owner_client.get(f"/api/v1/workspaces/{slug}/pipelines/").json()["default_pipeline_id"]
 
         # Rename pipeline and verify list summary + crm/options both expose pipeline.name
         rename_pipe = owner_client.patch(
-            f"/api/v1/workspaces/{slug}/pipelines/",
+            f"/api/v1/workspaces/{slug}/pipelines/{pipeline_id}/",
             data=json.dumps({"name": "Enterprise Sales"}),
             content_type="application/json",
         )
@@ -745,7 +760,7 @@ class PipelineTests(TestCase):
         # Add a stage using expanded tone tokens
         for tone in ("indigo", "violet", "teal", "orange", "pink"):
             add_res = owner_client.post(
-                f"/api/v1/workspaces/{slug}/pipelines/stages/",
+                f"/api/v1/workspaces/{slug}/pipelines/{pipeline_id}/stages/",
                 data=json.dumps({"name": f"Stage {tone}", "tone": tone}),
                 content_type="application/json",
             )
@@ -764,7 +779,7 @@ class PipelineTests(TestCase):
         )
         proposal_stage = PipelineStage.objects.get(workspace=workspace, name="Proposal")
         rename_stage_res = owner_client.patch(
-            f"/api/v1/workspaces/{slug}/pipelines/stages/{proposal_stage.id}/",
+            f"/api/v1/workspaces/{slug}/pipelines/{pipeline_id}/stages/{proposal_stage.id}/",
             data=json.dumps({"name": "Pricing Review"}),
             content_type="application/json",
         )

@@ -454,11 +454,13 @@ class ResponseAndWorkspaceCachingTests(TestCase):
         self.assertEqual(ws_after_label.json()["workspace"]["contact_label"], "Client")
 
         # Pipeline stage changes -> options immediately reflect updated stages
-        self.assertEqual(self.client.get(f"/api/v1/workspaces/{ws.slug}/crm/options/")["X-Cache"], "MISS")
+        opts_first = self.client.get(f"/api/v1/workspaces/{ws.slug}/crm/options/")
+        self.assertEqual(opts_first["X-Cache"], "MISS")
+        pipeline_id = opts_first.json()["constants"]["pipeline"]["id"]
         self.assertEqual(self.client.get(f"/api/v1/workspaces/{ws.slug}/crm/options/")["X-Cache"], "HIT")
 
         add_stage_res = self.client.post(
-            f"/api/v1/workspaces/{ws.slug}/pipelines/stages/",
+            f"/api/v1/workspaces/{ws.slug}/pipelines/{pipeline_id}/stages/",
             data=json.dumps({"name": "Contract Sent", "tone": "indigo"}),
             content_type="application/json",
         )
@@ -470,7 +472,7 @@ class ResponseAndWorkspaceCachingTests(TestCase):
         stage_ids = [s["id"] for s in opts_after_stage.json()["constants"]["deal_pipeline_stages"]]
         reordered_ids = list(reversed(stage_ids))
         reorder_res = self.client.post(
-            f"/api/v1/workspaces/{ws.slug}/pipelines/stages/reorder/",
+            f"/api/v1/workspaces/{ws.slug}/pipelines/{pipeline_id}/stages/reorder/",
             data=json.dumps({"stage_ids": reordered_ids}),
             content_type="application/json",
         )
@@ -660,6 +662,7 @@ class ResponseAndWorkspaceCachingTests(TestCase):
         self.assertEqual(p1["X-Cache"], "MISS")
         etag = p1["ETag"]
         self.assertEqual(p1["Vary"], "Cookie")
+        pipeline_id = p1.json()["default_pipeline_id"]
 
         p2 = self.client.get(f"/api/v1/workspaces/{ws.slug}/pipelines/")
         self.assertEqual(p2.status_code, 200)
@@ -673,7 +676,7 @@ class ResponseAndWorkspaceCachingTests(TestCase):
         self.assertEqual(p304.status_code, 304)
 
         add_res = self.client.post(
-            f"/api/v1/workspaces/{ws.slug}/pipelines/stages/",
+            f"/api/v1/workspaces/{ws.slug}/pipelines/{pipeline_id}/stages/",
             data=json.dumps({"name": "Technical Review", "tone": "indigo"}),
             content_type="application/json",
         )
@@ -683,7 +686,7 @@ class ResponseAndWorkspaceCachingTests(TestCase):
         self.assertEqual(p3.status_code, 200)
         self.assertEqual(p3["X-Cache"], "MISS")
         self.assertNotEqual(p3["ETag"], etag)
-        self.assertTrue(any(s["name"] == "Technical Review" for s in p3.json()["stages"]))
+        self.assertTrue(any(s["name"] == "Technical Review" for s in p3.json()["pipelines"][0]["stages"]))
 
     def test_warehouses_and_inventory_endpoints_cache_with_etag_304_and_invalidate_on_mutation(self):
         ws, _owner, _ = self._create_verified_workspace(
