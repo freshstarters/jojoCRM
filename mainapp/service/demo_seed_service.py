@@ -1201,7 +1201,8 @@ def _seed_one_workspace(
             if idx == len(profile.accounts) - 1:
                 visibility = WorkspaceRecordBase.VISIBILITY_ROLE
                 shared_role = share_target_role
-            account, _ = Account.objects.get_or_create(
+            account, _ = _first_or_create(
+                Account,
                 workspace=workspace,
                 name=name,
                 defaults={
@@ -1227,7 +1228,8 @@ def _seed_one_workspace(
             if idx == len(profile.contacts) - 1 and len(profile.contacts) >= 3:
                 visibility = WorkspaceRecordBase.VISIBILITY_OWNER
                 rec_owner = owner
-            contact, _ = Contact.objects.get_or_create(
+            contact, _ = _first_or_create(
+                Contact,
                 workspace=workspace,
                 email=email,
                 defaults={
@@ -1275,7 +1277,8 @@ def _seed_one_workspace(
                     visibility = WorkspaceRecordBase.VISIBILITY_OWNER
                     rec_owner = owner
 
-                deal, _ = Deal.objects.get_or_create(
+                deal, _ = _first_or_create(
+                    Deal,
                     workspace=workspace,
                     title=title,
                     defaults={
@@ -1301,7 +1304,8 @@ def _seed_one_workspace(
         leads: list[Lead] = []
         if 'lead' in enabled_tables:
             for idx, (name, company, email, phone, sms_consent, notes) in enumerate(profile.open_leads):
-                lead, _ = Lead.objects.get_or_create(
+                lead, _ = _first_or_create(
+                    Lead,
                     workspace=workspace,
                     email=email,
                     defaults={
@@ -1337,7 +1341,8 @@ def _seed_one_workspace(
                     ),
                     deals[0] if deals else None,
                 )
-                conv_lead, conv_created = Lead.objects.get_or_create(
+                conv_lead, conv_created = _first_or_create(
+                    Lead,
                     workspace=workspace,
                     email=conv_email,
                     defaults={
@@ -1384,7 +1389,8 @@ def _seed_one_workspace(
                     else None
                 )
                 assignee = staff if idx % 2 == 0 else owner
-                job, _ = Job.objects.get_or_create(
+                job, _ = _first_or_create(
+                    Job,
                     workspace=workspace,
                     title=title,
                     defaults={
@@ -1416,7 +1422,8 @@ def _seed_one_workspace(
                     second=0,
                     microsecond=0,
                 )
-                appt, _ = Appointment.objects.get_or_create(
+                appt, _ = _first_or_create(
+                    Appointment,
                     workspace=workspace,
                     title=title,
                     defaults={
@@ -1448,7 +1455,8 @@ def _seed_one_workspace(
                 if idx == len(profile.visits) - 1 and len(profile.visits) >= 2:
                     visibility = WorkspaceRecordBase.VISIBILITY_ROLE
                     shared_role = share_target_role
-                visit, _ = Visit.objects.get_or_create(
+                visit, _ = _first_or_create(
+                    Visit,
                     workspace=workspace,
                     contact=linked_contact,
                     reason=reason,
@@ -1486,7 +1494,8 @@ def _seed_one_workspace(
                     else None
                 )
                 matched_ticket_status = ticket_statuses_by_name.get((status or '').strip().lower())
-                ticket, _ = Ticket.objects.get_or_create(
+                ticket, _ = _first_or_create(
+                    Ticket,
                     workspace=workspace,
                     title=title,
                     defaults={
@@ -1579,7 +1588,8 @@ def _seed_one_workspace(
 
         activities: list[Activity] = []
         for target_type, target_id, act_type, summary, due_at, is_completed, assignee in activity_specs:
-            activity, _ = Activity.objects.get_or_create(
+            activity, _ = _first_or_create(
+                Activity,
                 workspace=workspace,
                 target_object_type=target_type,
                 target_object_id=target_id,
