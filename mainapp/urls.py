@@ -84,6 +84,8 @@ from .views.ticket_views import (
     workspace_ticket_statuses_view,
 )
 from .views.pipeline_views import (
+    workspace_pipeline_detail_view,
+    workspace_pipeline_set_default_view,
     workspace_pipeline_stage_detail_view,
     workspace_pipeline_stages_reorder_view,
     workspace_pipeline_stages_view,
@@ -239,17 +241,27 @@ urlpatterns = [
     path('workspaces/<slug:slug>/deals/board/', workspace_deals_board_view, name='workspace_deals_board'),
     path('workspaces/<slug:slug>/pipelines/', workspace_pipelines_view, name='workspace_pipelines'),
     path(
-        'workspaces/<slug:slug>/pipelines/stages/',
+        'workspaces/<slug:slug>/pipelines/<int:pipeline_id>/',
+        workspace_pipeline_detail_view,
+        name='workspace_pipeline_detail',
+    ),
+    path(
+        'workspaces/<slug:slug>/pipelines/<int:pipeline_id>/set-default/',
+        workspace_pipeline_set_default_view,
+        name='workspace_pipeline_set_default',
+    ),
+    path(
+        'workspaces/<slug:slug>/pipelines/<int:pipeline_id>/stages/',
         workspace_pipeline_stages_view,
         name='workspace_pipeline_stages',
     ),
     path(
-        'workspaces/<slug:slug>/pipelines/stages/reorder/',
+        'workspaces/<slug:slug>/pipelines/<int:pipeline_id>/stages/reorder/',
         workspace_pipeline_stages_reorder_view,
         name='workspace_pipeline_stages_reorder',
     ),
     path(
-        'workspaces/<slug:slug>/pipelines/stages/<int:stage_id>/',
+        'workspaces/<slug:slug>/pipelines/<int:pipeline_id>/stages/<int:stage_id>/',
         workspace_pipeline_stage_detail_view,
         name='workspace_pipeline_stage_detail',
     ),
