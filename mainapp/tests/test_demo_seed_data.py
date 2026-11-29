@@ -13,15 +13,32 @@ from mainapp.models import (
     Activity,
     Appointment,
     AuditLog,
+    Campaign,
+    CampaignMember,
     Contact,
+    Contract,
+    CustomerSubscription,
     Deal,
+    InventoryStock,
+    Invoice,
     Job,
     Lead,
+    LineItem,
+    Payment,
+    Pipeline,
     PipelineStage,
+    Policy,
+    Product,
+    RecordTag,
     Role,
+    SavedView,
+    StockTransfer,
+    Tag,
     Ticket,
+    TicketStatus,
     User,
     Visit,
+    Warehouse,
     Workspace,
     WorkspaceRecordBase,
     WorkspaceTable,
@@ -124,11 +141,25 @@ class DemoSeedCommandTests(TestCase):
 
             if 'deal' in enabled_keys:
                 deal_stages = set(
-                    Deal.objects.filter(workspace=ws).values_list('stage', flat=True)
+                    Deal.objects.filter(workspace=ws, pipeline__is_default=True).values_list(
+                        'stage', flat=True
+                    )
                 )
                 self.assertEqual(deal_stages, expected_stages)
+                self.assertGreaterEqual(Pipeline.objects.filter(workspace=ws).count(), 2)
+                renewal_pipe = Pipeline.objects.get(workspace=ws, name='Renewals & Expansion')
+                self.assertFalse(renewal_pipe.is_default)
+                self.assertEqual(
+                    set(
+                        Deal.objects.filter(workspace=ws, pipeline=renewal_pipe).values_list(
+                            'stage', flat=True
+                        )
+                    ),
+                    {'Upcoming Renewal', 'Terms Review', 'Renewal Proposal', 'Renewed', 'Churned'},
+                )
             else:
                 self.assertEqual(Deal.objects.filter(workspace=ws).count(), 0)
+                self.assertEqual(Pipeline.objects.filter(workspace=ws).count(), 0)
 
             if 'visit' in enabled_keys:
                 self.assertGreaterEqual(Visit.objects.filter(workspace=ws).count(), 1)
@@ -141,9 +172,32 @@ class DemoSeedCommandTests(TestCase):
                 self.assertEqual(Appointment.objects.filter(workspace=ws).count(), 0)
 
             if 'ticket' in enabled_keys:
-                self.assertGreaterEqual(Ticket.objects.filter(workspace=ws).count(), 1)
+                self.assertGreaterEqual(TicketStatus.objects.filter(workspace=ws).count(), 6)
+                self.assertGreaterEqual(Ticket.objects.filter(workspace=ws).count(), 6)
+                ticket_statuses = set(
+                    TicketStatus.objects.filter(workspace=ws).values_list('name', flat=True)
+                )
+                used_statuses = set(
+                    Ticket.objects.filter(workspace=ws).values_list('status', flat=True)
+                )
+                self.assertTrue(ticket_statuses <= used_statuses)
             else:
                 self.assertEqual(Ticket.objects.filter(workspace=ws).count(), 0)
+                self.assertEqual(TicketStatus.objects.filter(workspace=ws).count(), 0)
+
+            if 'campaign' in enabled_keys:
+                self.assertEqual(Campaign.objects.filter(workspace=ws).count(), 3)
+                self.assertGreater(CampaignMember.objects.filter(workspace=ws).count(), 0)
+                self.assertFalse(
+                    Activity.objects.filter(workspace=ws, target_object_type='campaign').exists()
+                )
+            else:
+                self.assertEqual(Campaign.objects.filter(workspace=ws).count(), 0)
+                self.assertEqual(CampaignMember.objects.filter(workspace=ws).count(), 0)
+
+            self.assertGreaterEqual(Tag.objects.filter(workspace=ws).count(), 5)
+            self.assertGreaterEqual(RecordTag.objects.filter(workspace=ws).count(), 6)
+            self.assertGreaterEqual(SavedView.objects.filter(workspace=ws).count(), 3)
 
             if 'lead' in enabled_keys:
                 self.assertTrue(
@@ -428,6 +482,78 @@ class DemoSeedCommandTests(TestCase):
 
         self.assertEqual(called_packs, ['retail_trading', 'healthcare_wellness'])
 
+    def test_sprint4_seed_coverage_saved_views_analytics_agenda_and_custom_ticket_statuses(self):
+        self._run_seed('--only', 'general_services,healthcare_wellness,retail_trading,financial_services')
+
+        # 1. Pack-tailored custom TicketStatuses & non-empty Tickets across all 6 statuses
+        hc_ws = Workspace.objects.get(slug='demo-healthcare-wellness')
+        gen_ws = Workspace.objects.get(slug='demo-general-services')
+        fin_ws = Workspace.objects.get(slug='demo-financial-services')
+        ret_ws = Workspace.objects.get(slug='demo-retail-trading')
+
+        self.assertTrue(TicketStatus.objects.filter(workspace=hc_ws, name='Awaiting Authorization').exists())
+        self.assertTrue(TicketStatus.objects.filter(workspace=gen_ws, name='Escalated').exists())
+        self.assertTrue(TicketStatus.objects.filter(workspace=fin_ws, name='Compliance Review').exists())
+        self.assertEqual(Ticket.objects.filter(workspace=ret_ws).count(), 0)
+
+        # 2. Same-day Agenda coverage on Healthcare (Appointments + Visits)
+        from django.utils import timezone as dj_tz
+        today = dj_tz.localdate()
+        self.assertTrue(Appointment.objects.filter(workspace=hc_ws, scheduled_at__date=today).exists())
+        self.assertTrue(Visit.objects.filter(workspace=hc_ws, date__date=today).exists())
+
+        # 3. Coordinator role sees SavedViews with hidden fields stripped (S2.4 + S4.5)
+        coord_client = Client()
+        login_coord = coord_client.post(
+            '/api/v1/login/',
+            data=json.dumps({
+                'email': f'coord.general{DEMO_EMAIL_DOMAIN}',
+                'password': DEFAULT_DEV_DEMO_PASSWORD,
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(login_coord.status_code, 200)
+
+        deal_views_resp = coord_client.get('/api/v1/workspaces/demo-general-services/saved-views/deal/')
+        self.assertEqual(deal_views_resp.status_code, 200)
+        deal_views = deal_views_resp.json()['views']
+        shared_deal_view = next((v for v in deal_views if v['name'] == 'High-Value Pipeline'), None)
+        self.assertIsNotNone(shared_deal_view)
+        self.assertNotIn('estimated_margin', shared_deal_view['columns'])
+
+        # 4. Owner sees default SavedViews, secondary pipeline analytics, and cross-object Activities
+        owner_client = Client()
+        owner_client.post(
+            '/api/v1/login/',
+            data=json.dumps({
+                'email': f'owner.general{DEMO_EMAIL_DOMAIN}',
+                'password': DEFAULT_DEV_DEMO_PASSWORD,
+            }),
+            content_type='application/json',
+        )
+        owner_deal_views = owner_client.get('/api/v1/workspaces/demo-general-services/saved-views/deal/').json()['views']
+        self.assertTrue(any(v['name'] == 'High-Value Pipeline' and v['is_default'] for v in owner_deal_views))
+
+        dash_data = owner_client.get('/api/v1/workspaces/demo-general-services/dashboard/').json()
+        funnels = dash_data['deal_summary']['pipeline_funnels']
+        self.assertGreaterEqual(len(funnels), 2)
+        self.assertTrue(any(f['pipeline_name'] == 'Renewals & Expansion' for f in funnels))
+        self.assertIsNotNone(dash_data['deal_summary']['cycle_velocity']['avg_days'])
+        self.assertGreater(len(dash_data['deal_summary']['win_loss_reasons']['won']), 0)
+        self.assertGreater(len(dash_data['deal_summary']['win_loss_reasons']['lost']), 0)
+
+        # Cross-object Activities include invoice/contract/ticket/deal/account/contact targets
+        act_types = set(
+            Activity.objects.filter(workspace=gen_ws).values_list('target_object_type', flat=True)
+        )
+        self.assertTrue({'account', 'contact', 'deal', 'ticket', 'invoice', 'contract'} <= act_types)
+
+        # 5. Policy S4.3 schedule fields populated on Financial Services
+        fin_pol = Policy.objects.filter(workspace=fin_ws).first()
+        self.assertIsNotNone(fin_pol)
+        self.assertTrue(bool(fin_pol.policy_number))
+        self.assertTrue(bool(fin_pol.carrier))
+
     def _db_counts_snapshot(self) -> dict[str, int]:
         return {
             'workspaces': Workspace.objects.count(),
@@ -436,11 +562,29 @@ class DemoSeedCommandTests(TestCase):
             'accounts': Account.objects.count(),
             'contacts': Contact.objects.count(),
             'leads': Lead.objects.count(),
+            'pipelines': Pipeline.objects.count(),
+            'pipeline_stages': PipelineStage.objects.count(),
             'deals': Deal.objects.count(),
             'jobs': Job.objects.count(),
             'appointments': Appointment.objects.count(),
             'visits': Visit.objects.count(),
+            'ticket_statuses': TicketStatus.objects.count(),
             'tickets': Ticket.objects.count(),
+            'campaigns': Campaign.objects.count(),
+            'campaign_members': CampaignMember.objects.count(),
+            'tags': Tag.objects.count(),
+            'record_tags': RecordTag.objects.count(),
+            'saved_views': SavedView.objects.count(),
+            'products': Product.objects.count(),
+            'warehouses': Warehouse.objects.count(),
+            'inventory_stocks': InventoryStock.objects.count(),
+            'stock_transfers': StockTransfer.objects.count(),
+            'invoices': Invoice.objects.count(),
+            'line_items': LineItem.objects.count(),
+            'payments': Payment.objects.count(),
+            'contracts': Contract.objects.count(),
+            'customer_subscriptions': CustomerSubscription.objects.count(),
+            'policies': Policy.objects.count(),
             'activities': Activity.objects.count(),
             'audit_logs': AuditLog.objects.count(),
         }
