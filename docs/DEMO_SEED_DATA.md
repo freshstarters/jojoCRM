@@ -68,6 +68,23 @@ The remaining 16 business types follow the same `demo-<pack-key-hyphenated>` slu
 - **Roles, field permissions & sharing**: Headline workspaces include starter roles plus a cloned QA role with hidden/read-only fields (e.g., `estimated_margin` hidden on `Deal`, `notes` hidden on `Visit`) and records spanning `workspace`, `role`, and `owner` visibility.
 - **Activities & Audit history**: Core `Activity` entries (`note`, `task` including overdue & upcoming, `call`, `meeting`) and `AuditLog` entries (`field_name='record'` / `'role'`, including Deal stage progressions) populate timelines and the Audit Log drawer immediately.
 
+### Sprint 3 & Sprint 4 Extensions (`mainapp/apps.py`)
+
+Extensions run automatically in deterministic order during `seed_demo_data`:
+
+1. **`sprint3_commercial`** ([`mainapp/service/commercial_seed_service.py`](../mainapp/service/commercial_seed_service.py)):
+ - Seeds `Products`, multi-warehouse `InventoryStock` + `StockTransfer` records, `Invoices` (`Draft`, `Issued`, `Partially paid`, `Paid`) with `LineItem`s and `Payment`s, `Contracts`, `CustomerSubscriptions`, and `Policies` (with S4.3 schedule metadata such as `policy_number`, `carrier`, `billing_frequency`, `coverage_amount`, `effective_date`, `expiry_date`, `beneficiary_summary`, `claims_notes`).
+2. **`sprint4_tickets`** ([`mainapp/service/sprint4_seed_service.py`](../mainapp/service/sprint4_seed_service.py)):
+ - On Ticket-enabled workspaces, adds a pack-tailored custom open `TicketStatus` (`Awaiting Authorization` on `healthcare_wellness`, `Compliance Review` on `financial_services`, `Escalated` on `general_services` and other Ticket packs) and ensures `Ticket` rows span all 6 statuses (`New`, `Open`, `Pending`, custom status, `Resolved`, `Closed`).
+3. **`sprint4_pipelines`** ([`mainapp/service/sprint4_seed_service.py`](../mainapp/service/sprint4_seed_service.py)):
+ - On every Deal-enabled workspace, backfills `closed_at`, `close_reason`, and cycle duration on closed starter-pipeline deals (when `closed_at` is unset), and creates a secondary **`Renewals & Expansion`** pipeline with custom semantic-outcome stages (`Upcoming Renewal` [open], `Terms Review` [open], `Renewal Proposal` [open], `Renewed` [won], `Churned` [lost]) and representative `Deal` records.
+4. **`sprint4_campaigns`** ([`mainapp/service/campaign_seed_service.py`](../mainapp/service/campaign_seed_service.py)):
+ - On Campaign-enabled workspaces, per-campaign `get_or_create` populates 3 baseline `Campaign` records (`email`, `sms`, `call`) in `Draft`/`Planned` status with `CampaignMember` (`Contact` and `Lead`) lists and zero generated call activities.
+5. **`sprint4_tags`** ([`mainapp/service/tag_seed_service.py`](../mainapp/service/tag_seed_service.py)):
+ - Seeds workspace `Tags` (`VIP`, `Priority`, `Enterprise`, `Follow-up`, `Renewal`) and `RecordTag` assignments across all enabled CRM objects (`Account`, `Contact`, `Lead`, `Deal`, `Ticket`, `Job`, `Appointment`, `Visit`, `Product`, `Invoice`, `Contract`, `CustomerSubscription`, `Policy`, `Campaign`).
+6. **`sprint4_activities_views`** ([`mainapp/service/sprint4_seed_service.py`](../mainapp/service/sprint4_seed_service.py)):
+ - Seeds same-day `Appointment` and `Visit` records for Day/Week Agenda views, cross-object `Activity` records across enabled Sprint 3/4 objects (never on `Campaign`), and both Owner-owned and Staff-owned personal + workspace-shared `SavedView` presets (with Owner defaults on `Deal` and `Ticket` when no default already exists, and hidden-field columns included to verify S2.4 stripping for restricted roles).
+
 ## Sprint 3–5 Extension Hook
 
 Future stories (invoices, payments, stock, warehouses, custom dashboard widgets) can extend `seed_demo_data` without modifying the core seeder by registering callbacks in [`mainapp/service/demo_seed_service.py`](../mainapp/service/demo_seed_service.py):
