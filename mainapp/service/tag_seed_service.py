@@ -5,9 +5,11 @@ from __future__ import annotations
 from ..models import (
     Account,
     Appointment,
+    AuditLog,
     Campaign,
     Contact,
     Contract,
+    CustomerSubscription,
     Deal,
     Invoice,
     Job,
@@ -19,6 +21,7 @@ from ..models import (
     Ticket,
     Visit,
 )
+from .audit_service import record_audit_event
 from .demo_seed_service import register_demo_seed_extension
 
 EXTENSION_NAME = 'sprint4_tags'
@@ -49,6 +52,25 @@ def seed_tag_demo_data(ctx) -> dict[str, int]:
                 created_by=owner,
             )
             created_tags += 1
+            if not AuditLog.objects.filter(
+                workspace=ws,
+                object_type='tag',
+                object_id=str(tag.id),
+                action=AuditLog.ACTION_CREATE,
+                field_name='name',
+            ).exists():
+                record_audit_event(
+                    workspace=ws,
+                    object_type='tag',
+                    object_id=tag.id,
+                    record_label=tag.name,
+                    action=AuditLog.ACTION_CREATE,
+                    field_name='name',
+                    previous_value=None,
+                    new_value=tag.name,
+                    actor_kind=AuditLog.ACTOR_KIND_PERSON,
+                    actor_user=owner,
+                )
         tags_by_name[name] = tag
 
     tag_list = [tags_by_name[name] for name, _ in SEED_TAGS]
@@ -93,6 +115,7 @@ def seed_tag_demo_data(ctx) -> dict[str, int]:
             ('product', Product),
             ('invoice', Invoice),
             ('contract', Contract),
+            ('customer_subscription', CustomerSubscription),
             ('policy', Policy),
             ('campaign', Campaign),
         ),

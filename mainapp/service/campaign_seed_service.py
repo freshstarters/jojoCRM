@@ -115,9 +115,6 @@ def seed_campaign_demo_data(ctx: DemoSeedContext) -> dict[str, int]:
     if 'campaign' not in enabled:
         return {'campaigns': 0, 'campaign_members': 0}
 
-    if Campaign.objects.filter(workspace=ws).exists():
-        return {'campaigns': 0, 'campaign_members': 0}
-
     owner = ctx.owner
     today = timezone.localdate()
     now = timezone.now()
@@ -129,36 +126,45 @@ def seed_campaign_demo_data(ctx: DemoSeedContext) -> dict[str, int]:
     created_members = 0
 
     for spec in _campaign_specs_for_pack(ctx.business_type.key, ws.name):
-        campaign = Campaign.objects.create(
+        campaign, camp_created = Campaign.objects.get_or_create(
             workspace=ws,
-            owner=owner,
-            created_by=owner,
-            visibility='workspace',
             name=spec['name'],
-            channel=spec['channel'],
-            status=spec['status'],
-            start_date=today + timedelta(days=spec['start_offset']),
-            end_date=today + timedelta(days=spec['end_offset']),
-            subject=spec['subject'],
-            message_body=spec['message_body'],
-            notes=spec['notes'],
+            defaults={
+                'owner': owner,
+                'created_by': owner,
+                'visibility': 'workspace',
+                'channel': spec['channel'],
+                'status': spec['status'],
+                'start_date': today + timedelta(days=spec['start_offset']),
+                'end_date': today + timedelta(days=spec['end_offset']),
+                'subject': spec['subject'],
+                'message_body': spec['message_body'],
+                'notes': spec['notes'],
+            },
         )
-        created_campaigns += 1
-
-        record_audit_event(
-            workspace=ws,
-            object_type='campaign',
-            object_id=campaign.id,
-            record_label=campaign.name,
-            action=AuditLog.ACTION_CREATE,
-            field_name='record',
-            previous_value=None,
-            new_value=campaign.name,
-            actor_kind=AuditLog.ACTOR_KIND_PERSON,
-            actor_user=owner,
-            record=campaign,
-            created_at=now - timedelta(days=spec['days_ago']),
-        )
+        if camp_created:
+            created_campaigns += 1
+            if not AuditLog.objects.filter(
+                workspace=ws,
+                object_type='campaign',
+                object_id=str(campaign.id),
+                action=AuditLog.ACTION_CREATE,
+                field_name='record',
+            ).exists():
+                record_audit_event(
+                    workspace=ws,
+                    object_type='campaign',
+                    object_id=campaign.id,
+                    record_label=campaign.name,
+                    action=AuditLog.ACTION_CREATE,
+                    field_name='record',
+                    previous_value=None,
+                    new_value=campaign.name,
+                    actor_kind=AuditLog.ACTOR_KIND_PERSON,
+                    actor_user=owner,
+                    record=campaign,
+                    created_at=now - timedelta(days=spec['days_ago']),
+                )
 
         added_contact_ids: set[int] = set()
         for idx in spec['contact_indices']:
@@ -168,14 +174,17 @@ def seed_campaign_demo_data(ctx: DemoSeedContext) -> dict[str, int]:
             if contact.id in added_contact_ids:
                 continue
             added_contact_ids.add(contact.id)
-            CampaignMember.objects.create(
+            _, mem_created = CampaignMember.objects.get_or_create(
                 workspace=ws,
                 campaign=campaign,
-                member_type=CampaignMember.MEMBER_TYPE_CONTACT,
                 contact=contact,
-                added_by=owner,
+                defaults={
+                    'member_type': CampaignMember.MEMBER_TYPE_CONTACT,
+                    'added_by': owner,
+                },
             )
-            created_members += 1
+            if mem_created:
+                created_members += 1
 
         if lead_enabled and leads:
             added_lead_ids: set[int] = set()
@@ -184,14 +193,17 @@ def seed_campaign_demo_data(ctx: DemoSeedContext) -> dict[str, int]:
                 if lead.id in added_lead_ids:
                     continue
                 added_lead_ids.add(lead.id)
-                CampaignMember.objects.create(
+                _, mem_created = CampaignMember.objects.get_or_create(
                     workspace=ws,
                     campaign=campaign,
-                    member_type=CampaignMember.MEMBER_TYPE_LEAD,
                     lead=lead,
-                    added_by=owner,
+                    defaults={
+                        'member_type': CampaignMember.MEMBER_TYPE_LEAD,
+                        'added_by': owner,
+                    },
                 )
-                created_members += 1
+                if mem_created:
+                    created_members += 1
 
     return {
         'campaigns': created_campaigns,

@@ -18,11 +18,16 @@ from ..models import (
     Activity,
     Appointment,
     AuditLog,
+    Campaign,
     Contact,
     Deal,
     Job,
     Lead,
+    Pipeline,
+    RecordTag,
     Role,
+    SavedView,
+    Tag,
     Ticket,
     User,
     Visit,
@@ -1016,6 +1021,14 @@ def _ensure_custom_role(
     )
 
 
+def _first_or_create(model_cls, *, defaults: dict, **lookup):
+    """Idempotently return the first matching row or create one, tolerating duplicate QA rows."""
+    existing = model_cls.objects.filter(**lookup).order_by('id').first()
+    if existing is not None:
+        return existing, False
+    return model_cls.objects.create(**lookup, **defaults), True
+
+
 def _ensure_audit_log(
     *,
     workspace: Workspace,
@@ -1691,10 +1704,15 @@ def _seed_one_workspace(
             'contacts': Contact.objects.filter(workspace=workspace).count(),
             'leads': Lead.objects.filter(workspace=workspace).count(),
             'deals': Deal.objects.filter(workspace=workspace).count(),
+            'pipelines': Pipeline.objects.filter(workspace=workspace).count(),
             'jobs': Job.objects.filter(workspace=workspace).count(),
             'appointments': Appointment.objects.filter(workspace=workspace).count(),
             'visits': Visit.objects.filter(workspace=workspace).count(),
             'tickets': Ticket.objects.filter(workspace=workspace).count(),
+            'campaigns': Campaign.objects.filter(workspace=workspace).count(),
+            'tags': Tag.objects.filter(workspace=workspace).count(),
+            'record_tags': RecordTag.objects.filter(workspace=workspace).count(),
+            'saved_views': SavedView.objects.filter(workspace=workspace).count(),
             'activities': Activity.objects.filter(workspace=workspace).count(),
             'audit_logs': AuditLog.objects.filter(workspace=workspace).count(),
         }

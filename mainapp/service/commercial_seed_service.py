@@ -610,6 +610,12 @@ def seed_commercial_demo_data(ctx: DemoSeedContext) -> dict[str, int]:
     ):
         policy_specs = [
             {
+                'policy_number': f'GH-POL-{today.year}-001',
+                'title': 'Corporate Advisory & Risk Protection',
+                'carrier': 'Enterprise Life Assurance Ghana',
+                'billing_frequency': 'Annual',
+                'coverage_amount': Decimal('250000.00'),
+                'effective_delta': -185,
                 'prod_idx': 0,
                 'fallback_name': 'SME Advisory Retainer',
                 'fallback_sku': 'FIN-ADV01',
@@ -618,9 +624,17 @@ def seed_commercial_demo_data(ctx: DemoSeedContext) -> dict[str, int]:
                 'premium': Decimal('4500.00'),
                 'status': Policy.STATUS_ACTIVE,
                 'renewal_delta': 180,
+                'beneficiary_summary': 'Primary corporate trust & key executive beneficiaries on file.',
+                'claims_notes': 'Zero claims filed in current policy year; annual review scheduled.',
                 'notes': 'Annual commercial policy with active renewal schedule.',
             },
             {
+                'policy_number': f'GH-POL-{today.year}-002',
+                'title': 'Commercial Liability & Credit Shield',
+                'carrier': 'SIC Insurance Company Ltd',
+                'billing_frequency': 'Quarterly',
+                'coverage_amount': Decimal('180000.00'),
+                'effective_delta': -344,
                 'prod_idx': 1,
                 'fallback_name': 'Corporate Risk Audit',
                 'fallback_sku': 'FIN-RSK01',
@@ -629,9 +643,17 @@ def seed_commercial_demo_data(ctx: DemoSeedContext) -> dict[str, int]:
                 'premium': Decimal('3200.00'),
                 'status': Policy.STATUS_PENDING_RENEWAL,
                 'renewal_delta': 21,
+                'beneficiary_summary': 'Kumasi Cooperative Credit Union board-designated reserve.',
+                'claims_notes': 'Renewal endorsement review in progress with underwriting.',
                 'notes': 'Upcoming policy renewal review with client.',
             },
             {
+                'policy_number': f'GH-POL-{today.year}-003',
+                'title': 'Executive Income & Key-Person Plan',
+                'carrier': 'StarLife Assurance Ghana',
+                'billing_frequency': 'Annual',
+                'coverage_amount': Decimal('120000.00'),
+                'effective_delta': -35,
                 'prod_idx': 2,
                 'fallback_name': 'Payroll Structuring Setup',
                 'fallback_sku': 'FIN-PAY01',
@@ -640,6 +662,8 @@ def seed_commercial_demo_data(ctx: DemoSeedContext) -> dict[str, int]:
                 'premium': Decimal('1900.00'),
                 'status': Policy.STATUS_DRAFT,
                 'renewal_delta': 330,
+                'beneficiary_summary': 'Named individual beneficiary on signed proposal form.',
+                'claims_notes': 'Awaiting final policy schedule sign-off.',
                 'notes': 'Draft individual policy awaiting activation.',
             },
         ]
@@ -649,19 +673,30 @@ def seed_commercial_demo_data(ctx: DemoSeedContext) -> dict[str, int]:
             if acc is None and con is None:
                 continue
             prod = products[spec['prod_idx'] % len(products)] if products else None
+            eff_date = today + timedelta(days=spec['effective_delta'])
+            ren_date = today + timedelta(days=spec['renewal_delta'])
             pol = Policy.objects.create(
                 workspace=ws,
                 owner=owner,
                 created_by=owner,
                 visibility='workspace',
+                policy_number=spec['policy_number'],
+                title=spec['title'],
                 product=prod,
                 product_name=prod.name if prod is not None else spec['fallback_name'],
                 product_sku=prod.sku if prod is not None else spec['fallback_sku'],
+                carrier=spec['carrier'],
                 account=acc,
                 contact=con,
                 premium=spec['premium'],
+                billing_frequency=spec['billing_frequency'],
+                coverage_amount=spec['coverage_amount'],
+                effective_date=eff_date,
+                expiry_date=ren_date,
                 status=spec['status'],
-                renewal_date=today + timedelta(days=spec['renewal_delta']),
+                renewal_date=ren_date,
+                beneficiary_summary=spec['beneficiary_summary'],
+                claims_notes=spec['claims_notes'],
                 notes=spec['notes'],
             )
             created_policies += 1

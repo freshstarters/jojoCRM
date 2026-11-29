@@ -87,8 +87,9 @@ class Command(BaseCommand):
                 f'  - [{item.pack_key}] {item.workspace_name} ({item.workspace_slug}) [{status_tag}] '
                 f'| {accounts_str} '
                 f'| Acc={c["accounts"]} Con={c["contacts"]} Lead={c["leads"]} Deal={c["deals"]} '
-                f'Job={c["jobs"]} Apt={c["appointments"]} Vis={c["visits"]} Tck={c["tickets"]} '
-                f'Act={c["activities"]} Aud={c["audit_logs"]}'
+                f'Pipe={c["pipelines"]} Job={c["jobs"]} Apt={c["appointments"]} Vis={c["visits"]} '
+                f'Tck={c["tickets"]} Cmp={c["campaigns"]} Tag={c["tags"]}({c["record_tags"]}) '
+                f'View={c["saved_views"]} Act={c["activities"]} Aud={c["audit_logs"]}'
             )
 
         if settings.DEBUG and not password:
