@@ -134,8 +134,8 @@ OBJECT_FIELD_SCHEMAS: dict[str, tuple[FieldSchema, ...]] = {
         FieldSchema(
             'stage',
             'Stage',
-            ('stage', 'pipeline_stage_id', 'stage_id'),
-            ('stage', 'stage_tone', 'pipeline_stage_id'),
+            ('stage', 'pipeline_stage_id', 'stage_id', 'pipeline_id', 'closed_at', 'close_reason'),
+            ('stage', 'stage_tone', 'stage_outcome', 'pipeline_stage_id', 'pipeline_id', 'pipeline_name', 'closed_at', 'close_reason'),
         ),
         FieldSchema('target_close_date', 'Target close date', ('target_close_date',), ('target_close_date',)),
         FieldSchema('win_probability', 'Win probability (%)', ('win_probability',), ('win_probability',)),

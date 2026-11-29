@@ -50,6 +50,8 @@ from ..models import (
     Contact,
     Deal,
     Lead,
+    Pipeline,
+    PipelineStage,
     WorkspaceTable,
 )
 
@@ -340,6 +342,30 @@ def get_lead_conversion_preview(workspace, user, lead_id: int) -> dict:
         allow_default=True,
         prefer_qualified=True,
     )
+    stage_visible = deal_field_rights.get('stage', FIELD_RIGHT_EDITABLE) != FIELD_RIGHT_HIDDEN
+    pipelines_payload = []
+    if stage_visible:
+        all_pipelines = list(
+            Pipeline.objects.filter(workspace=workspace).order_by('-is_default', 'id')
+        )
+        all_stages = list(
+            PipelineStage.objects.filter(workspace=workspace).order_by(
+                'pipeline_id', 'position', 'id'
+            )
+        )
+        stages_by_pid: dict[int, list[dict]] = {p.id: [] for p in all_pipelines}
+        for st in all_stages:
+            if st.pipeline_id in stages_by_pid:
+                stages_by_pid[st.pipeline_id].append(serialize_pipeline_stage(st))
+        pipelines_payload = [
+            {
+                'id': p.id,
+                'name': p.name,
+                'is_default': bool(p.is_default),
+                'stages': stages_by_pid.get(p.id, []),
+            }
+            for p in all_pipelines
+        ]
 
     defaults: dict = {}
     if account_field_rights.get('name', FIELD_RIGHT_EDITABLE) != FIELD_RIGHT_HIDDEN:
@@ -352,7 +378,8 @@ def get_lead_conversion_preview(workspace, user, lead_id: int) -> dict:
         defaults['contact_title'] = ''
     if deal_field_rights.get('title', FIELD_RIGHT_EDITABLE) != FIELD_RIGHT_HIDDEN:
         defaults['deal_title'] = f'{default_account_name} Deal'
-    if deal_field_rights.get('stage', FIELD_RIGHT_EDITABLE) != FIELD_RIGHT_HIDDEN:
+    if stage_visible:
+        defaults['deal_pipeline_id'] = default_stage.pipeline_id
         defaults['deal_stage'] = default_stage.name
     if deal_field_rights.get('amount', FIELD_RIGHT_EDITABLE) != FIELD_RIGHT_HIDDEN:
         defaults['deal_amount'] = '0.00'
@@ -366,9 +393,10 @@ def get_lead_conversion_preview(workspace, user, lead_id: int) -> dict:
         'already_converted': lead.status == Lead.STATUS_CONVERTED or lead.converted_at is not None,
         'account_matches': _find_account_matches(workspace, user, lead),
         'contact_matches': _find_contact_matches(workspace, user, lead),
+        'pipelines': pipelines_payload,
         'deal_stages': (
             [serialize_pipeline_stage(stage) for stage in stages]
-            if deal_field_rights.get('stage', FIELD_RIGHT_EDITABLE) != FIELD_RIGHT_HIDDEN
+            if stage_visible
             else []
         ),
         'defaults': defaults,
@@ -758,7 +786,15 @@ def convert_lead_record(
             data,
             {
                 'title': ('deal_title', 'title'),
-                'stage': ('deal_stage', 'stage', 'deal_stage_id', 'stage_id', 'pipeline_stage_id'),
+                'stage': (
+                    'deal_stage',
+                    'stage',
+                    'deal_stage_id',
+                    'stage_id',
+                    'pipeline_stage_id',
+                    'deal_pipeline_id',
+                    'pipeline_id',
+                ),
                 'amount': ('deal_amount', 'amount'),
                 'target_close_date': ('target_close_date',),
                 'win_probability': ('win_probability',),
@@ -775,6 +811,7 @@ def convert_lead_record(
         stage_obj = resolve_deal_stage(
             workspace,
             _first_present(data, 'deal_stage', 'stage'),
+            pipeline_id=_first_present(data, 'deal_pipeline_id', 'pipeline_id'),
             stage_id=_first_present(data, 'deal_stage_id', 'stage_id', 'pipeline_stage_id'),
             allow_default=True,
             prefer_qualified=True,
@@ -797,6 +834,11 @@ def convert_lead_record(
             allow_null=True,
         )
 
+        closed_at = (
+            timezone.now()
+            if stage_obj.outcome in (PipelineStage.OUTCOME_WON, PipelineStage.OUTCOME_LOST)
+            else None
+        )
         deal = Deal.objects.create(
             workspace=workspace,
             owner=lead.owner or user,
@@ -811,6 +853,7 @@ def convert_lead_record(
             amount=deal_amount,
             stage=stage_obj.name,
             target_close_date=target_close_date,
+            closed_at=closed_at,
             win_probability=win_probability,
             notes=lead.notes,
             source_lead=lead,

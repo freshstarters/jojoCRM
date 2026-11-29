@@ -28,6 +28,7 @@ from ..models import (
     Lead,
     LineItem,
     Payment,
+    Pipeline,
     PipelineStage,
     Policy,
     Product,
@@ -90,6 +91,7 @@ from .invoice_status_service import (
 )
 from .pipeline_service import (
     ensure_workspace_pipeline,
+    get_or_ensure_pipeline,
     get_ordered_pipeline_stages,
     resolve_deal_stage,
     serialize_pipeline_stage,
@@ -1454,6 +1456,14 @@ def serialize_crm_record(
         source_lead_ref = _serialize_lead_ref(record.source_lead, user=user, workspace=ws)
         account_ref = _serialize_account_ref(record.account, user=user, workspace=ws)
         contact_ref = _serialize_contact_ref(record.contact, user=user, workspace=ws)
+        stage_outcome = (
+            record.pipeline_stage.outcome
+            if getattr(record, 'pipeline_stage_id', None) and getattr(record, 'pipeline_stage', None)
+            else PipelineStage.STARTER_STAGE_OUTCOMES.get(
+                (record.stage or '').strip().lower(),
+                PipelineStage.OUTCOME_OPEN,
+            )
+        )
         data.update(
             {
                 'title': record.title,
@@ -1464,11 +1474,19 @@ def serialize_crm_record(
                 'amount': f'{record.amount:.2f}',
                 'stage': record.stage,
                 'stage_tone': _resolve_deal_stage_tone(record),
+                'stage_outcome': stage_outcome,
                 'pipeline_id': record.pipeline_id,
+                'pipeline_name': (
+                    record.pipeline.name
+                    if getattr(record, 'pipeline_id', None) and getattr(record, 'pipeline', None)
+                    else None
+                ),
                 'pipeline_stage_id': record.pipeline_stage_id,
                 'target_close_date': (
                     record.target_close_date.isoformat() if record.target_close_date else None
                 ),
+                'closed_at': record.closed_at.isoformat() if record.closed_at else None,
+                'close_reason': record.close_reason or '',
                 'win_probability': record.win_probability,
                 'estimated_margin': (
                     f'{record.estimated_margin:.2f}'
@@ -2306,6 +2324,14 @@ def _apply_deal_filters(qs, query_params, *, include_stage: bool = True, user=No
             search_q |= Q(contact__name__icontains=q)
         qs = qs.filter(search_q) if search_q else qs.none()
     if include_stage and _is_field_visible(user, workspace, 'deal', 'stage'):
+        pipeline_filter = query_params.get('pipeline_id')
+        if pipeline_filter:
+            parsed_pid = _parse_fk_id(pipeline_filter, field_name='Pipeline')
+            default_p = Pipeline.objects.filter(workspace=workspace, is_default=True).first()
+            if default_p is not None and default_p.id == parsed_pid:
+                qs = qs.filter(Q(pipeline_id=parsed_pid) | Q(pipeline__isnull=True))
+            else:
+                qs = qs.filter(pipeline_id=parsed_pid)
         stage_filter = (query_params.get('stage') or '').strip()
         if stage_filter:
             qs = qs.filter(stage__iexact=stage_filter)
@@ -2316,8 +2342,8 @@ def _apply_deal_filters(qs, query_params, *, include_stage: bool = True, user=No
     return qs
 
 
-def _build_deal_stage_summary(workspace, qs, *, user=None) -> dict:
-    pipeline = ensure_workspace_pipeline(workspace, require_enabled=False)
+def _build_deal_stage_summary(workspace, qs, *, user=None, pipeline_id=None) -> dict:
+    pipeline = get_or_ensure_pipeline(workspace, pipeline_id=pipeline_id, require_enabled=False)
     stages = (
         list(PipelineStage.objects.filter(pipeline=pipeline).order_by('position', 'id'))
         if pipeline is not None
@@ -2335,16 +2361,47 @@ def _build_deal_stage_summary(workspace, qs, *, user=None) -> dict:
     amounts_by_id: dict[int, Decimal] = {stage.id: Decimal('0.00') for stage in stages}
     stages_by_lower = {stage.name.lower(): stage for stage in stages}
 
+    open_count = 0
+    won_count = 0
+    lost_count = 0
+    open_value = Decimal('0.00')
+    won_value = Decimal('0.00')
+    lost_value = Decimal('0.00')
+
     if stage_visible:
-        for row in qs.values('pipeline_stage_id', 'stage').annotate(cnt=Count('id'), val=Sum('amount')):
+        for row in qs.values('pipeline_stage_id', 'pipeline_stage__outcome', 'stage').annotate(
+            cnt=Count('id'),
+            val=Sum('amount'),
+        ):
+            cnt = int(row['cnt'] or 0)
+            val = row['val'] or Decimal('0.00')
+            outcome = row['pipeline_stage__outcome']
+            if not outcome:
+                outcome = PipelineStage.STARTER_STAGE_OUTCOMES.get(
+                    (row['stage'] or '').strip().lower(),
+                    PipelineStage.OUTCOME_OPEN,
+                )
+            if outcome == PipelineStage.OUTCOME_WON:
+                won_count += cnt
+                if amount_visible:
+                    won_value += val
+            elif outcome == PipelineStage.OUTCOME_LOST:
+                lost_count += cnt
+                if amount_visible:
+                    lost_value += val
+            else:
+                open_count += cnt
+                if amount_visible:
+                    open_value += val
+
             stage_id = row['pipeline_stage_id']
             if stage_id not in counts_by_id:
                 matched = stages_by_lower.get((row['stage'] or '').strip().lower())
                 stage_id = matched.id if matched else None
             if stage_id is not None:
-                counts_by_id[stage_id] += int(row['cnt'] or 0)
+                counts_by_id[stage_id] += cnt
                 if amount_visible:
-                    amounts_by_id[stage_id] += row['val'] or Decimal('0.00')
+                    amounts_by_id[stage_id] += val
 
     stage_counts = {stage.name: counts_by_id[stage.id] for stage in stages} if stage_visible else {}
     stage_amounts = (
@@ -2355,11 +2412,17 @@ def _build_deal_stage_summary(workspace, qs, *, user=None) -> dict:
     stage_tones = {stage.name: stage.tone for stage in stages}
     return {
         'pipeline': (
-            {'id': pipeline.id, 'name': pipeline.name}
+            {'id': pipeline.id, 'name': pipeline.name, 'is_default': bool(pipeline.is_default)}
             if pipeline is not None
             else None
         ),
         'total_amount': f'{total_amount:.2f}' if total_amount is not None else None,
+        'open_pipeline_value': f'{open_value:.2f}' if (stage_visible and amount_visible) else None,
+        'won_revenue': f'{won_value:.2f}' if (stage_visible and amount_visible) else None,
+        'lost_revenue': f'{lost_value:.2f}' if (stage_visible and amount_visible) else None,
+        'open_count': open_count if stage_visible else None,
+        'won_count': won_count if stage_visible else None,
+        'lost_count': lost_count if stage_visible else None,
         'stages': [serialize_pipeline_stage(stage) for stage in stages],
         'stage_counts': stage_counts,
         'stage_amounts': stage_amounts,
@@ -3332,6 +3395,7 @@ def create_crm_record(workspace, user, object_key: str, payload: dict) -> dict:
             stage_obj = resolve_deal_stage(
                 workspace,
                 payload.get('stage'),
+                pipeline_id=payload.get('pipeline_id'),
                 stage_id=_first_present(payload, 'stage_id', 'pipeline_stage_id'),
                 allow_default=True,
             )
@@ -3341,6 +3405,25 @@ def create_crm_record(workspace, user, object_key: str, payload: dict) -> dict:
                 allow_null=False,
                 default=Decimal('0.00'),
             )
+            if stage_obj.outcome in (PipelineStage.OUTCOME_WON, PipelineStage.OUTCOME_LOST):
+                closed_at = (
+                    _parse_datetime_value(
+                        payload.get('closed_at'),
+                        field_name='Closed at',
+                        user_timezone=getattr(user, 'timezone', 'Africa/Accra') or 'Africa/Accra',
+                        required=False,
+                    )
+                    or timezone.now()
+                )
+                close_reason = _parse_optional_str(
+                    payload,
+                    'close_reason',
+                    label='Close reason',
+                    max_length=255,
+                )
+            else:
+                closed_at = None
+                close_reason = ''
             record = Deal.objects.create(
                 workspace=workspace,
                 owner=user,
@@ -3358,6 +3441,8 @@ def create_crm_record(workspace, user, object_key: str, payload: dict) -> dict:
                     payload.get('target_close_date'),
                     field_name='Target close date',
                 ),
+                closed_at=closed_at,
+                close_reason=close_reason,
                 win_probability=_parse_int_range(
                     payload.get('win_probability'),
                     field_name='Win probability',
@@ -4318,12 +4403,14 @@ def update_crm_record(workspace, user, object_key: str, record_id: int, payload:
                     _parse_required_str(payload, 'title', 'name', label='Deal title', max_length=255),
                     changes,
                 )
-            if _has_any_key(payload, 'stage', 'stage_id', 'pipeline_stage_id'):
+            if _has_any_key(payload, 'stage', 'stage_id', 'pipeline_stage_id', 'pipeline_id'):
+                has_explicit_stage = _has_any_key(payload, 'stage', 'stage_id', 'pipeline_stage_id')
                 stage_obj = resolve_deal_stage(
                     workspace,
                     payload.get('stage'),
+                    pipeline_id=payload.get('pipeline_id'),
                     stage_id=_first_present(payload, 'stage_id', 'pipeline_stage_id'),
-                    allow_default=False,
+                    allow_default=bool('pipeline_id' in payload and not has_explicit_stage),
                 )
                 if (
                     record.pipeline_id != stage_obj.pipeline_id
@@ -4338,6 +4425,55 @@ def update_crm_record(workspace, user, object_key: str, record_id: int, payload:
                     stage_obj.name,
                     changes,
                 )
+                target_outcome = stage_obj.outcome
+            else:
+                target_outcome = (
+                    record.pipeline_stage.outcome
+                    if record.pipeline_stage_id and record.pipeline_stage
+                    else PipelineStage.STARTER_STAGE_OUTCOMES.get(
+                        (record.stage or '').strip().lower(),
+                        PipelineStage.OUTCOME_OPEN,
+                    )
+                )
+
+            if target_outcome == PipelineStage.OUTCOME_OPEN:
+                if record.closed_at is not None:
+                    _apply_field_update(record, 'closed_at', None, changes)
+                if record.close_reason:
+                    _apply_field_update(record, 'close_reason', '', changes)
+            else:
+                if 'closed_at' in payload:
+                    parsed_closed_at = _parse_datetime_value(
+                        payload.get('closed_at'),
+                        field_name='Closed at',
+                        user_timezone=getattr(user, 'timezone', 'Africa/Accra') or 'Africa/Accra',
+                        required=False,
+                    )
+                    _apply_field_update(
+                        record,
+                        'closed_at',
+                        parsed_closed_at or timezone.now(),
+                        changes,
+                    )
+                elif record.closed_at is None:
+                    stage_changed = any(field == 'stage' for field, _, _ in changes)
+                    if stage_changed:
+                        _apply_field_update(record, 'closed_at', timezone.now(), changes)
+                    else:
+                        record.closed_at = timezone.now()
+                        link_synced = True
+                if 'close_reason' in payload:
+                    _apply_field_update(
+                        record,
+                        'close_reason',
+                        _parse_optional_str(
+                            payload,
+                            'close_reason',
+                            label='Close reason',
+                            max_length=255,
+                        ),
+                        changes,
+                    )
             if 'amount' in payload:
                 _apply_field_update(
                     record,
@@ -5595,8 +5731,22 @@ def _compute_crm_options(workspace, user) -> dict:
 
     conversion_cap = get_lead_conversion_capability(user, workspace)
     pipeline = ensure_workspace_pipeline(workspace, require_enabled=False)
+    all_pipelines = (
+        list(Pipeline.objects.filter(workspace=workspace).order_by('-is_default', 'id'))
+        if pipeline is not None
+        else []
+    )
+    all_pipeline_stages = (
+        list(PipelineStage.objects.filter(workspace=workspace).order_by('pipeline_id', 'position', 'id'))
+        if pipeline is not None
+        else []
+    )
+    stages_by_pid: dict[int, list[dict]] = {p.id: [] for p in all_pipelines}
+    for st in all_pipeline_stages:
+        if st.pipeline_id in stages_by_pid:
+            stages_by_pid[st.pipeline_id].append(serialize_pipeline_stage(st))
     pipeline_stages = (
-        list(PipelineStage.objects.filter(pipeline=pipeline).order_by('position', 'id'))
+        [s for s in all_pipeline_stages if s.pipeline_id == pipeline.id]
         if pipeline is not None
         else []
     )
@@ -5654,10 +5804,19 @@ def _compute_crm_options(workspace, user) -> dict:
         'can_convert_lead': conversion_cap['can_convert_lead'],
         'constants': {
             'pipeline': (
-                {'id': pipeline.id, 'name': pipeline.name}
+                {'id': pipeline.id, 'name': pipeline.name, 'is_default': bool(pipeline.is_default)}
                 if pipeline is not None
                 else None
             ),
+            'pipelines': [
+                {
+                    'id': p.id,
+                    'name': p.name,
+                    'is_default': bool(p.is_default),
+                    'stages': stages_by_pid.get(p.id, []),
+                }
+                for p in all_pipelines
+            ],
             'deal_stages': [stage.name for stage in pipeline_stages],
             'deal_pipeline_stages': [serialize_pipeline_stage(stage) for stage in pipeline_stages],
             'invoice_statuses': [serialize_invoice_status(s) for s in invoice_statuses],
@@ -5899,6 +6058,200 @@ def _build_dashboard_velocity_series(
     }
 
 
+def _build_deal_analytics(workspace, deal_qs, *, user=None) -> dict:
+    """Compute cycle velocity, win/loss reason breakdowns, and per-pipeline conversion funnels."""
+    stage_visible = _is_field_visible(user, workspace, 'deal', 'stage')
+    amount_visible = _is_field_visible(user, workspace, 'deal', 'amount')
+    if not stage_visible:
+        return {
+            'cycle_velocity': {'avg_days': None, 'closed_count': 0},
+            'win_loss_reasons': {'won': [], 'lost': []},
+            'pipeline_funnels': [],
+        }
+
+    # 1. Workspace-wide cycle velocity (created_at -> closed_at)
+    durations_days: list[float] = []
+    for created_at, closed_at in deal_qs.filter(closed_at__isnull=False).values_list(
+        'created_at', 'closed_at'
+    ):
+        if created_at and closed_at:
+            diff_days = max(0.0, (closed_at - created_at).total_seconds() / 86400.0)
+            durations_days.append(diff_days)
+    avg_cycle_days = (
+        round(sum(durations_days) / len(durations_days), 1)
+        if durations_days
+        else None
+    )
+
+    # 2. Win/loss reason breakdown
+    won_reasons_map: dict[str, dict] = {}
+    lost_reasons_map: dict[str, dict] = {}
+    closed_reason_rows = (
+        deal_qs.filter(
+            Q(pipeline_stage__outcome__in=[PipelineStage.OUTCOME_WON, PipelineStage.OUTCOME_LOST])
+            | Q(pipeline_stage__isnull=True, stage__iexact='won')
+            | Q(pipeline_stage__isnull=True, stage__iexact='lost')
+        )
+        .values('pipeline_stage__outcome', 'stage', 'close_reason')
+        .annotate(cnt=Count('id'), val=Sum('amount'))
+    )
+    for row in closed_reason_rows:
+        outcome = row['pipeline_stage__outcome'] or PipelineStage.STARTER_STAGE_OUTCOMES.get(
+            (row['stage'] or '').strip().lower(),
+            PipelineStage.OUTCOME_OPEN,
+        )
+        if outcome not in (PipelineStage.OUTCOME_WON, PipelineStage.OUTCOME_LOST):
+            continue
+        reason_label = (row['close_reason'] or '').strip() or 'Unspecified'
+        bucket = won_reasons_map if outcome == PipelineStage.OUTCOME_WON else lost_reasons_map
+        entry = bucket.setdefault(reason_label, {'count': 0, 'amount': Decimal('0.00')})
+        entry['count'] += int(row['cnt'] or 0)
+        if amount_visible:
+            entry['amount'] += row['val'] or Decimal('0.00')
+
+    def _format_reasons(reason_map: dict[str, dict]) -> list[dict]:
+        items = [
+            {
+                'reason': key,
+                'count': val['count'],
+                'total_amount': f'{val["amount"]:.2f}' if amount_visible else None,
+            }
+            for key, val in reason_map.items()
+        ]
+        items.sort(key=lambda item: (-item['count'], item['reason'].lower()))
+        return items
+
+    # 3. Per-pipeline cumulative conversion funnels
+    default_pipeline = ensure_workspace_pipeline(workspace, require_enabled=False)
+    pipelines = (
+        list(Pipeline.objects.filter(workspace=workspace).order_by('-is_default', 'id'))
+        if default_pipeline is not None
+        else []
+    )
+    all_stages = (
+        list(
+            PipelineStage.objects.filter(workspace=workspace).order_by(
+                'pipeline_id', 'position', 'id'
+            )
+        )
+        if pipelines
+        else []
+    )
+    stages_by_pid: dict[int, list[PipelineStage]] = {p.id: [] for p in pipelines}
+    for st in all_stages:
+        if st.pipeline_id in stages_by_pid:
+            stages_by_pid[st.pipeline_id].append(st)
+
+    stage_stats: dict[int, dict] = {
+        st.id: {'count': 0, 'amount': Decimal('0.00')}
+        for st in all_stages
+    }
+    stages_by_pid_lower = {
+        pid: {s.name.lower(): s for s in st_list}
+        for pid, st_list in stages_by_pid.items()
+    }
+    agg_rows = deal_qs.values('pipeline_id', 'pipeline_stage_id', 'stage').annotate(
+        cnt=Count('id'),
+        val=Sum('amount'),
+    )
+    for row in agg_rows:
+        sid = row['pipeline_stage_id']
+        if sid not in stage_stats and default_pipeline is not None:
+            pid = row['pipeline_id'] or default_pipeline.id
+            matched = stages_by_pid_lower.get(pid, {}).get(
+                (row['stage'] or '').strip().lower()
+            )
+            sid = matched.id if matched else None
+        if sid is not None and sid in stage_stats:
+            stage_stats[sid]['count'] += int(row['cnt'] or 0)
+            if amount_visible:
+                stage_stats[sid]['amount'] += row['val'] or Decimal('0.00')
+
+    pipeline_funnels: list[dict] = []
+    for p in pipelines:
+        p_stages = stages_by_pid.get(p.id, [])
+        open_stages = [s for s in p_stages if s.outcome == PipelineStage.OUTCOME_OPEN]
+        won_stages = [s for s in p_stages if s.outcome == PipelineStage.OUTCOME_WON]
+        lost_stages = [s for s in p_stages if s.outcome == PipelineStage.OUTCOME_LOST]
+
+        p_open_cnt = sum(stage_stats[s.id]['count'] for s in open_stages)
+        p_won_cnt = sum(stage_stats[s.id]['count'] for s in won_stages)
+        p_lost_cnt = sum(stage_stats[s.id]['count'] for s in lost_stages)
+        p_open_val = sum((stage_stats[s.id]['amount'] for s in open_stages), Decimal('0.00'))
+        p_won_val = sum((stage_stats[s.id]['amount'] for s in won_stages), Decimal('0.00'))
+        p_lost_val = sum((stage_stats[s.id]['amount'] for s in lost_stages), Decimal('0.00'))
+        p_closed_cnt = p_won_cnt + p_lost_cnt
+
+        funnel_stages = open_stages + won_stages
+        steps: list[dict] = []
+        first_cum = 0
+        prev_cum = 0
+        for idx, st in enumerate(funnel_stages):
+            if st.outcome == PipelineStage.OUTCOME_OPEN:
+                open_idx = open_stages.index(st)
+                later_open = open_stages[open_idx:]
+                cum_cnt = sum(stage_stats[s.id]['count'] for s in later_open) + p_won_cnt
+                cum_val = (
+                    sum((stage_stats[s.id]['amount'] for s in later_open), Decimal('0.00'))
+                    + p_won_val
+                )
+            else:
+                won_idx = won_stages.index(st)
+                later_won = won_stages[won_idx:]
+                cum_cnt = sum(stage_stats[s.id]['count'] for s in later_won)
+                cum_val = sum((stage_stats[s.id]['amount'] for s in later_won), Decimal('0.00'))
+
+            if idx == 0:
+                first_cum = cum_cnt
+                step_pct = 100.0 if cum_cnt > 0 else 0.0
+                overall_pct = 100.0 if cum_cnt > 0 else 0.0
+            else:
+                step_pct = round((cum_cnt / prev_cum) * 100, 1) if prev_cum > 0 else 0.0
+                overall_pct = round((cum_cnt / first_cum) * 100, 1) if first_cum > 0 else 0.0
+            prev_cum = cum_cnt
+
+            steps.append({
+                'stage_id': st.id,
+                'name': st.name,
+                'tone': st.tone,
+                'outcome': st.outcome,
+                'stage_count': stage_stats[st.id]['count'],
+                'stage_amount': (
+                    f'{stage_stats[st.id]["amount"]:.2f}' if amount_visible else None
+                ),
+                'cumulative_count': cum_cnt,
+                'cumulative_amount': f'{cum_val:.2f}' if amount_visible else None,
+                'step_conversion_pct': step_pct,
+                'overall_conversion_pct': overall_pct,
+            })
+
+        pipeline_funnels.append({
+            'pipeline_id': p.id,
+            'pipeline_name': p.name,
+            'is_default': bool(p.is_default),
+            'open_count': p_open_cnt,
+            'won_count': p_won_cnt,
+            'lost_count': p_lost_cnt,
+            'win_rate': round((p_won_cnt / p_closed_cnt) * 100) if p_closed_cnt else None,
+            'open_value': f'{p_open_val:.2f}' if amount_visible else None,
+            'won_value': f'{p_won_val:.2f}' if amount_visible else None,
+            'lost_value': f'{p_lost_val:.2f}' if amount_visible else None,
+            'steps': steps,
+        })
+
+    return {
+        'cycle_velocity': {
+            'avg_days': avg_cycle_days,
+            'closed_count': len(durations_days),
+        },
+        'win_loss_reasons': {
+            'won': _format_reasons(won_reasons_map),
+            'lost': _format_reasons(lost_reasons_map),
+        },
+        'pipeline_funnels': pipeline_funnels,
+    }
+
+
 def _compute_workspace_dashboard_summary(workspace, user) -> dict:
     """Compute role-, visibility-, and pack-aware record counts, pipeline metrics, and bento widgets."""
     ensure_workspace_catalog(workspace)
@@ -5988,12 +6341,14 @@ def _compute_workspace_dashboard_summary(workspace, user) -> dict:
     if 'deal' in readable_object_keys:
         deal_qs = Deal.objects.filter(workspace=workspace).filter(vis_q)
         stage_summary = _build_deal_stage_summary(workspace, deal_qs, user=user)
-        stage_counts = stage_summary.get('stage_counts') or {}
-        won_count = stage_counts.get('Won', 0)
-        lost_count = stage_counts.get('Lost', 0)
+        deal_analytics = _build_deal_analytics(workspace, deal_qs, user=user)
+        won_count = stage_summary.get('won_count') or 0
+        lost_count = stage_summary.get('lost_count') or 0
         closed_count = won_count + lost_count
         total_deal_count = counts_by_object.get('deal', 0)
-        open_deal_count = max(0, total_deal_count - closed_count)
+        open_deal_count = stage_summary.get('open_count')
+        if open_deal_count is None:
+            open_deal_count = max(0, total_deal_count - closed_count)
         win_rate = round((won_count / closed_count) * 100) if closed_count else None
         deal_summary = {
             'total_count': total_deal_count,
@@ -6002,6 +6357,7 @@ def _compute_workspace_dashboard_summary(workspace, user) -> dict:
             'lost_count': lost_count,
             'win_rate': win_rate,
             **stage_summary,
+            **deal_analytics,
         }
 
         acc_visible = _is_field_visible(user, workspace, 'deal', 'account')
@@ -6411,8 +6767,16 @@ def get_deals_board(
 ) -> dict:
     """Return ordered pipeline columns with per-stage bounded Deal slices and SQL totals."""
     ensure_object_permission(user, workspace, 'deal', 'read')
-    pipeline = ensure_workspace_pipeline(workspace, require_enabled=True)
+    requested_pipeline_id = query_params.get('pipeline_id')
+    pipeline = get_or_ensure_pipeline(
+        workspace,
+        pipeline_id=requested_pipeline_id,
+        require_enabled=True,
+    )
     stages = list(PipelineStage.objects.filter(pipeline=pipeline).order_by('position', 'id'))
+    all_pipelines = list(
+        Pipeline.objects.filter(workspace=workspace).order_by('-is_default', 'id')
+    )
 
     base_qs = _apply_deal_filters(
         _build_base_queryset(workspace, 'deal', user=user),
@@ -6421,16 +6785,32 @@ def get_deals_board(
         user=user,
         workspace=workspace,
     )
-    summary = _build_deal_stage_summary(workspace, base_qs, user=user)
-    total_count = base_qs.count()
+    if pipeline.is_default:
+        pipeline_qs = base_qs.filter(Q(pipeline=pipeline) | Q(pipeline__isnull=True))
+    else:
+        pipeline_qs = base_qs.filter(pipeline=pipeline)
+
+    summary = _build_deal_stage_summary(
+        workspace,
+        pipeline_qs,
+        user=user,
+        pipeline_id=pipeline.id,
+    )
+    total_count = pipeline_qs.count()
     amount_visible = _is_field_visible(user, workspace, 'deal', 'amount')
 
     columns = []
     for stage in stages:
-        col_qs = base_qs.filter(
-            Q(pipeline_stage=stage)
-            | Q(pipeline_stage__isnull=True, stage__iexact=stage.name)
-        )
+        if pipeline.is_default:
+            col_qs = pipeline_qs.filter(
+                Q(pipeline_stage=stage)
+                | Q(pipeline_stage__isnull=True, stage__iexact=stage.name)
+            )
+        else:
+            col_qs = pipeline_qs.filter(
+                Q(pipeline_stage=stage)
+                | Q(pipeline_stage__isnull=True, pipeline=pipeline, stage__iexact=stage.name)
+            )
         col_deals = list(col_qs[:per_stage_limit])
         col_count = summary['stage_counts'].get(stage.name, 0) if summary['stage_counts'] else col_qs.count()
         col_amount = summary['stage_amounts'].get(stage.name, '0.00') if amount_visible else None
@@ -6454,6 +6834,14 @@ def get_deals_board(
             'name': pipeline.name,
             'is_default': bool(pipeline.is_default),
         },
+        'pipelines': [
+            {
+                'id': p.id,
+                'name': p.name,
+                'is_default': bool(p.is_default),
+            }
+            for p in all_pipelines
+        ],
         'stages': columns,
         'total_count': total_count,
         'per_stage_limit': per_stage_limit,
