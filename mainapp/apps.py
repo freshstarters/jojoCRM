@@ -8,8 +8,14 @@ class MainappConfig(AppConfig):
         from . import signals  # noqa: F401
         from .service.campaign_seed_service import register_campaign_seed_extension
         from .service.commercial_seed_service import register_commercial_seed_extension
+        from .service.sprint4_seed_service import (
+            register_sprint4_post_tag_extensions,
+            register_sprint4_pre_tag_extensions,
+        )
         from .service.tag_seed_service import register_tag_seed_extension
 
         register_commercial_seed_extension()
+        register_sprint4_pre_tag_extensions()
         register_campaign_seed_extension()
         register_tag_seed_extension()
+        register_sprint4_post_tag_extensions()
