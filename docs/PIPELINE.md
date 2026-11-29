@@ -59,4 +59,15 @@ Added in [`mainapp/models/crm.py`](../mainapp/models/crm.py) (re-exported in [`m
 
 ## Automated Tests
 
-Backend tests live in [`mainapp/tests/test_pipeline.py`](../mainapp/tests/test_pipeline.py), covering default General services stages, role permission gating, pipeline renaming, expanded stage tones (`indigo`, `violet`, `teal`, `orange`, `pink`), stage addition/renaming (including legacy unlinked deals)/reordering, stage removal with mandatory deal reassignment and last-stage protection, Deal stage moves without mutating `win_probability`, per-stage Kanban board isolation, dynamic `stages[0]` Lead conversion fallback when `Qualified` is renamed or removed, `pipeline.name` in summaries/options, audit object-read scoping (`deal.read = False`), Healthcare `404` pack gating, and cross-workspace isolation.
+Backend tests live in [`mainapp/tests/test_pipeline.py`](../mainapp/tests/test_pipeline.py) and [`mainapp/tests/test_s47_pipelines_outcomes.py`](../mainapp/tests/test_s47_pipelines_outcomes.py), covering default General services stages, role permission gating, multiple pipelines (create, rename, set default, delete with deal reassignment), stage outcome categories (`open`, `won`, `lost`) with mandatory Won/Lost coverage, `closed_at` and `close_reason` tracking on Deal closing and re-opening, expanded stage tones (`indigo`, `violet`, `teal`, `orange`, `pink`), stage addition/renaming (including legacy unlinked deals)/reordering, stage removal with mandatory deal reassignment, per-pipeline Kanban board switching, multi-pipeline Lead conversion, outcome-based dashboard analytics (`open_pipeline_value`, `won_revenue`, `lost_revenue`, `cycle_velocity`, `win_loss_reasons`, and cumulative per-pipeline `pipeline_funnels`), audit object-read scoping (`deal.read = False`), Healthcare `404` pack gating, and cross-workspace isolation.
+
+## S4.7 Multi-Pipeline API Endpoints
+
+- `GET /api/v1/workspaces/<slug>/pipelines/` — list all workspace pipelines with stages, counts, `outcome_choices`, and permissions.
+- `POST /api/v1/workspaces/<slug>/pipelines/` — create a new sales pipeline (auto-seeds the 5 starter stages with `open`/`won`/`lost` outcomes).
+- `GET / PATCH / DELETE /api/v1/workspaces/<slug>/pipelines/<pipeline_id>/` — fetch detail, rename, or delete a non-default pipeline (requires `move_to_pipeline_id` + `move_to_stage_id` when deals remain; default pipeline deletion is blocked).
+- `POST /api/v1/workspaces/<slug>/pipelines/<pipeline_id>/set-default/` — promote a pipeline to workspace default.
+- `POST /api/v1/workspaces/<slug>/pipelines/<pipeline_id>/stages/` — add a stage (`name`, `tone`, `outcome`).
+- `PATCH / PUT / DELETE /api/v1/workspaces/<slug>/pipelines/<pipeline_id>/stages/<stage_id>/` — edit or remove a stage (enforces at least one `won` and one `lost` stage per pipeline).
+- `PUT / POST /api/v1/workspaces/<slug>/pipelines/<pipeline_id>/stages/reorder/` — reorder stages in a pipeline.
+- `GET /api/v1/workspaces/<slug>/deals/board/?pipeline_id=<id>` — load Kanban board columns for a specific pipeline.
