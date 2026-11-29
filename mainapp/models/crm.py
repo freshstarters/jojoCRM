@@ -240,6 +240,16 @@ class PipelineStage(models.Model):
         (TONE_PINK, 'Pink'),
     ]
 
+    OUTCOME_OPEN = 'open'
+    OUTCOME_WON = 'won'
+    OUTCOME_LOST = 'lost'
+
+    OUTCOME_CHOICES = [
+        (OUTCOME_OPEN, 'Open'),
+        (OUTCOME_WON, 'Won'),
+        (OUTCOME_LOST, 'Lost'),
+    ]
+
     STARTER_STAGE_SPECS = (
         ('New', TONE_NEUTRAL),
         ('Qualified', TONE_INFO),
@@ -247,6 +257,11 @@ class PipelineStage(models.Model):
         ('Won', TONE_SUCCESS),
         ('Lost', TONE_DANGER),
     )
+
+    STARTER_STAGE_OUTCOMES = {
+        'won': OUTCOME_WON,
+        'lost': OUTCOME_LOST,
+    }
 
     pipeline = models.ForeignKey(
         Pipeline,
@@ -261,6 +276,11 @@ class PipelineStage(models.Model):
     name = models.CharField(max_length=100)
     position = models.PositiveIntegerField()
     tone = models.CharField(max_length=20, choices=TONE_CHOICES, default=TONE_INFO)
+    outcome = models.CharField(
+        max_length=10,
+        choices=OUTCOME_CHOICES,
+        default=OUTCOME_OPEN,
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -319,6 +339,8 @@ class Deal(WorkspaceRecordBase):
     amount = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'))
     stage = models.CharField(max_length=100, default='New')
     target_close_date = models.DateField(null=True, blank=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+    close_reason = models.CharField(max_length=255, blank=True, default='')
     win_probability = models.PositiveSmallIntegerField(null=True, blank=True)
     estimated_margin = models.DecimalField(
         max_digits=14,
