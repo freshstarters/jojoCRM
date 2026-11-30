@@ -6,11 +6,12 @@ from django.views.decorators.http import require_http_methods
 
 from ..catalog import OBJECTS_BY_KEY
 from ..helpers.request_helpers import parse_json_object, require_workspace_member
-from ..models import AuditLog, Role, User, WorkspaceInvite
+from ..models import AuditLog, CustomTable, Role, User, WorkspaceInvite
 from ..serializers import serialize_member, serialize_role
 from ..service.audit_service import record_audit_event
 from ..service.role_service import (
     CRUD_ACTIONS,
+    CUSTOM_TABLE_OBJECT_KEY,
     FIELD_RIGHT_LEVELS,
     OBJECT_FIELD_SCHEMAS,
     ROLE_SWITCH_MODEL_FIELDS,
@@ -437,7 +438,7 @@ def workspace_roles_view(request, slug: str):
     )
 
 
-def _validate_object_rights_patch(raw_rights):
+def _validate_object_rights_patch(raw_rights, *, workspace=None):
     """Validate incoming object_rights dict and return cleaned nested map or JsonResponse."""
     if not isinstance(raw_rights, dict) or not raw_rights:
         return None, JsonResponse(
@@ -445,9 +446,14 @@ def _validate_object_rights_patch(raw_rights):
             status=400,
         )
 
+    custom_table_keys = (
+        set(CustomTable.objects.filter(workspace=workspace).values_list('object_key', flat=True))
+        if workspace is not None
+        else set()
+    )
     cleaned: dict[str, dict[str, bool]] = {}
     for obj_key, raw_entry in raw_rights.items():
-        if obj_key not in OBJECTS_BY_KEY:
+        if obj_key not in OBJECTS_BY_KEY and obj_key != CUSTOM_TABLE_OBJECT_KEY and obj_key not in custom_table_keys:
             return None, JsonResponse(
                 {'error': f'Unknown catalog object key: {obj_key}.'},
                 status=400,
@@ -475,7 +481,7 @@ def _validate_object_rights_patch(raw_rights):
     return cleaned, None
 
 
-def _validate_field_rights_patch(raw_field_rights):
+def _validate_field_rights_patch(raw_field_rights, *, workspace=None):
     """Validate incoming field_rights dict and return cleaned nested map or JsonResponse."""
     if not isinstance(raw_field_rights, dict) or not raw_field_rights:
         return None, JsonResponse(
@@ -483,9 +489,18 @@ def _validate_field_rights_patch(raw_field_rights):
             status=400,
         )
 
+    custom_fields_by_key: dict[str, set[str]] = {}
+    if workspace is not None:
+        for tbl in CustomTable.objects.filter(workspace=workspace).prefetch_related('fields'):
+            custom_fields_by_key[tbl.object_key] = {f.key for f in tbl.fields.all()}
+
     cleaned: dict[str, dict[str, str]] = {}
     for obj_key, raw_entry in raw_field_rights.items():
-        if obj_key not in OBJECT_FIELD_SCHEMAS:
+        if obj_key in OBJECT_FIELD_SCHEMAS:
+            valid_fields = {schema.key for schema in OBJECT_FIELD_SCHEMAS[obj_key]}
+        elif obj_key in custom_fields_by_key:
+            valid_fields = custom_fields_by_key[obj_key]
+        else:
             return None, JsonResponse(
                 {'error': f'Unsupported field permissions object: {obj_key}.'},
                 status=400,
@@ -495,7 +510,6 @@ def _validate_field_rights_patch(raw_field_rights):
                 {'error': f'Field rights for {obj_key} must be a non-empty object.'},
                 status=400,
             )
-        valid_fields = {schema.key for schema in OBJECT_FIELD_SCHEMAS[obj_key]}
         cleaned_entry: dict[str, str] = {}
         for field_key, level in raw_entry.items():
             if field_key not in valid_fields:
@@ -702,13 +716,19 @@ def workspace_role_detail_view(request, slug: str, role_id: int):
 
     cleaned_object_rights = None
     if 'object_rights' in payload:
-        cleaned_object_rights, obj_error = _validate_object_rights_patch(payload.get('object_rights'))
+        cleaned_object_rights, obj_error = _validate_object_rights_patch(
+            payload.get('object_rights'),
+            workspace=workspace,
+        )
         if obj_error is not None:
             return obj_error
 
     cleaned_field_rights = None
     if 'field_rights' in payload:
-        cleaned_field_rights, field_error = _validate_field_rights_patch(payload.get('field_rights'))
+        cleaned_field_rights, field_error = _validate_field_rights_patch(
+            payload.get('field_rights'),
+            workspace=workspace,
+        )
         if field_error is not None:
             return field_error
 
@@ -770,7 +790,7 @@ def workspace_role_detail_view(request, slug: str, role_id: int):
                         changes.append((f'switch.{switch_key}', prev_val, next_val))
 
             if cleaned_object_rights is not None:
-                merged_rights = normalize_role_object_rights(role)
+                merged_rights = normalize_role_object_rights(role, workspace=workspace)
                 obj_changed = False
                 for obj_key, actions in cleaned_object_rights.items():
                     for action, next_val in actions.items():
@@ -784,7 +804,7 @@ def workspace_role_detail_view(request, slug: str, role_id: int):
                     update_fields.add('object_rights')
 
             if cleaned_field_rights is not None:
-                merged_field_rights = normalize_role_field_rights(role)
+                merged_field_rights = normalize_role_field_rights(role, workspace=workspace)
                 field_changed = False
                 for obj_key, fields_map in cleaned_field_rights.items():
                     for field_key, next_level in fields_map.items():

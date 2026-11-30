@@ -43,6 +43,13 @@ from .views.csv_views import (
     workspace_record_import_execute_view,
     workspace_record_import_preview_view,
 )
+from .views.custom_table_views import (
+    workspace_custom_table_detail_view,
+    workspace_custom_table_field_detail_view,
+    workspace_custom_table_fields_reorder_view,
+    workspace_custom_table_fields_view,
+    workspace_custom_tables_view,
+)
 from .views.file_tag_views import (
     workspace_record_file_detail_view,
     workspace_record_file_download_view,
@@ -596,6 +603,31 @@ urlpatterns = [
         name='workspace_leads_convert',
     ),
     path('workspaces/<slug:slug>/packs/', workspace_packs_view, name='workspace_packs'),
+    path(
+        'workspaces/<slug:slug>/custom-tables/',
+        workspace_custom_tables_view,
+        name='workspace_custom_tables',
+    ),
+    path(
+        'workspaces/<slug:slug>/custom-tables/<str:table_key>/',
+        workspace_custom_table_detail_view,
+        name='workspace_custom_table_detail',
+    ),
+    path(
+        'workspaces/<slug:slug>/custom-tables/<str:table_key>/fields/',
+        workspace_custom_table_fields_view,
+        name='workspace_custom_table_fields',
+    ),
+    path(
+        'workspaces/<slug:slug>/custom-tables/<str:table_key>/fields/reorder/',
+        workspace_custom_table_fields_reorder_view,
+        name='workspace_custom_table_fields_reorder',
+    ),
+    path(
+        'workspaces/<slug:slug>/custom-tables/<str:table_key>/fields/<int:field_id>/',
+        workspace_custom_table_field_detail_view,
+        name='workspace_custom_table_field_detail',
+    ),
     path(
         'workspaces/<slug:slug>/tables/<str:object_key>/',
         workspace_table_detail_view,

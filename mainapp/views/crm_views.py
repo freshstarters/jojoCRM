@@ -7,7 +7,7 @@ from ..helpers.request_helpers import (
     parse_positive_int,
     require_workspace_member,
 )
-from ..models import Activity
+from ..models import Activity, CustomRecord
 from ..service.audit_service import (
     AuditQueryError,
     DEFAULT_RECORD_AUDIT_PAGE_SIZE,
@@ -30,6 +30,14 @@ from ..service.crm_service import (
     list_crm_records,
     resolve_object_key,
     update_crm_record,
+)
+from ..service.custom_table_service import (
+    create_custom_record,
+    delete_custom_record,
+    get_custom_record_detail,
+    get_custom_table_by_key,
+    list_custom_records,
+    update_custom_record,
 )
 from ..service.lead_conversion_service import (
     convert_lead_record,
@@ -108,7 +116,8 @@ def workspace_record_collection_view(request, slug: str, object_key: str):
         return error_response
 
     try:
-        canonical_key = resolve_object_key(object_key)
+        canonical_key = resolve_object_key(object_key, workspace=workspace)
+        custom_table = get_custom_table_by_key(workspace, canonical_key)
         if request.method == 'GET':
             page, page_error = parse_positive_int(
                 request.GET.get('page'), default=1, name='page'
@@ -125,20 +134,33 @@ def workspace_record_collection_view(request, slug: str, object_key: str):
             if size_error is not None:
                 return size_error
 
-            result = list_crm_records(
-                workspace,
-                user,
-                canonical_key,
-                query_params=request.GET,
-                page=page,
-                page_size=page_size,
-            )
+            if custom_table is not None:
+                result = list_custom_records(
+                    workspace,
+                    user,
+                    canonical_key,
+                    query_params=request.GET,
+                    page=page,
+                    page_size=page_size,
+                )
+            else:
+                result = list_crm_records(
+                    workspace,
+                    user,
+                    canonical_key,
+                    query_params=request.GET,
+                    page=page,
+                    page_size=page_size,
+                )
             return JsonResponse(result, status=200)
 
         payload, parse_error = parse_json_object(request)
         if parse_error is not None:
             return parse_error
-        result = create_crm_record(workspace, user, canonical_key, payload)
+        if custom_table is not None:
+            result = create_custom_record(workspace, user, canonical_key, payload)
+        else:
+            result = create_crm_record(workspace, user, canonical_key, payload)
         return JsonResponse(result, status=201)
     except CrmDomainError as exc:
         return JsonResponse({'error': exc.message}, status=exc.status_code)
@@ -152,19 +174,32 @@ def workspace_record_detail_view(request, slug: str, object_key: str, record_id:
         return error_response
 
     try:
-        canonical_key = resolve_object_key(object_key)
+        canonical_key = resolve_object_key(object_key, workspace=workspace)
+        custom_table = get_custom_table_by_key(workspace, canonical_key)
         if request.method == 'GET':
-            result = get_crm_record_detail(workspace, user, canonical_key, record_id)
+            result = (
+                get_custom_record_detail(workspace, user, canonical_key, record_id)
+                if custom_table is not None
+                else get_crm_record_detail(workspace, user, canonical_key, record_id)
+            )
             return JsonResponse(result, status=200)
 
         if request.method == 'DELETE':
-            result = delete_crm_record(workspace, user, canonical_key, record_id)
+            result = (
+                delete_custom_record(workspace, user, canonical_key, record_id)
+                if custom_table is not None
+                else delete_crm_record(workspace, user, canonical_key, record_id)
+            )
             return JsonResponse(result, status=200)
 
         payload, parse_error = parse_json_object(request)
         if parse_error is not None:
             return parse_error
-        result = update_crm_record(workspace, user, canonical_key, record_id, payload)
+        result = (
+            update_custom_record(workspace, user, canonical_key, record_id, payload)
+            if custom_table is not None
+            else update_crm_record(workspace, user, canonical_key, record_id, payload)
+        )
         return JsonResponse(result, status=200)
     except CrmDomainError as exc:
         return JsonResponse({'error': exc.message}, status=exc.status_code)
@@ -178,18 +213,27 @@ def workspace_record_activities_view(request, slug: str, object_key: str, record
         return error_response
 
     try:
-        target_key = resolve_object_key(object_key)
-        if target_key not in Activity.VALID_TARGET_OBJECTS:
+        target_key = resolve_object_key(object_key, workspace=workspace)
+        custom_table = get_custom_table_by_key(workspace, target_key)
+        if custom_table is None and target_key not in Activity.VALID_TARGET_OBJECTS:
             return JsonResponse({'error': 'Activities cannot attach to this object.'}, status=404)
 
         ensure_object_permission(user, workspace, target_key, 'read')
-        target_model = CRM_MODELS_BY_KEY[target_key]
-        if (
-            not target_model.objects.filter(workspace=workspace, id=record_id)
-            .filter(build_record_visibility_q(user, workspace))
-            .exists()
-        ):
-            return JsonResponse({'error': 'Target record not found.'}, status=404)
+        if custom_table is not None:
+            exists = (
+                CustomRecord.objects.filter(workspace=workspace, table=custom_table, id=record_id)
+                .filter(build_record_visibility_q(user, workspace))
+                .exists()
+            )
+        else:
+            target_model = CRM_MODELS_BY_KEY[target_key]
+            exists = (
+                target_model.objects.filter(workspace=workspace, id=record_id)
+                .filter(build_record_visibility_q(user, workspace))
+                .exists()
+            )
+        if not exists:
+            return JsonResponse({'error': 'Target record not found.'}, status_code=404)
 
         if request.method == 'GET':
             page, page_error = parse_positive_int(
