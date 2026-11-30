@@ -210,9 +210,12 @@ Updated `src/service/commercialService.js` adds:
 
 ### Tag Filter in List Pages
 
-Tag filter is wired in: Accounts, Contacts, Leads, Deals, Invoicing, Contracts, Policies.
+Tag filter (`TagFilterDropdown`) and list-row tag chips (`RecordTagChips`, up to 3 visible + overflow count) are wired across all 13 CRM record panes:
 
-Tag chips appear in list rows (up to 3 visible + overflow count) for all these screens.
+- Accounts, Contacts, Leads, Deals, Invoicing, Contracts, Policies
+- Tickets, Jobs, Appointments, Visits, Products, Campaigns
+
+Workspace tags and sample tag links across these object types are also seeded idempotently by the Sprint 4 demo seed extension (`mainapp/service/tag_seed_service.py`, registered in `mainapp/apps.py`).
 
 ---
 
