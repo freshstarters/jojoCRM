@@ -41,6 +41,12 @@ from .role_service import (
     user_has_object_right,
     user_has_role_switch,
 )
+from .script_sandbox_service import (
+    ScriptSandboxError,
+    evaluate_script_expression,
+    run_record_script_fields,
+    validate_script_expression,
+)
 from .tag_service import get_record_tags_map
 
 VALID_CUSTOM_FIELD_TYPES: tuple[str, ...] = (
@@ -570,6 +576,11 @@ def _create_field_internal(
     script_expression = ''
     if field_type == CustomField.TYPE_SCRIPT:
         script_expression = str(payload.get('script_expression') or '').strip()
+        if script_expression:
+            try:
+                validate_script_expression(script_expression)
+            except ScriptSandboxError as exc:
+                raise CrmDomainError(str(exc)) from exc
 
     is_required = bool(payload.get('is_required', False))
     if field_type in (CustomField.TYPE_CHECKBOX, CustomField.TYPE_SCRIPT):
@@ -677,6 +688,11 @@ def update_custom_field(workspace, user, table_key: str, field_id: int, payload:
 
     if 'script_expression' in payload and field.field_type == CustomField.TYPE_SCRIPT:
         expr = str(payload.get('script_expression') or '').strip()
+        if expr:
+            try:
+                validate_script_expression(expr)
+            except ScriptSandboxError as exc:
+                raise CrmDomainError(str(exc)) from exc
         if expr != field.script_expression:
             field.script_expression = expr
             updated.append('script_expression')
@@ -976,7 +992,9 @@ def serialize_custom_record(
     include_files: bool = False,
 ) -> dict:
     values = record.values if isinstance(record.values, dict) else {}
+    raw_script_meta = record.script_meta if isinstance(record.script_meta, dict) else {}
     serialized_values: dict = {}
+    script_meta: dict[str, dict] = {}
     relation_summaries: dict[str, dict | None] = {}
 
     for field in fields:
@@ -984,7 +1002,9 @@ def serialize_custom_record(
         if right == FIELD_RIGHT_HIDDEN:
             continue
         if field.field_type == CustomField.TYPE_SCRIPT:
-            serialized_values[field.key] = None
+            serialized_values[field.key] = values.get(field.key)
+            if field.key in raw_script_meta and isinstance(raw_script_meta[field.key], dict):
+                script_meta[field.key] = raw_script_meta[field.key]
             continue
         val = values.get(field.key)
         if field.field_type == CustomField.TYPE_CHECKBOX:
@@ -1006,6 +1026,7 @@ def serialize_custom_record(
         'code': f'{table.code_prefix}-{record.id}',
         'primary_label': record.primary_label or f'{table.name} #{record.id}',
         'values': serialized_values,
+        'script_meta': script_meta,
         'relations': relation_summaries,
         **serialized_values,
         'owner_id': owner.id if owner else None,
@@ -1042,6 +1063,53 @@ def _sync_record_relations(workspace, table: CustomTable, record: CustomRecord, 
             )
         else:
             CustomRecordRelation.objects.filter(source_record=record, field=field).delete()
+
+
+def _collect_parent_custom_targets(workspace, record: CustomRecord) -> set[tuple[str, int]]:
+    links = CustomRecordRelation.objects.filter(
+        workspace=workspace,
+        source_record=record,
+        target_object_type__startswith='custom_',
+    ).values_list('target_object_type', 'target_object_id')
+    return {(str(obj_type), int(obj_id)) for obj_type, obj_id in links if obj_id}
+
+
+def _refresh_parent_custom_record_scripts(
+    workspace,
+    parent_targets: set[tuple[str, int]],
+    *,
+    user=None,
+) -> None:
+    if not parent_targets:
+        return
+    table_keys = {obj_type for obj_type, _ in parent_targets}
+    tables_by_key = {
+        tbl.object_key: tbl
+        for tbl in CustomTable.objects.filter(
+            workspace=workspace,
+            object_key__in=table_keys,
+        ).prefetch_related('fields')
+    }
+    for target_key, target_id in parent_targets:
+        parent_table = tables_by_key.get(target_key)
+        if parent_table is None:
+            continue
+        parent_fields = list(parent_table.fields.all())
+        if not any(f.field_type == CustomField.TYPE_SCRIPT for f in parent_fields):
+            continue
+        parent_record = CustomRecord.objects.filter(
+            workspace=workspace,
+            table=parent_table,
+            id=target_id,
+        ).first()
+        if parent_record is not None:
+            run_record_script_fields(
+                workspace,
+                parent_table,
+                parent_record,
+                fields=parent_fields,
+                user=user,
+            )
 
 
 def list_custom_records(
@@ -1230,6 +1298,12 @@ def create_custom_record(workspace, user, table_key: str, payload: dict) -> dict
         actor_user=user,
         record=record,
     )
+    run_record_script_fields(workspace, table, record, fields=fields, user=user)
+    _refresh_parent_custom_record_scripts(
+        workspace,
+        _collect_parent_custom_targets(workspace, record),
+        user=user,
+    )
     invalidate_workspace_cache(workspace.id, domains=(DOMAIN_RECORDS, DOMAIN_LOOKUP_RECORDS))
     return {
         'object_key': table.object_key,
@@ -1295,6 +1369,7 @@ def update_custom_record(workspace, user, table_key: str, record_id: int, payloa
     if (shared_role.id if shared_role else None) != prev_shared_id:
         changes.append(('shared_role', prev_shared_id, shared_role.id if shared_role else None))
 
+    prev_parent_targets = _collect_parent_custom_targets(workspace, record)
     record.values = values
     record.owner = owner
     record.visibility = visibility
@@ -1319,6 +1394,14 @@ def update_custom_record(workspace, user, table_key: str, record_id: int, payloa
             actor_user=user,
             record=record,
         )
+
+    run_record_script_fields(workspace, table, record, fields=fields, user=user)
+    next_parent_targets = _collect_parent_custom_targets(workspace, record)
+    _refresh_parent_custom_record_scripts(
+        workspace,
+        prev_parent_targets | next_parent_targets,
+        user=user,
+    )
 
     invalidate_workspace_cache(workspace.id, domains=(DOMAIN_RECORDS, DOMAIN_LOOKUP_RECORDS))
     tags_map = get_record_tags_map(workspace, table.object_key, [record.id])
@@ -1386,10 +1469,13 @@ def delete_custom_record(workspace, user, table_key: str, record_id: int) -> dic
         raise CrmDomainError(f'{table.name} not found.', status_code=404)
 
     handle_target_record_deletion(workspace, table.object_key, record.id)
+    parent_targets = _collect_parent_custom_targets(workspace, record)
 
     label = record.primary_label or f'{table.name} #{record.id}'
     rec_id = record.id
     record.delete()
+
+    _refresh_parent_custom_record_scripts(workspace, parent_targets, user=user)
 
     record_audit_event(
         workspace=workspace,
@@ -1405,3 +1491,70 @@ def delete_custom_record(workspace, user, table_key: str, record_id: int) -> dic
     )
     invalidate_workspace_cache(workspace.id, domains=(DOMAIN_RECORDS, DOMAIN_LOOKUP_RECORDS))
     return {'deleted': True, 'id': rec_id, 'message': f'Deleted {table.name}.'}
+
+
+@transaction.atomic
+def run_custom_table_script_action(workspace, user, table_key: str, payload: dict) -> dict:
+    """Test-run a script expression on a record or re-run all script fields on a record."""
+    _ensure_script_switch(user, workspace)
+    table = _get_table_or_404(workspace, table_key)
+    _ensure_record_right(user, workspace, table, 'read')
+
+    raw_record_id = payload.get('record_id')
+    try:
+        record_id = int(raw_record_id)
+    except (TypeError, ValueError) as exc:
+        raise CrmDomainError('record_id is required.') from exc
+
+    record = (
+        CustomRecord.objects.select_for_update(of=('self',))
+        .filter(workspace=workspace, table=table, id=record_id)
+        .select_related('owner', 'shared_role')
+        .first()
+    )
+    if record is None or not user_can_see_record(user, workspace, record):
+        raise CrmDomainError(f'{table.name} not found.', status_code=404)
+
+    fields = list(table.fields.all())
+    field_rights = get_user_field_rights(user, workspace, table.object_key)
+    persist = bool(payload.get('persist', False))
+
+    if 'script_expression' in payload and not persist:
+        expr = str(payload.get('script_expression') or '').strip()
+        outcome = evaluate_script_expression(
+            workspace,
+            table,
+            record,
+            expr,
+            fields=fields,
+            persist_writes=False,
+            user=user,
+        )
+        return {
+            'ok': outcome['ok'],
+            'value': outcome['value'],
+            'error': outcome['error'],
+            'duration_ms': outcome['duration_ms'],
+            'self_writes': outcome['self_writes'],
+            'external_writes': outcome['external_writes'],
+        }
+
+    _ensure_record_right(user, workspace, table, 'update')
+    run_record_script_fields(workspace, table, record, fields=fields, user=user)
+    invalidate_workspace_cache(workspace.id, domains=(DOMAIN_RECORDS, DOMAIN_LOOKUP_RECORDS))
+    tags_map = get_record_tags_map(workspace, table.object_key, [record.id])
+    return {
+        'ok': True,
+        'object_key': table.object_key,
+        'record': serialize_custom_record(
+            record,
+            table=table,
+            fields=fields,
+            field_rights=field_rights,
+            user=user,
+            workspace=workspace,
+            tags_map=tags_map,
+            include_files=True,
+        ),
+        'message': f'Re-ran script fields for {table.name}.',
+    }

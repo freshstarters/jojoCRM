@@ -51,6 +51,7 @@ SYSTEM_OBJECT_LABELS: dict[str, str] = {
     'workspace_invite': 'Invite',
     'external_identity': 'Sign-in link',
     'passkey': 'Passkey',
+    'script_allowed_url': 'Script allowlist',
 }
 
 INSPECTABLE_CRM_PANE_BY_KEY: dict[str, str] = {
