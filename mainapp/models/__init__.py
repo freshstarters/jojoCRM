@@ -52,6 +52,10 @@ from .custom_tables import (
     CustomTable,
     ScriptAllowedUrl,
 )
+from .layouts import (
+    DashboardLayout,
+    RecordLayout,
+)
 
 __all__ = [
     'Account',
@@ -67,6 +71,7 @@ __all__ = [
     'CustomRecordRelation',
     'CustomTable',
     'CustomerSubscription',
+    'DashboardLayout',
     'Deal',
     'EmailActionToken',
     'ExternalIdentity',
@@ -83,6 +88,7 @@ __all__ = [
     'PipelineStage',
     'Policy',
     'Product',
+    'RecordLayout',
     'RecordTag',
     'Role',
     'SavedView',
