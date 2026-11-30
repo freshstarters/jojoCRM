@@ -69,7 +69,7 @@ SEARCH_OBJECT_REGISTRY: tuple[SearchObjectSpec, ...] = (
     SearchObjectSpec('contract', 'contracts', 'CTR'),
     SearchObjectSpec('customer_subscription', 'invoicing', 'SUB'),
     SearchObjectSpec('policy', 'policies', 'POL'),
-    SearchObjectSpec('activity', None, 'ACT'),
+    SearchObjectSpec('activity', 'activities', 'ACT'),
 )
 
 SEARCH_SUBTAB_BY_KEY: dict[str, str] = {
@@ -1097,7 +1097,7 @@ def _build_search_commands(
                 'label': 'Go to Deals Board',
                 'subtitle': 'Pipeline Kanban view',
                 'pane_id': 'deals',
-                'subtab': 'board',
+                'subtab': 'kanban',
                 'action': 'navigate',
                 'keywords': 'deals board kanban pipeline',
             }
@@ -1116,7 +1116,7 @@ def _build_search_commands(
 
     seen_panes: set[str] = {'dashboard', 'deals'}
     for spec in readable_specs:
-        if spec.key in ('activity', 'payment') or spec.pane_id in seen_panes:
+        if spec.key == 'payment' or spec.pane_id in seen_panes:
             continue
         seen_panes.add(spec.pane_id)
         obj_def = OBJECTS_BY_KEY.get(spec.key)
