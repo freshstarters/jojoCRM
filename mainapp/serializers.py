@@ -48,8 +48,8 @@ def serialize_role(
         'can_manage_seat_plan': bool(role.can_manage_seat_plan),
         'can_manage_sms_wallet': bool(role.can_manage_sms_wallet),
         'switches': role.switches_dict(),
-        'object_rights': normalize_role_object_rights(role),
-        'field_rights': normalize_role_field_rights(role),
+        'object_rights': normalize_role_object_rights(role, workspace=role.workspace),
+        'field_rights': normalize_role_field_rights(role, workspace=role.workspace),
         'created_at': role.created_at.isoformat(),
     }
     if member_count is not None:
@@ -110,8 +110,8 @@ def serialize_workspace_and_user(workspace: Workspace, user: User) -> dict:
             'role_id': role_summary['id'],
             'role_name': role_summary['name'],
             'switches': switches,
-            'object_rights': normalize_role_object_rights(role, is_owner_fallback=is_owner),
-            'field_rights': normalize_role_field_rights(role, is_owner_fallback=is_owner),
+            'object_rights': normalize_role_object_rights(role, is_owner_fallback=is_owner, workspace=workspace),
+            'field_rights': normalize_role_field_rights(role, is_owner_fallback=is_owner, workspace=workspace),
             'permissions_version': permissions_version,
         },
         'mailbox_connection': {

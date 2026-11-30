@@ -45,6 +45,12 @@ from .crm import (
     Visit,
     WorkspaceRecordBase,
 )
+from .custom_tables import (
+    CustomField,
+    CustomRecord,
+    CustomRecordRelation,
+    CustomTable,
+)
 
 __all__ = [
     'Account',
@@ -55,6 +61,10 @@ __all__ = [
     'CampaignMember',
     'Contact',
     'Contract',
+    'CustomField',
+    'CustomRecord',
+    'CustomRecordRelation',
+    'CustomTable',
     'CustomerSubscription',
     'Deal',
     'EmailActionToken',
