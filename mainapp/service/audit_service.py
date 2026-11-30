@@ -760,16 +760,29 @@ def list_record_audit_entries(
     from .role_service import build_record_visibility_q
     from ..helpers.crm_errors import CrmDomainError
 
-    canonical_key = resolve_object_key(object_key)
+    canonical_key = resolve_object_key(object_key, workspace=workspace)
     ensure_object_permission(user, workspace, canonical_key, 'read')
 
-    model_cls = CRM_MODELS_BY_KEY[canonical_key]
-    if (
-        not model_cls.objects.filter(workspace=workspace, id=record_id)
-        .filter(build_record_visibility_q(user, workspace))
-        .exists()
-    ):
-        raise CrmDomainError(f'{OBJECTS_BY_KEY[canonical_key].label} not found.', status_code=404)
+    if canonical_key in CRM_MODELS_BY_KEY:
+        model_cls = CRM_MODELS_BY_KEY[canonical_key]
+        if (
+            not model_cls.objects.filter(workspace=workspace, id=record_id)
+            .filter(build_record_visibility_q(user, workspace))
+            .exists()
+        ):
+            raise CrmDomainError(f'{OBJECTS_BY_KEY[canonical_key].label} not found.', status_code=404)
+    else:
+        from .custom_table_service import get_custom_table_by_key
+        from ..models import CustomRecord
+
+        custom_table = get_custom_table_by_key(workspace, canonical_key)
+        if custom_table is None or not (
+            CustomRecord.objects.filter(workspace=workspace, table=custom_table, id=record_id)
+            .filter(build_record_visibility_q(user, workspace))
+            .exists()
+        ):
+            label = custom_table.name if custom_table else 'Record'
+            raise CrmDomainError(f'{label} not found.', status_code=404)
 
     norm_actor, norm_action, _ = _validate_common_audit_filters(
         actor_kind=actor_kind,

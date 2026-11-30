@@ -65,6 +65,7 @@ def _sanitize_sort(
     raw_sort_dir: str,
     *,
     hidden_fields: set[str],
+    workspace=None,
 ) -> tuple[str, str]:
     sort_by = str(raw_sort_by or '').strip()
     sort_dir = str(raw_sort_dir or 'desc').strip().lower()
@@ -74,13 +75,30 @@ def _sanitize_sort(
     if not sort_by:
         return '', sort_dir
 
-    sortable_map = SORTABLE_FIELDS_BY_OBJECT.get(object_key, {})
-    if sort_by not in sortable_map:
-        return '', sort_dir
-    _, field_right_key = sortable_map[sort_by]
-    if field_right_key and field_right_key in hidden_fields:
-        return '', sort_dir
-    return sort_by, sort_dir
+    sortable_map = SORTABLE_FIELDS_BY_OBJECT.get(object_key)
+    if sortable_map is not None:
+        if sort_by not in sortable_map:
+            return '', sort_dir
+        _, field_right_key = sortable_map[sort_by]
+        if field_right_key and field_right_key in hidden_fields:
+            return '', sort_dir
+        return sort_by, sort_dir
+
+    if workspace is not None:
+        from ..models import CustomTable
+
+        tbl = (
+            CustomTable.objects.filter(workspace=workspace, object_key=object_key)
+            .prefetch_related('fields')
+            .first()
+        )
+        if tbl is not None:
+            if sort_by in ('primary_label', 'created_at', 'updated_at'):
+                return sort_by, sort_dir
+            field_keys = {f.key for f in tbl.fields.all()}
+            if sort_by in field_keys and sort_by not in hidden_fields:
+                return sort_by, sort_dir
+    return '', sort_dir
 
 
 def serialize_saved_view(view: SavedView, *, user, workspace) -> dict:
@@ -96,6 +114,7 @@ def serialize_saved_view(view: SavedView, *, user, workspace) -> dict:
         view.sort_by,
         view.sort_dir,
         hidden_fields=hidden_fields,
+        workspace=workspace,
     )
     can_edit = bool(
         view.created_by_id == user.id or is_workspace_owner(user, workspace)
@@ -124,7 +143,7 @@ def serialize_saved_view(view: SavedView, *, user, workspace) -> dict:
 
 
 def _get_accessible_saved_view(workspace, user, object_key: str, view_id: int) -> SavedView:
-    canonical_key = resolve_object_key(object_key)
+    canonical_key = resolve_object_key(object_key, workspace=workspace)
     ensure_object_permission(user, workspace, canonical_key, 'read')
     view = (
         SavedView.objects.select_related('created_by')
@@ -150,7 +169,7 @@ def _assert_can_modify_saved_view(user, workspace, view: SavedView) -> None:
 
 
 def list_saved_views(workspace, user, object_key: str) -> dict:
-    canonical_key = resolve_object_key(object_key)
+    canonical_key = resolve_object_key(object_key, workspace=workspace)
     ensure_object_permission(user, workspace, canonical_key, 'read')
     views = (
         SavedView.objects.select_related('created_by')
@@ -158,13 +177,18 @@ def list_saved_views(workspace, user, object_key: str) -> dict:
         .filter(Q(created_by=user) | Q(is_shared=True))
         .order_by('-is_default', 'name', 'id')
     )
+    if canonical_key in OBJECT_FIELD_SCHEMAS:
+        available_fields = [f.key for f in OBJECT_FIELD_SCHEMAS[canonical_key]]
+    else:
+        from ..models import CustomTable
+
+        tbl = CustomTable.objects.filter(workspace=workspace, object_key=canonical_key).prefetch_related('fields').first()
+        available_fields = [f.key for f in tbl.fields.all()] if tbl is not None else []
     return {
         'object_key': canonical_key,
         'views': [serialize_saved_view(v, user=user, workspace=workspace) for v in views],
         'hidden_fields': sorted(_get_hidden_field_keys(user, workspace, canonical_key)),
-        'available_schema_fields': [
-            f.key for f in OBJECT_FIELD_SCHEMAS.get(canonical_key, ())
-        ],
+        'available_schema_fields': available_fields,
     }
 
 
@@ -175,7 +199,7 @@ def get_saved_view_detail(workspace, user, object_key: str, view_id: int) -> dic
 
 @transaction.atomic
 def create_saved_view(workspace, user, object_key: str, payload: dict) -> dict:
-    canonical_key = resolve_object_key(object_key)
+    canonical_key = resolve_object_key(object_key, workspace=workspace)
     ensure_object_permission(user, workspace, canonical_key, 'read')
 
     name = str(payload.get('name') or '').strip()
@@ -192,6 +216,7 @@ def create_saved_view(workspace, user, object_key: str, payload: dict) -> dict:
         payload.get('sort_by') or '',
         payload.get('sort_dir') or SavedView.SORT_DESC,
         hidden_fields=hidden_fields,
+        workspace=workspace,
     )
     is_shared = bool(payload.get('is_shared', False))
     is_default = bool(payload.get('is_default', False))

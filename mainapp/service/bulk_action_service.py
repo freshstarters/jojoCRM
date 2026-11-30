@@ -65,7 +65,7 @@ def execute_bulk_action(
     payload: dict | None = None,
 ) -> dict:
     """Execute a permission-checked, audited bulk action across selected CRM records."""
-    object_key = resolve_object_key(raw_object_key)
+    object_key = resolve_object_key(raw_object_key, workspace=workspace)
     action_clean = str(action or '').strip().lower()
     if action_clean not in VALID_BULK_ACTIONS:
         raise CrmDomainError(f'Unsupported bulk action "{action}".')
@@ -129,10 +129,21 @@ def execute_bulk_action(
     updated_ids: list[int] = []
     errors: list[dict] = []
 
+    from .custom_table_service import (
+        delete_custom_record,
+        get_custom_table_by_key,
+        update_custom_record,
+    )
+
+    is_custom_table = get_custom_table_by_key(workspace, object_key) is not None
+
     for rec_id in record_ids:
         try:
             if action_clean == 'delete':
-                delete_crm_record(workspace, user, object_key, rec_id)
+                if is_custom_table:
+                    delete_custom_record(workspace, user, object_key, rec_id)
+                else:
+                    delete_crm_record(workspace, user, object_key, rec_id)
             elif action_clean == 'add_tags':
                 for tid in tag_ids:
                     apply_tag_to_record(workspace, user, object_key, rec_id, tag_id=tid)
@@ -140,7 +151,10 @@ def execute_bulk_action(
                 for tid in tag_ids:
                     remove_tag_from_record(workspace, user, object_key, rec_id, tid)
             else:
-                update_crm_record(workspace, user, object_key, rec_id, update_body)
+                if is_custom_table:
+                    update_custom_record(workspace, user, object_key, rec_id, update_body)
+                else:
+                    update_crm_record(workspace, user, object_key, rec_id, update_body)
             updated_ids.append(rec_id)
         except CrmDomainError as exc:
             errors.append(

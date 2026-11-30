@@ -11,6 +11,9 @@ from ..models import (
     Activity,
     Appointment,
     Contact,
+    CustomField,
+    CustomRecord,
+    CustomTable,
     Deal,
     Job,
     Lead,
@@ -30,7 +33,9 @@ from .crm_service import (
     _resolve_ticket_status_tone,
 )
 from .role_service import (
+    FIELD_RIGHT_HIDDEN,
     build_record_visibility_q,
+    get_user_field_rights,
     is_workspace_owner,
     user_can_see_record,
     user_has_object_right,
@@ -875,6 +880,54 @@ def _serialize_search_hit(
     }
 
 
+def _build_custom_table_search_queryset(
+    workspace,
+    user,
+    table: CustomTable,
+    *,
+    query_text: str,
+):
+    qs = CustomRecord.objects.filter(workspace=workspace, table=table).filter(
+        build_record_visibility_q(user, workspace)
+    )
+    if not query_text:
+        return qs
+    field_rights = get_user_field_rights(user, workspace, table.object_key)
+    q_filter = Q(primary_label__icontains=query_text)
+    for cf in table.fields.all():
+        if field_rights.get(cf.key) == FIELD_RIGHT_HIDDEN:
+            continue
+        if cf.field_type in (
+            CustomField.TYPE_TEXT,
+            CustomField.TYPE_LONG_TEXT,
+            CustomField.TYPE_SINGLE_SELECT,
+        ):
+            q_filter |= Q(**{f'values__{cf.key}__icontains': query_text})
+    match = _RECORD_CODE_RE.match(query_text.strip())
+    if match and match.group(1).upper() == (table.code_prefix or 'CT').upper():
+        q_filter |= Q(id=int(match.group(2)))
+    return qs.filter(q_filter)
+
+
+def _serialize_custom_search_hit(record: CustomRecord, table: CustomTable) -> dict:
+    title = record.primary_label or f'{table.name} #{record.id}'
+    return {
+        'object_type': table.object_key,
+        'object_label': table.name,
+        'record_id': record.id,
+        'record_code': f'{table.code_prefix}-{record.id}',
+        'title': title,
+        'subtitle': table.plural_name,
+        'badge': '',
+        'badge_tone': 'neutral',
+        'pane_id': 'custom-tables',
+        'subtab': table.object_key,
+        'inspect_object_type': table.object_key,
+        'inspect_record_id': record.id,
+        'updated_at': record.updated_at.isoformat() if record.updated_at else None,
+    }
+
+
 def search_workspace_records(
     workspace,
     user,
@@ -884,7 +937,7 @@ def search_workspace_records(
     page: int = 1,
     page_size: int = DEFAULT_SEARCH_PAGE_SIZE,
 ) -> dict:
-    """Search across all enabled, caller-readable CRM objects in workspace with SQL pagination."""
+    """Search across all enabled, caller-readable CRM objects and custom tables with SQL pagination."""
     ensure_workspace_catalog(workspace)
     enabled_keys = set(
         WorkspaceTable.objects.filter(
@@ -893,21 +946,39 @@ def search_workspace_records(
         ).values_list('object_key', flat=True)
     )
 
+    all_custom_tables = list(
+        CustomTable.objects.filter(workspace=workspace).prefetch_related('fields').order_by('name', 'id')
+    )
+    readable_custom_tables = {
+        tbl.object_key: tbl
+        for tbl in all_custom_tables
+        if user_has_object_right(user, workspace, tbl.object_key, 'read')
+    }
+
     norm_object_type = (object_type or '').strip().lower()
     if norm_object_type:
         canonical = OBJECT_KEY_ALIASES.get(norm_object_type, norm_object_type)
-        if canonical not in SEARCH_SPEC_BY_KEY:
-            raise CrmDomainError('Unknown search object type.', status_code=400)
-        spec = SEARCH_SPEC_BY_KEY[canonical]
-        label, _ = _object_labels_for_workspace(workspace, spec)
-        if canonical not in enabled_keys:
-            raise CrmDomainError(f'{label} is not enabled in this workspace.', status_code=404)
-        if not user_has_object_right(user, workspace, canonical, 'read'):
-            raise CrmDomainError(
-                f'Your role does not have read permission for {label}.',
-                status_code=403,
-            )
-        norm_object_type = canonical
+        if canonical in SEARCH_SPEC_BY_KEY:
+            spec = SEARCH_SPEC_BY_KEY[canonical]
+            label, _ = _object_labels_for_workspace(workspace, spec)
+            if canonical not in enabled_keys:
+                raise CrmDomainError(f'{label} is not enabled in this workspace.', status_code=404)
+            if not user_has_object_right(user, workspace, canonical, 'read'):
+                raise CrmDomainError(
+                    f'Your role does not have read permission for {label}.',
+                    status_code=403,
+                )
+            norm_object_type = canonical
+        else:
+            custom_match = next((t for t in all_custom_tables if t.object_key == canonical), None)
+            if custom_match is None:
+                raise CrmDomainError('Unknown search object type.', status_code=400)
+            if canonical not in readable_custom_tables:
+                raise CrmDomainError(
+                    f'Your role does not have read permission for {custom_match.name}.',
+                    status_code=403,
+                )
+            norm_object_type = canonical
 
     readable_specs: list[SearchObjectSpec] = []
     readable_keys: set[str] = set()
@@ -934,6 +1005,11 @@ def search_workspace_records(
         querysets_by_key[spec.key] = obj_qs
         counts_by_object[spec.key] = obj_qs.count()
 
+    for tbl_key, tbl in readable_custom_tables.items():
+        c_qs = _build_custom_table_search_queryset(workspace, user, tbl, query_text=query_text)
+        querysets_by_key[tbl_key] = c_qs
+        counts_by_object[tbl_key] = c_qs.count()
+
     searchable_objects = []
     for spec in readable_specs:
         singular, plural = _object_labels_for_workspace(workspace, spec)
@@ -944,6 +1020,16 @@ def search_workspace_records(
                 'plural_label': plural,
                 'pane_id': spec.pane_id,
                 'count': counts_by_object[spec.key],
+            }
+        )
+    for tbl_key, tbl in readable_custom_tables.items():
+        searchable_objects.append(
+            {
+                'key': tbl_key,
+                'label': tbl.name,
+                'plural_label': tbl.plural_name,
+                'pane_id': 'custom-tables',
+                'count': counts_by_object[tbl_key],
             }
         )
 
@@ -968,6 +1054,14 @@ def search_workspace_records(
             for spec in readable_specs
             if counts_by_object[spec.key] > 0
         ]
+        for tbl_key in readable_custom_tables:
+            if counts_by_object[tbl_key] > 0:
+                non_empty_parts.append(
+                    querysets_by_key[tbl_key]
+                    .order_by()
+                    .annotate(_search_obj=Value(tbl_key, output_field=CharField()))
+                    .values('_search_obj', 'id', 'updated_at')
+                )
         if non_empty_parts:
             combined_qs = (
                 non_empty_parts[0]
@@ -981,8 +1075,16 @@ def search_workspace_records(
 
             hydrated: dict[tuple[str, int], object] = {}
             for obj_key, ids in ids_by_obj.items():
-                for row in _build_base_queryset(workspace, obj_key, user=user).filter(id__in=ids):
-                    hydrated[(obj_key, row.id)] = row
+                if obj_key in readable_custom_tables:
+                    for row in CustomRecord.objects.filter(
+                        workspace=workspace,
+                        table=readable_custom_tables[obj_key],
+                        id__in=ids,
+                    ):
+                        hydrated[(obj_key, row.id)] = row
+                else:
+                    for row in _build_base_queryset(workspace, obj_key, user=user).filter(id__in=ids):
+                        hydrated[(obj_key, row.id)] = row
 
             for ref in page_refs:
                 key_pair = (ref['_search_obj'], ref['id'])
@@ -997,7 +1099,9 @@ def search_workspace_records(
     )
 
     results = [
-        _serialize_search_hit(
+        _serialize_custom_search_hit(row, readable_custom_tables[obj_key])
+        if obj_key in readable_custom_tables
+        else _serialize_search_hit(
             row,
             obj_key,
             workspace=workspace,

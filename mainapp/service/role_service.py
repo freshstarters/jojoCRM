@@ -12,7 +12,11 @@ from ..models import (
     Campaign,
     Contact,
     Contract,
-    CustomerSubscription,    Deal,
+    CustomField,
+    CustomRecord,
+    CustomTable,
+    CustomerSubscription,
+    Deal,
     Invoice,
     Job,
     Lead,
@@ -82,7 +86,8 @@ S2_4_CONFIGURABLE_OBJECT_KEYS: tuple[str, ...] = (
     'customer_subscription',
     'policy',
 )
-ALL_OBJECT_KEYS: tuple[str, ...] = tuple(obj.key for obj in ALL_OBJECTS)
+CUSTOM_TABLE_OBJECT_KEY = 'custom_table'
+ALL_OBJECT_KEYS: tuple[str, ...] = tuple(obj.key for obj in ALL_OBJECTS) + (CUSTOM_TABLE_OBJECT_KEY,)
 
 
 @dataclass(frozen=True)
@@ -388,18 +393,47 @@ _SHARED_RECORD_MODELS = (
 )
 
 
+def _custom_table_default_crud(table: CustomTable, *, is_owner: bool = False) -> dict[str, bool]:
+    if is_owner:
+        return {'create': True, 'read': True, 'update': True, 'delete': True}
+    access = getattr(table, 'default_staff_access', CustomTable.ACCESS_CRUD)
+    if access == CustomTable.ACCESS_NONE:
+        return {'create': False, 'read': False, 'update': False, 'delete': False}
+    if access == CustomTable.ACCESS_READ_ONLY:
+        return {'create': False, 'read': True, 'update': False, 'delete': False}
+    return {'create': True, 'read': True, 'update': True, 'delete': False}
+
+
+def _get_workspace_custom_tables_for_roles(workspace) -> list[CustomTable]:
+    if workspace is None or not getattr(workspace, 'id', None):
+        return []
+    return list(
+        CustomTable.objects.filter(workspace=workspace)
+        .prefetch_related('fields')
+        .order_by('name', 'id')
+    )
+
+
 def build_default_object_rights(*, is_owner: bool = False) -> dict[str, dict[str, bool]]:
     """Build default per-object CRUD permissions for Owner or Staff roles."""
     default_delete = bool(is_owner)
-    return {
-        obj_key: {
-            'create': True,
-            'read': True,
-            'update': True,
-            'delete': default_delete,
-        }
-        for obj_key in ALL_OBJECT_KEYS
-    }
+    rights = {}
+    for obj_key in ALL_OBJECT_KEYS:
+        if obj_key == CUSTOM_TABLE_OBJECT_KEY and not is_owner:
+            rights[obj_key] = {
+                'create': False,
+                'read': True,
+                'update': False,
+                'delete': False,
+            }
+        else:
+            rights[obj_key] = {
+                'create': True,
+                'read': True,
+                'update': True,
+                'delete': default_delete,
+            }
+    return rights
 
 
 def build_default_field_rights() -> dict[str, dict[str, str]]:
@@ -417,12 +451,22 @@ def normalize_role_object_rights(
     role: Role | None,
     *,
     is_owner_fallback: bool = False,
+    workspace=None,
 ) -> dict[str, dict[str, bool]]:
     """Return a complete {object_key: {create, read, update, delete}} map for a role."""
+    resolved_ws = workspace or (getattr(role, 'workspace', None) if role is not None else None)
+    custom_tables = _get_workspace_custom_tables_for_roles(resolved_ws)
+
     if role is None:
-        return build_default_object_rights(is_owner=is_owner_fallback)
+        normalized = build_default_object_rights(is_owner=is_owner_fallback)
+        for tbl in custom_tables:
+            normalized[tbl.object_key] = _custom_table_default_crud(tbl, is_owner=is_owner_fallback)
+        return normalized
     if role.is_owner:
-        return build_default_object_rights(is_owner=True)
+        normalized = build_default_object_rights(is_owner=True)
+        for tbl in custom_tables:
+            normalized[tbl.object_key] = _custom_table_default_crud(tbl, is_owner=True)
+        return normalized
 
     normalized = build_default_object_rights(is_owner=False)
     stored = role.object_rights if isinstance(role.object_rights, dict) else {}
@@ -433,6 +477,16 @@ def normalize_role_object_rights(
         for action in CRUD_ACTIONS:
             if isinstance(raw_entry.get(action), bool):
                 normalized[obj_key][action] = raw_entry[action]
+
+    for tbl in custom_tables:
+        default_entry = _custom_table_default_crud(tbl, is_owner=False)
+        raw_entry = stored.get(tbl.object_key)
+        if isinstance(raw_entry, dict):
+            for action in CRUD_ACTIONS:
+                if isinstance(raw_entry.get(action), bool):
+                    default_entry[action] = raw_entry[action]
+        normalized[tbl.object_key] = default_entry
+
     return normalized
 
 
@@ -440,9 +494,19 @@ def normalize_role_field_rights(
     role: Role | None,
     *,
     is_owner_fallback: bool = False,
+    workspace=None,
 ) -> dict[str, dict[str, str]]:
     """Return a complete {object_key: {field_key: hidden|read_only|editable}} map."""
+    resolved_ws = workspace or (getattr(role, 'workspace', None) if role is not None else None)
+    custom_tables = _get_workspace_custom_tables_for_roles(resolved_ws)
+
     normalized = build_default_field_rights()
+    for tbl in custom_tables:
+        normalized[tbl.object_key] = {
+            field.key: FIELD_RIGHT_EDITABLE
+            for field in tbl.fields.all()
+        }
+
     if role is None or role.is_owner or is_owner_fallback:
         return normalized
 
@@ -455,6 +519,16 @@ def normalize_role_field_rights(
             raw_level = raw_entry.get(schema.key)
             if raw_level in FIELD_RIGHT_LEVELS:
                 normalized[obj_key][schema.key] = raw_level
+
+    for tbl in custom_tables:
+        raw_entry = stored.get(tbl.object_key)
+        if not isinstance(raw_entry, dict):
+            continue
+        for field in tbl.fields.all():
+            raw_level = raw_entry.get(field.key)
+            if raw_level in FIELD_RIGHT_LEVELS:
+                normalized[tbl.object_key][field.key] = raw_level
+
     return normalized
 
 
@@ -469,6 +543,14 @@ def serialize_field_schemas(workspace=None) -> dict[str, list[dict[str, str]]]:
                 'label': contact_label if schema.uses_contact_label else schema.label,
             }
             for schema in schemas
+        ]
+    for tbl in _get_workspace_custom_tables_for_roles(workspace):
+        result[tbl.object_key] = [
+            {
+                'key': field.key,
+                'label': field.label,
+            }
+            for field in tbl.fields.all()
         ]
     return result
 
@@ -716,13 +798,20 @@ def user_has_object_right(user, workspace, object_key: str, action: str) -> bool
     """Check whether the user's role grants create/read/update/delete on object_key."""
     if not _is_verified_active_workspace_member(user, workspace):
         return False
-    if action not in CRUD_ACTIONS or object_key not in OBJECTS_BY_KEY:
+    if action not in CRUD_ACTIONS:
+        return False
+    is_known_object = (
+        object_key in OBJECTS_BY_KEY
+        or object_key == CUSTOM_TABLE_OBJECT_KEY
+        or CustomTable.objects.filter(workspace=workspace, object_key=object_key).exists()
+    )
+    if not is_known_object:
         return False
     if is_workspace_owner(user, workspace):
         return True
 
     role = resolve_effective_user_role(user, workspace)
-    rights = normalize_role_object_rights(role)
+    rights = normalize_role_object_rights(role, workspace=workspace)
     return bool(rights.get(object_key, {}).get(action, False))
 
 
@@ -743,15 +832,26 @@ def user_has_role_switch(user, workspace, switch_key: str) -> bool:
 
 def get_user_field_rights(user, workspace, object_key: str) -> dict[str, str]:
     """Return {field_key: hidden|read_only|editable} for user on object_key."""
-    if object_key not in OBJECT_FIELD_SCHEMAS:
+    if object_key in OBJECT_FIELD_SCHEMAS:
+        if is_workspace_owner(user, workspace):
+            return {
+                schema.key: FIELD_RIGHT_EDITABLE
+                for schema in OBJECT_FIELD_SCHEMAS[object_key]
+            }
+        role = resolve_effective_user_role(user, workspace)
+        return normalize_role_field_rights(role, workspace=workspace).get(object_key, {})
+
+    custom_table = (
+        CustomTable.objects.filter(workspace=workspace, object_key=object_key)
+        .prefetch_related('fields')
+        .first()
+    )
+    if custom_table is None:
         return {}
     if is_workspace_owner(user, workspace):
-        return {
-            schema.key: FIELD_RIGHT_EDITABLE
-            for schema in OBJECT_FIELD_SCHEMAS[object_key]
-        }
+        return {field.key: FIELD_RIGHT_EDITABLE for field in custom_table.fields.all()}
     role = resolve_effective_user_role(user, workspace)
-    return normalize_role_field_rights(role).get(object_key, {})
+    return normalize_role_field_rights(role, workspace=workspace).get(object_key, {})
 
 
 def get_field_right(user, workspace, object_key: str, field_name: str) -> str:
@@ -870,6 +970,18 @@ def count_shared_records_by_role_id(workspace) -> dict[int, int]:
         for row in rows:
             role_id = row['shared_role_id']
             counts[role_id] = counts.get(role_id, 0) + int(row['cnt'])
+    custom_rows = (
+        CustomRecord.objects.filter(
+            workspace=workspace,
+            visibility='role',
+            shared_role_id__isnull=False,
+        )
+        .values('shared_role_id')
+        .annotate(cnt=Count('id'))
+    )
+    for row in custom_rows:
+        role_id = row['shared_role_id']
+        counts[role_id] = counts.get(role_id, 0) + int(row['cnt'])
     return counts
 
 
@@ -906,6 +1018,31 @@ def fallback_role_shared_records_to_owner(workspace, role: Role, *, acting_user)
                 actor_user=acting_user,
                 record=record,
             )
+    custom_records = list(
+        CustomRecord.objects.select_for_update()
+        .select_related('table')
+        .filter(workspace=workspace, shared_role=role)
+    )
+    for record in custom_records:
+        prev_vis = f'{record.visibility}:{role.name}' if record.visibility == 'role' else record.visibility
+        record.visibility = 'owner'
+        record.shared_role = None
+        record.save(update_fields=['visibility', 'shared_role', 'updated_at'])
+        updated_count += 1
+        obj_key = record.table.object_key if record.table_id else 'custom_record'
+        record_audit_event(
+            workspace=workspace,
+            object_type=obj_key,
+            object_id=record.id,
+            record_label=record.primary_label or f'{obj_key}#{record.id}',
+            action=AuditLog.ACTION_UPDATE,
+            field_name='visibility',
+            previous_value=prev_vis,
+            new_value='owner',
+            actor_kind=AuditLog.ACTOR_KIND_PERSON,
+            actor_user=acting_user,
+            record=record,
+        )
     return updated_count
 
 

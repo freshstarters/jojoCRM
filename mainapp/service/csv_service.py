@@ -12,6 +12,9 @@ from ..models import (
     Account,
     AuditLog,
     Contact,
+    CustomField,
+    CustomRecord,
+    CustomTable,
     Invoice,
     Product,
     User,
@@ -164,13 +167,32 @@ def _schema_label(schema, workspace) -> str:
 
 
 def _resolve_supported_object(workspace, raw_object_key: str) -> str:
-    object_key = resolve_object_key(raw_object_key)
-    if object_key not in CSV_SUPPORTED_OBJECT_KEYS or object_key not in OBJECT_FIELD_SCHEMAS:
-        raise CrmDomainError(
-            'CSV import and export are not supported for this object.',
-            status_code=400,
-        )
-    return object_key
+    object_key = resolve_object_key(raw_object_key, workspace=workspace)
+    if object_key in CSV_SUPPORTED_OBJECT_KEYS and object_key in OBJECT_FIELD_SCHEMAS:
+        return object_key
+    if CustomTable.objects.filter(workspace=workspace, object_key=object_key).exists():
+        return object_key
+    raise CrmDomainError(
+        'CSV import and export are not supported for this object.',
+        status_code=400,
+    )
+
+
+def _get_custom_table_for_csv(workspace, object_key: str) -> CustomTable | None:
+    if object_key in OBJECT_FIELD_SCHEMAS:
+        return None
+    return (
+        CustomTable.objects.filter(workspace=workspace, object_key=object_key)
+        .prefetch_related('fields')
+        .first()
+    )
+
+
+def _csv_object_labels(object_key: str, custom_table: CustomTable | None = None) -> tuple[str, str]:
+    if custom_table is not None:
+        return custom_table.name, custom_table.plural_name
+    obj = OBJECTS_BY_KEY[object_key]
+    return obj.label, obj.plural_label
 
 
 def _ensure_import_access(user, workspace, object_key: str) -> None:
@@ -193,6 +215,24 @@ def _ensure_export_access(user, workspace, object_key: str) -> None:
 
 def _get_import_target_fields(user, workspace, object_key: str) -> list[dict]:
     field_rights = get_user_field_rights(user, workspace, object_key)
+    custom_table = _get_custom_table_for_csv(workspace, object_key)
+    if custom_table is not None:
+        fields = []
+        for cf in custom_table.fields.all():
+            if cf.field_type == CustomField.TYPE_SCRIPT:
+                continue
+            right = field_rights.get(cf.key, FIELD_RIGHT_EDITABLE)
+            if right != FIELD_RIGHT_EDITABLE:
+                continue
+            fields.append(
+                {
+                    'key': cf.key,
+                    'label': cf.label,
+                    'required': bool(cf.is_required),
+                }
+            )
+        return fields
+
     excluded = CSV_EXCLUDED_FIELDS_BY_OBJECT.get(object_key, frozenset())
     required_set = REQUIRED_FIELDS_BY_OBJECT.get(object_key, frozenset())
     fields = []
@@ -213,6 +253,15 @@ def _get_import_target_fields(user, workspace, object_key: str) -> list[dict]:
 
 
 def _get_export_columns(user, workspace, object_key: str) -> list[dict]:
+    custom_table = _get_custom_table_for_csv(workspace, object_key)
+    if custom_table is not None:
+        columns = []
+        for cf in custom_table.fields.all():
+            if get_field_right(user, workspace, object_key, cf.key) == FIELD_RIGHT_HIDDEN:
+                continue
+            columns.append({'key': cf.key, 'label': cf.label})
+        return columns
+
     excluded = CSV_EXCLUDED_FIELDS_BY_OBJECT.get(object_key, frozenset())
     columns = []
     for schema in OBJECT_FIELD_SCHEMAS[object_key]:
@@ -336,9 +385,12 @@ def preview_csv_import(user, workspace, raw_object_key: str, uploaded_file) -> d
     target_fields = _get_import_target_fields(user, workspace, object_key)
     suggested_mapping = _suggest_column_mapping(headers, target_fields, object_key)
 
+    custom_table = _get_custom_table_for_csv(workspace, object_key)
+    singular_label, _ = _csv_object_labels(object_key, custom_table)
+
     return {
         'object_key': object_key,
-        'object_label': OBJECTS_BY_KEY[object_key].label,
+        'object_label': singular_label,
         'headers': headers,
         'sample_rows': rows[:PREVIEW_SAMPLE_LIMIT],
         'total_rows': len(rows),
@@ -547,6 +599,74 @@ class _RowFieldError(Exception):
         self.reason = reason
 
 
+def _resolve_custom_relation_cell(workspace, user, field: CustomField, raw_value: str):
+    cleaned = (raw_value or '').strip()
+    if not cleaned:
+        return None
+    target_key = field.relation_target_object_key
+    if target_key in ('account', 'contact', 'assignee', 'product', 'warehouse', 'invoice'):
+        resolved = _resolve_optional_fk_by_value(
+            workspace, user, target_key, cleaned, is_required=field.is_required
+        )
+        if resolved is not None:
+            return resolved
+    vis_q = build_record_visibility_q(user, workspace)
+    if target_key in CRM_MODELS_BY_KEY:
+        model_cls = CRM_MODELS_BY_KEY[target_key]
+        qs = model_cls.objects.filter(workspace=workspace).filter(vis_q)
+        if cleaned.isdigit():
+            match = qs.filter(id=int(cleaned)).first()
+            if match is not None:
+                return match.id
+        for attr in ('name', 'title', 'invoice_number', 'policy_number', 'reason'):
+            if hasattr(model_cls, attr):
+                matches = list(qs.filter(**{f'{attr}__iexact': cleaned})[:2])
+                if len(matches) == 1:
+                    return matches[0].id
+                break
+        if field.is_required:
+            raise _RowFieldError(field.key, f'{field.label} "{cleaned}" was not found.')
+        return None
+
+    target_table = CustomTable.objects.filter(workspace=workspace, object_key=target_key).first()
+    if target_table is not None:
+        qs = CustomRecord.objects.filter(workspace=workspace, table=target_table).filter(vis_q)
+        if cleaned.isdigit():
+            match = qs.filter(id=int(cleaned)).first()
+            if match is not None:
+                return match.id
+        matches = list(qs.filter(primary_label__iexact=cleaned)[:2])
+        if len(matches) == 1:
+            return matches[0].id
+        if field.is_required:
+            raise _RowFieldError(field.key, f'{field.label} "{cleaned}" was not found.')
+    return None
+
+
+def _build_custom_table_row_payload(
+    *,
+    workspace,
+    user,
+    custom_table: CustomTable,
+    row_dict: dict[str, str],
+    mapping: dict[str, str],
+) -> dict:
+    fields_by_key = {cf.key: cf for cf in custom_table.fields.all()}
+    payload: dict = {}
+    for csv_header, target_field_key in mapping.items():
+        cf = fields_by_key.get(target_field_key)
+        if cf is None:
+            continue
+        raw_val = (row_dict.get(csv_header) or '').strip()
+        if cf.field_type == CustomField.TYPE_RELATION:
+            payload[target_field_key] = _resolve_custom_relation_cell(
+                workspace, user, cf, raw_val
+            )
+        else:
+            payload[target_field_key] = raw_val
+    return payload
+
+
 def execute_csv_import(
     user,
     workspace,
@@ -554,9 +674,11 @@ def execute_csv_import(
     uploaded_file,
     raw_mapping,
 ) -> dict:
-    """Validate column mappings and import CSV rows into starter CRM objects."""
+    """Validate column mappings and import CSV rows into starter CRM objects or custom tables."""
     object_key = _resolve_supported_object(workspace, raw_object_key)
     _ensure_import_access(user, workspace, object_key)
+    custom_table = _get_custom_table_for_csv(workspace, object_key)
+    singular_label, _ = _csv_object_labels(object_key, custom_table)
 
     if isinstance(raw_mapping, str):
         try:
@@ -582,7 +704,7 @@ def execute_csv_import(
             continue
         if target_key not in target_fields_by_key:
             raise CrmDomainError(
-                f'Field "{target_key}" is not writable or not available for import on {OBJECTS_BY_KEY[object_key].label}.',
+                f'Field "{target_key}" is not writable or not available for import on {singular_label}.',
                 status_code=400,
             )
         if target_key in used_targets:
@@ -599,23 +721,37 @@ def execute_csv_import(
     created_ids: list[int] = []
     errors: list[dict] = []
 
+    from .custom_table_service import create_custom_record
+
     for index, row_dict in enumerate(rows, start=2):
         try:
-            payload, _ = _build_row_payload(
-                workspace=workspace,
-                user=user,
-                object_key=object_key,
-                row_dict=row_dict,
-                mapping=cleaned_mapping,
-                target_fields_by_key=target_fields_by_key,
-            )
-            with transaction.atomic():
-                if object_key == 'customer_subscription':
-                    created = create_subscription(workspace, user, payload)
-                    created_record = created.get('subscription') or created.get('record') or created
-                else:
-                    created = create_crm_record(workspace, user, object_key, payload)
+            if custom_table is not None:
+                payload = _build_custom_table_row_payload(
+                    workspace=workspace,
+                    user=user,
+                    custom_table=custom_table,
+                    row_dict=row_dict,
+                    mapping=cleaned_mapping,
+                )
+                with transaction.atomic():
+                    created = create_custom_record(workspace, user, object_key, payload)
                     created_record = created.get('record') or created
+            else:
+                payload, _ = _build_row_payload(
+                    workspace=workspace,
+                    user=user,
+                    object_key=object_key,
+                    row_dict=row_dict,
+                    mapping=cleaned_mapping,
+                    target_fields_by_key=target_fields_by_key,
+                )
+                with transaction.atomic():
+                    if object_key == 'customer_subscription':
+                        created = create_subscription(workspace, user, payload)
+                        created_record = created.get('subscription') or created.get('record') or created
+                    else:
+                        created = create_crm_record(workspace, user, object_key, payload)
+                        created_record = created.get('record') or created
             created_ids.append(int(created_record['id']))
         except _RowFieldError as exc:
             errors.append(
@@ -636,7 +772,7 @@ def execute_csv_import(
 
     return {
         'object_key': object_key,
-        'object_label': OBJECTS_BY_KEY[object_key].label,
+        'object_label': singular_label,
         'total_rows': len(rows),
         'created_count': len(created_ids),
         'failed_count': len(errors),
@@ -703,37 +839,77 @@ def _extract_export_cell(record, object_key: str, field_key: str) -> str:
     return str(raw)
 
 
+def _extract_custom_export_cell(workspace, user, record: CustomRecord, field: CustomField) -> str:
+    values = record.values if isinstance(record.values, dict) else {}
+    raw = values.get(field.key)
+    if field.field_type == CustomField.TYPE_SCRIPT:
+        return ''
+    if field.field_type == CustomField.TYPE_CHECKBOX:
+        return 'true' if raw else 'false'
+    if field.field_type == CustomField.TYPE_RELATION:
+        if not raw:
+            return ''
+        from .custom_table_service import _resolve_target_record_summary
+
+        summary = _resolve_target_record_summary(
+            workspace, user, field.relation_target_object_key, int(raw)
+        )
+        return summary['label'] if summary else ''
+    if raw is None:
+        return ''
+    return str(raw)
+
+
 def export_crm_records_csv(user, workspace, raw_object_key: str) -> tuple[str, str, int]:
-    """Export all visible records for an enabled CRM object as UTF-8 CSV."""
+    """Export all visible records for an enabled CRM object or custom table as UTF-8 CSV."""
     object_key = _resolve_supported_object(workspace, raw_object_key)
     _ensure_export_access(user, workspace, object_key)
 
+    custom_table = _get_custom_table_for_csv(workspace, object_key)
+    _, plural_label = _csv_object_labels(object_key, custom_table)
     columns = _get_export_columns(user, workspace, object_key)
-    model_cls = CRM_MODELS_BY_KEY[object_key]
     vis_q = build_record_visibility_q(user, workspace)
-
-    qs = model_cls.objects.filter(workspace=workspace).filter(vis_q)
-    select_rel = _SELECT_RELATED_BY_OBJECT.get(object_key)
-    if select_rel:
-        qs = qs.select_related(*select_rel)
-    records = list(qs.order_by('id')[:MAX_CSV_EXPORT_ROWS])
 
     buf = io.StringIO()
     writer = csv.writer(buf)
     writer.writerow([col['label'] for col in columns])
-    for rec in records:
-        writer.writerow(
-            [
-                _sanitize_csv_cell(_extract_export_cell(rec, object_key, col['key']))
-                for col in columns
-            ]
+
+    if custom_table is not None:
+        fields_by_key = {cf.key: cf for cf in custom_table.fields.all()}
+        records = list(
+            CustomRecord.objects.filter(workspace=workspace, table=custom_table)
+            .filter(vis_q)
+            .order_by('id')[:MAX_CSV_EXPORT_ROWS]
         )
+        for rec in records:
+            writer.writerow(
+                [
+                    _sanitize_csv_cell(
+                        _extract_custom_export_cell(workspace, user, rec, fields_by_key[col['key']])
+                    )
+                    for col in columns
+                ]
+            )
+    else:
+        model_cls = CRM_MODELS_BY_KEY[object_key]
+        qs = model_cls.objects.filter(workspace=workspace).filter(vis_q)
+        select_rel = _SELECT_RELATED_BY_OBJECT.get(object_key)
+        if select_rel:
+            qs = qs.select_related(*select_rel)
+        records = list(qs.order_by('id')[:MAX_CSV_EXPORT_ROWS])
+        for rec in records:
+            writer.writerow(
+                [
+                    _sanitize_csv_cell(_extract_export_cell(rec, object_key, col['key']))
+                    for col in columns
+                ]
+            )
 
     record_audit_event(
         workspace=workspace,
         object_type=object_key,
         object_id='csv_export',
-        record_label=f'{OBJECTS_BY_KEY[object_key].plural_label} CSV export ({len(records)} rows)',
+        record_label=f'{plural_label} CSV export ({len(records)} rows)',
         action=AuditLog.ACTION_CREATE,
         field_name='csv_export',
         new_value={'exported_count': len(records)},

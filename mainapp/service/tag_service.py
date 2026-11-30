@@ -20,6 +20,8 @@ def _get_crm_helpers():
 
 
 def _record_display_label(record, object_key: str) -> str:
+    if hasattr(record, 'primary_label'):
+        return str(record.primary_label or f'{object_key} #{record.id}')[:255]
     field_name = PRIMARY_LABEL_FIELD_BY_OBJECT.get(object_key, '')
     val = getattr(record, field_name, '') if field_name else ''
     return str(val or f'{object_key} #{record.id}')[:255]
@@ -27,11 +29,19 @@ def _record_display_label(record, object_key: str) -> str:
 
 def _resolve_target_record(workspace, user, raw_object_key: str, record_id: int, *, required_action: str):
     CRM_MODELS_BY_KEY, ensure_object_permission, resolve_object_key = _get_crm_helpers()
-    object_key = resolve_object_key(raw_object_key)
+    object_key = resolve_object_key(raw_object_key, workspace=workspace)
     ensure_object_permission(user, workspace, object_key, required_action)
     model_cls = CRM_MODELS_BY_KEY.get(object_key)
     if model_cls is None:
-        raise CrmDomainError('CRM object not found.', status_code=404)
+        from ..models import CustomRecord, CustomTable
+
+        table = CustomTable.objects.filter(workspace=workspace, object_key=object_key).first()
+        if table is None:
+            raise CrmDomainError('CRM object not found.', status_code=404)
+        record = CustomRecord.objects.filter(workspace=workspace, table=table, id=record_id).first()
+        if record is None or not user_can_see_record(user, workspace, record):
+            raise CrmDomainError('Record not found.', status_code=404)
+        return object_key, record
     record = model_cls.objects.filter(workspace=workspace, id=record_id).first()
     if record is None or not user_can_see_record(user, workspace, record):
         raise CrmDomainError('Record not found.', status_code=404)

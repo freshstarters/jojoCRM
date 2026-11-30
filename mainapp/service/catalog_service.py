@@ -26,7 +26,7 @@ from ..catalog import (
     BusinessTypeDefinition,
     ObjectDefinition,
 )
-from ..models import AuditLog, WorkspacePack, WorkspaceTable
+from ..models import AuditLog, CustomTable, WorkspacePack, WorkspaceTable
 
 
 class CatalogError(Exception):
@@ -559,6 +559,18 @@ def _compute_workspace_catalog_summary(workspace) -> dict:
     core_count = sum(1 for key in ordered_enabled_keys if OBJECTS_BY_KEY[key].is_core)
     pack_count = len(ordered_enabled_keys) - core_count
     contact_label = (workspace.contact_label or 'Contact').strip() or 'Contact'
+    custom_tables = [
+        {
+            'id': tbl.id,
+            'object_key': tbl.object_key,
+            'name': tbl.name,
+            'plural_name': tbl.plural_name,
+            'description': tbl.description,
+            'code_prefix': tbl.code_prefix,
+            'show_in_sidebar': bool(tbl.show_in_sidebar),
+        }
+        for tbl in CustomTable.objects.filter(workspace=workspace).order_by('name', 'id')
+    ]
 
     return {
         'business_type': workspace.business_type,
@@ -570,6 +582,7 @@ def _compute_workspace_catalog_summary(workspace) -> dict:
         'active_table_count': len(ordered_enabled_keys),
         'core_table_count': core_count,
         'pack_table_count': pack_count,
+        'custom_tables': custom_tables,
     }
 
 

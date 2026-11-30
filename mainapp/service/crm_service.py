@@ -20,6 +20,8 @@ from ..models import (
     Campaign,
     Contact,
     Contract,
+    CustomRecord,
+    CustomTable,
     CustomerSubscription,
     Deal,
     Invoice,
@@ -366,36 +368,53 @@ CRM_MODELS_BY_KEY = {
 }
 
 
-def resolve_object_key(raw_key: str) -> str:
-    """Resolve singular or plural S2.1 CRM object key or raise 404."""
+def resolve_object_key(raw_key: str, *, workspace=None) -> str:
+    """Resolve singular or plural S2.1 CRM object key (or workspace custom table) or raise 404."""
     normalized = (raw_key or '').strip().lower()
     canonical = OBJECT_KEY_ALIASES.get(normalized)
-    if canonical is None:
-        raise CrmDomainError('CRM object not found.', status_code=404)
-    return canonical
+    if canonical is not None:
+        return canonical
+    if workspace is not None and normalized:
+        custom_key = (
+            CustomTable.objects.filter(workspace=workspace, object_key=normalized)
+            .values_list('object_key', flat=True)
+            .first()
+        )
+        if custom_key is not None:
+            return custom_key
+    raise CrmDomainError('CRM object not found.', status_code=404)
 
 
 def ensure_object_table_enabled(workspace, object_key: str) -> None:
     """Ensure the requested CRM object table is active in this workspace."""
-    ensure_workspace_catalog(workspace)
-    is_enabled = WorkspaceTable.objects.filter(
-        workspace=workspace,
-        object_key=object_key,
-        is_enabled=True,
-    ).exists()
-    if not is_enabled:
-        label = OBJECTS_BY_KEY[object_key].label
-        raise CrmDomainError(
-            f'{label} table is not enabled in this workspace.',
-            status_code=404,
-        )
+    if object_key in OBJECTS_BY_KEY:
+        ensure_workspace_catalog(workspace)
+        is_enabled = WorkspaceTable.objects.filter(
+            workspace=workspace,
+            object_key=object_key,
+            is_enabled=True,
+        ).exists()
+        if not is_enabled:
+            label = OBJECTS_BY_KEY[object_key].label
+            raise CrmDomainError(
+                f'{label} table is not enabled in this workspace.',
+                status_code=404,
+            )
+        return
+    if CustomTable.objects.filter(workspace=workspace, object_key=object_key).exists():
+        return
+    raise CrmDomainError('CRM object not found.', status_code=404)
 
 
 def ensure_object_permission(user, workspace, object_key: str, action: str) -> None:
     """Enforce table enablement first, then caller role CRUD permission."""
     ensure_object_table_enabled(workspace, object_key)
     if not user_has_object_right(user, workspace, object_key, action):
-        label = OBJECTS_BY_KEY[object_key].label
+        if object_key in OBJECTS_BY_KEY:
+            label = OBJECTS_BY_KEY[object_key].label
+        else:
+            tbl = CustomTable.objects.filter(workspace=workspace, object_key=object_key).first()
+            label = tbl.plural_name if tbl else object_key
         raise CrmDomainError(
             f'Your role does not have {action} permission for {label}.',
             status_code=403,
@@ -981,8 +1000,15 @@ def _resolve_activity_target(workspace, user, target_type_raw, target_id_raw):
     """Validate an Activity target record inside the same workspace and caller visibility."""
     if not isinstance(target_type_raw, str) or not target_type_raw.strip():
         raise CrmDomainError('target_object_type is required for an Activity.', status_code=400)
-    normalized_type = OBJECT_KEY_ALIASES.get(target_type_raw.strip().lower())
-    if normalized_type is None or normalized_type not in Activity.VALID_TARGET_OBJECTS:
+    raw_lower = target_type_raw.strip().lower()
+    normalized_type = OBJECT_KEY_ALIASES.get(raw_lower)
+    custom_table = None
+    if normalized_type is None:
+        custom_table = CustomTable.objects.filter(workspace=workspace, object_key=raw_lower).first()
+        if custom_table is not None:
+            normalized_type = custom_table.object_key
+
+    if normalized_type is None or (custom_table is None and normalized_type not in Activity.VALID_TARGET_OBJECTS):
         raise CrmDomainError(
             f'Activity target_object_type must be one of: {", ".join(Activity.VALID_TARGET_OBJECTS)}.',
             status_code=400,
@@ -990,8 +1016,9 @@ def _resolve_activity_target(workspace, user, target_type_raw, target_id_raw):
 
     ensure_object_table_enabled(workspace, normalized_type)
     if not user_has_object_right(user, workspace, normalized_type, 'read'):
+        label = custom_table.name if custom_table else OBJECTS_BY_KEY[normalized_type].label
         raise CrmDomainError(
-            f'Your role does not have read permission for {OBJECTS_BY_KEY[normalized_type].label}.',
+            f'Your role does not have read permission for {label}.',
             status_code=403,
         )
 
@@ -999,12 +1026,19 @@ def _resolve_activity_target(workspace, user, target_type_raw, target_id_raw):
     if target_id is None:
         raise CrmDomainError('target_object_id is required for an Activity.', status_code=400)
 
-    target_model = CRM_MODELS_BY_KEY[normalized_type]
-    target_record = (
-        target_model.objects.filter(workspace=workspace, id=target_id)
-        .filter(build_record_visibility_q(user, workspace))
-        .first()
-    )
+    if custom_table is not None:
+        target_record = (
+            CustomRecord.objects.filter(workspace=workspace, table=custom_table, id=target_id)
+            .filter(build_record_visibility_q(user, workspace))
+            .first()
+        )
+    else:
+        target_model = CRM_MODELS_BY_KEY[normalized_type]
+        target_record = (
+            target_model.objects.filter(workspace=workspace, id=target_id)
+            .filter(build_record_visibility_q(user, workspace))
+            .first()
+        )
     if target_record is None:
         raise CrmDomainError('Target record not found in this workspace.', status_code=404)
 
@@ -5606,6 +5640,10 @@ def delete_crm_record(workspace, user, object_key: str, record_id: int) -> dict:
                     'Cannot delete a converted lead. Converted leads remain on record.',
                     status_code=409,
                 )
+
+        from .custom_table_service import handle_target_record_deletion
+
+        handle_target_record_deletion(workspace, object_key, record.id)
 
         record_label = get_record_label(record, object_key)
         deleted_id = record.id
