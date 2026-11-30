@@ -52,7 +52,14 @@ def workspace_dashboard_view(request, slug: str):
     user, workspace, error_response = require_workspace_member(request, slug)
     if error_response is not None:
         return error_response
-    bundle = get_cached_dashboard_summary_bundle(workspace, user)
+    period = request.GET.get('period') or 'all_time'
+    pipeline_id = request.GET.get('pipeline_id')
+    bundle = get_cached_dashboard_summary_bundle(
+        workspace,
+        user,
+        period=period,
+        pipeline_id=pipeline_id,
+    )
     return build_cached_json_response(
         request,
         body_text=bundle['body_text'],

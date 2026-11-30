@@ -66,6 +66,11 @@ from .views.inventory_views import (
     workspace_warehouse_detail_view,
     workspace_warehouses_view,
 )
+from .views.layout_views import (
+    workspace_dashboard_default_layout_view,
+    workspace_dashboard_layout_view,
+    workspace_record_layout_view,
+)
 from .views.crm_views import (
     workspace_crm_options_view,
     workspace_dashboard_view,
@@ -654,4 +659,19 @@ urlpatterns = [
         name='workspace_table_detail',
     ),
     path('workspaces/<slug:slug>/audit/', workspace_audit_view, name='workspace_audit'),
+    path(
+        'workspaces/<slug:slug>/layouts/dashboard/',
+        workspace_dashboard_layout_view,
+        name='workspace_dashboard_layout',
+    ),
+    path(
+        'workspaces/<slug:slug>/layouts/dashboard/default/',
+        workspace_dashboard_default_layout_view,
+        name='workspace_dashboard_default_layout',
+    ),
+    path(
+        'workspaces/<slug:slug>/layouts/records/<str:object_key>/',
+        workspace_record_layout_view,
+        name='workspace_record_layout',
+    ),
 ]
