@@ -405,6 +405,15 @@ class SavedViewsAndBulkActionTests(TestCase):
         cmd_ids = [c["id"] for c in owner_cmd_search.json()["commands"]]
         self.assertIn("nav_dashboard", cmd_ids)
         self.assertIn("nav_deals_board", cmd_ids)
+        deals_board_cmd = next(c for c in owner_cmd_search.json()["commands"] if c["id"] == "nav_deals_board")
+        self.assertEqual(deals_board_cmd["subtab"], "kanban")
+
+        owner_act_search = owner_client.get(
+            f"/api/v1/workspaces/{workspace.slug}/search/?q=activities"
+        )
+        self.assertEqual(owner_act_search.status_code, 200, owner_act_search.content)
+        act_cmd_ids = [c["id"] for c in owner_act_search.json()["commands"]]
+        self.assertIn("nav_activities", act_cmd_ids)
 
         owner_audit_search = owner_client.get(
             f"/api/v1/workspaces/{workspace.slug}/search/?q=audit"
