@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import transaction
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, F, Q, Sum
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 
@@ -24,6 +24,7 @@ from ..models import (
     CustomTable,
     CustomerSubscription,
     Deal,
+    InventoryStock,
     Invoice,
     InvoiceStatus,
     Job,
@@ -1375,6 +1376,7 @@ def get_lead_conversion_capability(user, workspace) -> dict:
 
 def _resolve_target_record_label(workspace, target_type: str, target_id: int, *, user=None) -> str:
     model_cls = CRM_MODELS_BY_KEY.get(target_type)
+    code = f'{RECORD_CODE_PREFIXES.get(target_type, target_type)}-{target_id}'
     if model_cls is None:
         return f'{target_type} #{target_id}'
     qs = model_cls.objects.filter(workspace=workspace, id=target_id)
@@ -1382,8 +1384,11 @@ def _resolve_target_record_label(workspace, target_type: str, target_id: int, *,
         qs = qs.filter(build_record_visibility_q(user, workspace))
     row = qs.first()
     if row is None:
-        return f'{RECORD_CODE_PREFIXES.get(target_type, target_type)}-{target_id}'
-    return _get_visible_record_label(row, target_type, user=user, workspace=workspace)
+        return code
+    label = _get_visible_record_label(row, target_type, user=user, workspace=workspace)
+    if label and label != code:
+        return f'{label} ({code})'
+    return code
 
 
 def _is_enabled_and_readable(user, workspace, object_key: str) -> bool:
@@ -6096,7 +6101,26 @@ def _build_dashboard_velocity_series(
     }
 
 
-def _build_deal_analytics(workspace, deal_qs, *, user=None) -> dict:
+def _normalize_dashboard_period(period: str | None) -> str:
+    norm = str(period or '').strip().lower()
+    if norm in ('this_month', 'quarter', 'ytd', 'all_time'):
+        return norm
+    return 'all_time'
+
+
+def _resolve_dashboard_period_start(period: str, now) -> datetime | None:
+    local_now = timezone.localtime(now)
+    if period == 'this_month':
+        return local_now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    if period == 'quarter':
+        quarter_month = ((local_now.month - 1) // 3) * 3 + 1
+        return local_now.replace(month=quarter_month, day=1, hour=0, minute=0, second=0, microsecond=0)
+    if period == 'ytd':
+        return local_now.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
+    return None
+
+
+def _build_deal_analytics(workspace, deal_qs, *, user=None, pipeline_id=None) -> dict:
     """Compute cycle velocity, win/loss reason breakdowns, and per-pipeline conversion funnels."""
     stage_visible = _is_field_visible(user, workspace, 'deal', 'stage')
     amount_visible = _is_field_visible(user, workspace, 'deal', 'amount')
@@ -6105,11 +6129,36 @@ def _build_deal_analytics(workspace, deal_qs, *, user=None) -> dict:
             'cycle_velocity': {'avg_days': None, 'closed_count': 0},
             'win_loss_reasons': {'won': [], 'lost': []},
             'pipeline_funnels': [],
+            'available_pipelines': [],
+            'selected_pipeline_id': None,
         }
 
-    # 1. Workspace-wide cycle velocity (created_at -> closed_at)
+    default_pipeline = ensure_workspace_pipeline(workspace, require_enabled=False)
+    pipelines = (
+        list(Pipeline.objects.filter(workspace=workspace).order_by('-is_default', 'id'))
+        if default_pipeline is not None
+        else []
+    )
+
+    scoped_pipeline_id = None
+    if pipeline_id is not None and str(pipeline_id).strip().lower() not in ('', 'all'):
+        try:
+            pid_int = int(pipeline_id)
+            if any(p.id == pid_int for p in pipelines):
+                scoped_pipeline_id = pid_int
+        except (TypeError, ValueError):
+            scoped_pipeline_id = None
+
+    analytics_deal_qs = deal_qs
+    if scoped_pipeline_id is not None:
+        if default_pipeline is not None and scoped_pipeline_id == default_pipeline.id:
+            analytics_deal_qs = deal_qs.filter(Q(pipeline_id=scoped_pipeline_id) | Q(pipeline_id__isnull=True))
+        else:
+            analytics_deal_qs = deal_qs.filter(pipeline_id=scoped_pipeline_id)
+
+    # 1. Pipeline-scoped cycle velocity (created_at -> closed_at)
     durations_days: list[float] = []
-    for created_at, closed_at in deal_qs.filter(closed_at__isnull=False).values_list(
+    for created_at, closed_at in analytics_deal_qs.filter(closed_at__isnull=False).values_list(
         'created_at', 'closed_at'
     ):
         if created_at and closed_at:
@@ -6125,7 +6174,7 @@ def _build_deal_analytics(workspace, deal_qs, *, user=None) -> dict:
     won_reasons_map: dict[str, dict] = {}
     lost_reasons_map: dict[str, dict] = {}
     closed_reason_rows = (
-        deal_qs.filter(
+        analytics_deal_qs.filter(
             Q(pipeline_stage__outcome__in=[PipelineStage.OUTCOME_WON, PipelineStage.OUTCOME_LOST])
             | Q(pipeline_stage__isnull=True, stage__iexact='won')
             | Q(pipeline_stage__isnull=True, stage__iexact='lost')
@@ -6160,12 +6209,6 @@ def _build_deal_analytics(workspace, deal_qs, *, user=None) -> dict:
         return items
 
     # 3. Per-pipeline cumulative conversion funnels
-    default_pipeline = ensure_workspace_pipeline(workspace, require_enabled=False)
-    pipelines = (
-        list(Pipeline.objects.filter(workspace=workspace).order_by('-is_default', 'id'))
-        if default_pipeline is not None
-        else []
-    )
     all_stages = (
         list(
             PipelineStage.objects.filter(workspace=workspace).order_by(
@@ -6277,25 +6320,46 @@ def _build_deal_analytics(workspace, deal_qs, *, user=None) -> dict:
             'steps': steps,
         })
 
+    available_pipelines = [
+        {
+            'id': p.id,
+            'name': p.name,
+            'is_default': bool(p.is_default),
+        }
+        for p in pipelines
+    ]
+
     return {
         'cycle_velocity': {
             'avg_days': avg_cycle_days,
             'closed_count': len(durations_days),
+            'pipeline_id': scoped_pipeline_id,
         },
         'win_loss_reasons': {
             'won': _format_reasons(won_reasons_map),
             'lost': _format_reasons(lost_reasons_map),
+            'pipeline_id': scoped_pipeline_id,
         },
         'pipeline_funnels': pipeline_funnels,
+        'available_pipelines': available_pipelines,
+        'selected_pipeline_id': scoped_pipeline_id,
     }
 
 
-def _compute_workspace_dashboard_summary(workspace, user) -> dict:
+def _compute_workspace_dashboard_summary(
+    workspace,
+    user,
+    *,
+    period: str = 'all_time',
+    pipeline_id=None,
+) -> dict:
     """Compute role-, visibility-, and pack-aware record counts, pipeline metrics, and bento widgets."""
     ensure_workspace_catalog(workspace)
     vis_q = build_record_visibility_q(user, workspace)
     now = timezone.now()
     today = timezone.localdate(now)
+    norm_period = _normalize_dashboard_period(period)
+    period_start = _resolve_dashboard_period_start(norm_period, now)
     enabled_keys = set(
         WorkspaceTable.objects.filter(workspace=workspace, is_enabled=True)
         .values_list('object_key', flat=True)
@@ -6376,14 +6440,25 @@ def _compute_workspace_dashboard_summary(workspace, user) -> dict:
     deal_summary = None
     active_deals: list[dict] = []
     deal_qs = None
+    period_deal_qs = None
     if 'deal' in readable_object_keys:
         deal_qs = Deal.objects.filter(workspace=workspace).filter(vis_q)
-        stage_summary = _build_deal_stage_summary(workspace, deal_qs, user=user)
-        deal_analytics = _build_deal_analytics(workspace, deal_qs, user=user)
+        period_deal_qs = (
+            deal_qs.filter(created_at__gte=period_start)
+            if period_start is not None
+            else deal_qs
+        )
+        stage_summary = _build_deal_stage_summary(workspace, period_deal_qs, user=user)
+        deal_analytics = _build_deal_analytics(
+            workspace,
+            period_deal_qs,
+            user=user,
+            pipeline_id=pipeline_id,
+        )
         won_count = stage_summary.get('won_count') or 0
         lost_count = stage_summary.get('lost_count') or 0
         closed_count = won_count + lost_count
-        total_deal_count = counts_by_object.get('deal', 0)
+        total_deal_count = period_deal_qs.count() if period_start is not None else counts_by_object.get('deal', 0)
         open_deal_count = stage_summary.get('open_count')
         if open_deal_count is None:
             open_deal_count = max(0, total_deal_count - closed_count)
@@ -6433,9 +6508,15 @@ def _compute_workspace_dashboard_summary(workspace, user) -> dict:
     task_summary = None
     activity_breakdown = None
     activity_qs = None
+    period_activity_qs = None
     if 'activity' in readable_object_keys:
         activity_qs = Activity.objects.filter(workspace=workspace).filter(vis_q)
-        type_rows = activity_qs.values('activity_type').annotate(cnt=Count('id'))
+        period_activity_qs = (
+            activity_qs.filter(created_at__gte=period_start)
+            if period_start is not None
+            else activity_qs
+        )
+        type_rows = period_activity_qs.values('activity_type').annotate(cnt=Count('id'))
         counts_by_type = {'note': 0, 'task': 0, 'call': 0, 'meeting': 0}
         for row in type_rows:
             t_key = row['activity_type']
@@ -6601,12 +6682,12 @@ def _compute_workspace_dashboard_summary(workspace, user) -> dict:
 
     ghana_hubs = _build_dashboard_ghana_hubs(workspace, user, vis_q, readable_object_keys)
     velocity_series = _build_dashboard_velocity_series(
-        deals_qs=deal_qs,
+        deals_qs=period_deal_qs if period_deal_qs is not None else deal_qs,
         deal_readable='deal' in readable_object_keys,
         amount_visible=_is_field_visible(user, workspace, 'deal', 'amount'),
         visit_qs=visit_qs,
         appointment_qs=appointment_qs,
-        activity_qs=activity_qs,
+        activity_qs=period_activity_qs if period_activity_qs is not None else activity_qs,
         today=today,
     )
 
@@ -6721,6 +6802,42 @@ def _compute_workspace_dashboard_summary(workspace, user) -> dict:
     recent_candidates.sort(key=lambda item: (item[0], item[1]['id']), reverse=True)
     recent_records = [item[1] for item in recent_candidates[:8]]
 
+    inventory_summary = None
+    if 'product' in readable_object_keys:
+        prod_qs = Product.objects.filter(
+            workspace=workspace,
+            is_active=True,
+        ).filter(vis_q)
+        prod_sku_vis = _is_field_visible(user, workspace, 'product', 'sku')
+        stock_rows = list(
+            InventoryStock.objects.filter(workspace=workspace, product__in=prod_qs)
+            .select_related('product', 'warehouse')
+            .order_by('quantity_on_hand', 'id')
+        )
+        low_stock_items: list[dict] = []
+        seen_prod_ids: set[int] = set()
+        for stock in stock_rows:
+            threshold = stock.reorder_level if stock.reorder_level is not None else Decimal('0.00')
+            if threshold > Decimal('0.00') and stock.quantity_on_hand <= threshold:
+                seen_prod_ids.add(stock.product_id)
+                if len(low_stock_items) < 6:
+                    item = {
+                        'product_id': stock.product_id,
+                        'record_code': f'{RECORD_CODE_PREFIXES["product"]}-{stock.product_id}',
+                        'name': _get_visible_record_label(stock.product, 'product', user=user, workspace=workspace),
+                        'warehouse_name': stock.warehouse.name if stock.warehouse_id else 'Default',
+                        'quantity_on_hand': f'{stock.quantity_on_hand:.2f}',
+                        'reorder_level': f'{threshold:.2f}',
+                    }
+                    if prod_sku_vis and stock.product.sku:
+                        item['sku'] = stock.product.sku
+                    low_stock_items.append(item)
+        inventory_summary = {
+            'tracked_product_count': prod_qs.count(),
+            'low_stock_count': len(seen_prod_ids),
+            'low_stock_items': low_stock_items,
+        }
+
     invoice_summary = None
     if 'invoice' in readable_object_keys:
         inv_qs = Invoice.objects.filter(workspace=workspace).filter(vis_q)
@@ -6733,18 +6850,55 @@ def _compute_workspace_dashboard_summary(workspace, user) -> dict:
             total_invoiced=Sum('total_amount'),
             total_collected=Sum('amount_paid'),
         )
+        period_inv_qs = (
+            inv_qs.filter(created_at__gte=period_start)
+            if period_start is not None
+            else inv_qs
+        )
+        period_rec_agg = period_inv_qs.filter(receivable_q).aggregate(
+            total_invoiced=Sum('total_amount'),
+            total_collected=Sum('amount_paid'),
+        )
         all_agg = inv_qs.aggregate(total_invoiced=Sum('total_amount'))
         inv_total_vis = _is_field_visible(user, workspace, 'invoice', 'total_amount')
         inv_status_vis = _is_field_visible(user, workspace, 'invoice', 'status')
         inv_due_vis = _is_field_visible(user, workspace, 'invoice', 'due_date')
+        inv_acc_vis = _is_field_visible(user, workspace, 'invoice', 'account')
         inv_tot = rec_agg['total_invoiced'] or Decimal('0.00')
         inv_paid = rec_agg['total_collected'] or Decimal('0.00')
+        p_inv_tot = period_rec_agg['total_invoiced'] or Decimal('0.00')
+        p_inv_paid = period_rec_agg['total_collected'] or Decimal('0.00')
         all_tot = all_agg['total_invoiced'] or Decimal('0.00')
+
+        open_receivables_qs = inv_qs.filter(receivable_q).filter(
+            total_amount__gt=F('amount_paid'),
+        ).select_related('account', 'invoice_status').order_by('due_date', '-updated_at', '-id')
+        top_receivables: list[dict] = []
+        for inv in open_receivables_qs[:5]:
+            row = {
+                'id': inv.id,
+                'record_code': f'{RECORD_CODE_PREFIXES["invoice"]}-{inv.id}',
+                'display_label': _get_visible_record_label(inv, 'invoice', user=user, workspace=workspace),
+            }
+            if inv_acc_vis and inv.account_id and inv.account and user_can_see_record(user, workspace, inv.account):
+                row['account_name'] = _get_visible_record_label(inv.account, 'account', user=user, workspace=workspace)
+            if inv_status_vis:
+                row['status'] = inv.status
+            if inv_due_vis and inv.due_date:
+                row['due_date'] = inv.due_date.isoformat()
+                row['is_overdue'] = bool(inv.due_date < today)
+            if inv_total_vis:
+                balance = max(Decimal('0.00'), (inv.total_amount or Decimal('0.00')) - (inv.amount_paid or Decimal('0.00')))
+                row['balance_due'] = f'{balance:.2f}'
+            top_receivables.append(row)
+
         invoice_summary = {
             'total_count': counts_by_object.get('invoice', 0),
             'total_invoiced': f'{inv_tot:.2f}' if inv_total_vis else None,
             'total_collected': f'{inv_paid:.2f}' if inv_total_vis else None,
             'total_outstanding': f'{max(Decimal("0.00"), inv_tot - inv_paid):.2f}' if inv_total_vis else None,
+            'period_invoiced': f'{p_inv_tot:.2f}' if inv_total_vis else None,
+            'period_collected': f'{p_inv_paid:.2f}' if inv_total_vis else None,
             'all_total_invoiced': f'{all_tot:.2f}' if inv_total_vis else None,
             'overdue_count': (
                 inv_qs.filter(
@@ -6757,15 +6911,19 @@ def _compute_workspace_dashboard_summary(workspace, user) -> dict:
                 if (inv_due_vis and inv_status_vis)
                 else 0
             ),
+            'top_receivables': top_receivables,
         }
 
     return {
+        'period': norm_period,
+        'pipeline_id': deal_summary.get('selected_pipeline_id') if deal_summary else None,
         'total_records': total_records,
         'counts_by_object': counts_by_object,
         'readable_object_keys': readable_object_keys,
         'open_counts': open_counts,
         'deal_summary': deal_summary,
         'invoice_summary': invoice_summary,
+        'inventory_summary': inventory_summary,
         'task_summary': task_summary,
         'activity_breakdown': activity_breakdown,
         'active_deals': active_deals,
@@ -6779,21 +6937,48 @@ def _compute_workspace_dashboard_summary(workspace, user) -> dict:
     }
 
 
-def get_cached_dashboard_summary_bundle(workspace, user) -> dict:
+def get_cached_dashboard_summary_bundle(
+    workspace,
+    user,
+    *,
+    period: str = 'all_time',
+    pipeline_id=None,
+) -> dict:
     """Return cached dashboard summary with serialized JSON text and ETag, isolated by workspace and caller."""
+    norm_period = _normalize_dashboard_period(period)
+    norm_pid = str(pipeline_id or 'all').strip() or 'all'
     caller_scope = build_caller_cache_scope(user, workspace)
+    suffix = f'dashboard:{caller_scope}:p={norm_period}:pl={norm_pid}'
     return get_or_set_workspace_cache_bundle(
         workspace.id,
         domains=(DOMAIN_CATALOG, DOMAIN_RECORDS, DOMAIN_ROLES, DOMAIN_MEMBERS),
-        key_suffix=f'dashboard:{caller_scope}',
-        scope=f'dashboard:{caller_scope}',
-        loader=lambda: _compute_workspace_dashboard_summary(workspace, user),
+        key_suffix=suffix,
+        scope=suffix,
+        loader=lambda: _compute_workspace_dashboard_summary(
+            workspace,
+            user,
+            period=norm_period,
+            pipeline_id=pipeline_id,
+        ),
     )
 
 
-def get_workspace_dashboard_summary(workspace, user) -> dict:
+def get_workspace_dashboard_summary(
+    workspace,
+    user,
+    *,
+    period: str = 'all_time',
+    pipeline_id=None,
+) -> dict:
     """Return role-, visibility-, and pack-aware record counts, pipeline metrics, and recent records."""
-    return dict(get_cached_dashboard_summary_bundle(workspace, user)['payload'])
+    return dict(
+        get_cached_dashboard_summary_bundle(
+            workspace,
+            user,
+            period=period,
+            pipeline_id=pipeline_id,
+        )['payload']
+    )
 
 
 def get_deals_board(

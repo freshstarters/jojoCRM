@@ -20,6 +20,7 @@ from ..models import (
     AuditLog,
     Campaign,
     Contact,
+    DashboardLayout,
     Deal,
     Job,
     Lead,
@@ -38,6 +39,7 @@ from ..models import (
 from .audit_service import record_audit_event
 from .cache_service import ALL_WORKSPACE_DOMAINS, invalidate_workspace_cache
 from .catalog_service import ensure_workspace_catalog, initialize_workspace_catalog
+from .layout_service import get_default_dashboard_widgets
 from .pipeline_service import ensure_workspace_pipeline, get_ordered_pipeline_stages
 from .role_service import (
     FIELD_RIGHT_HIDDEN,
@@ -1706,6 +1708,14 @@ def _seed_one_workspace(
                         str(k): int(v) for k, v in result.items()
                     }
 
+            if not DashboardLayout.objects.filter(workspace=workspace, user__isnull=True).exists():
+                DashboardLayout.objects.create(
+                    workspace=workspace,
+                    user=None,
+                    widgets=get_default_dashboard_widgets(workspace),
+                    updated_by=owner,
+                )
+
         invalidate_workspace_cache(workspace.id, domains=ALL_WORKSPACE_DOMAINS)
 
         counts = {
@@ -1723,6 +1733,7 @@ def _seed_one_workspace(
             'tags': Tag.objects.filter(workspace=workspace).count(),
             'record_tags': RecordTag.objects.filter(workspace=workspace).count(),
             'saved_views': SavedView.objects.filter(workspace=workspace).count(),
+            'dashboard_layouts': DashboardLayout.objects.filter(workspace=workspace).count(),
             'activities': Activity.objects.filter(workspace=workspace).count(),
             'audit_logs': AuditLog.objects.filter(workspace=workspace).count(),
         }
