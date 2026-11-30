@@ -50,6 +50,7 @@ from .custom_tables import (
     CustomRecord,
     CustomRecordRelation,
     CustomTable,
+    ScriptAllowedUrl,
 )
 
 __all__ = [
@@ -85,6 +86,7 @@ __all__ = [
     'RecordTag',
     'Role',
     'SavedView',
+    'ScriptAllowedUrl',
     'StockTransfer',
     'Tag',
     'Ticket',

@@ -175,6 +175,7 @@ class CustomRecord(WorkspaceRecordBase):
         related_name='records',
     )
     values = models.JSONField(default=dict, blank=True)
+    script_meta = models.JSONField(default=dict, blank=True)
     primary_label = models.CharField(max_length=255, blank=True, default='', db_index=True)
 
     class Meta:
@@ -239,3 +240,39 @@ class CustomRecordRelation(models.Model):
             f"{self.source_record_id}.{self.field_id} -> "
             f"{self.target_object_type}:{self.target_object_id}"
         )
+
+
+class ScriptAllowedUrl(models.Model):
+    """Owner-managed HTTPS URL allowlist entries for workspace script execution."""
+
+    workspace = models.ForeignKey(
+        'mainapp.Workspace',
+        on_delete=models.CASCADE,
+        related_name='script_allowed_urls',
+    )
+    url_prefix = models.CharField(max_length=512)
+    description = models.CharField(max_length=200, blank=True, default='')
+    created_by = models.ForeignKey(
+        'mainapp.User',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='created_script_allowed_urls',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['url_prefix', 'id']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['workspace', 'url_prefix'],
+                name='unique_script_allowed_url_per_workspace',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['workspace', 'url_prefix'], name='sau_ws_url_idx'),
+        ]
+
+    def __str__(self):
+        return f"{self.workspace_id}:{self.url_prefix}"
