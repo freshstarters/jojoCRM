@@ -14,7 +14,7 @@ Tenant-created custom tables let authorized workspace roles extend jojoCRM beyon
   - `single_select` (validated option list)
   - `checkbox` (boolean)
   - `relation` (many-to-one pointer to any enabled starter/pack object or another workspace custom table, with configurable `restrict` [Block delete] or `set_null` [Clear reference] on-delete policy)
-  - `script` (schema metadata gated on the `scripts` role switch; execution activates in `S5.2`)
+  - `script` (sandboxed 1-second computed & read/write fields gated on the `scripts` role switch; see `docs/SCRIPT_SANDBOX.md`)
   - *Many-to-many is intentionally not offered; model many-to-many links using a third custom table with two many-to-one relation fields.*
 - **Platform Parity**: Custom table records (`CustomRecord`) inherit `WorkspaceRecordBase` ownership and sharing (`workspace`, `role`, `owner`), `RecordTag` tagging, `FileAttachment` uploads, `Activity` timelines, `AuditLog` change history, `SavedView` views, `bulk-action` updates/deletes, `CSV` import/export, and Global Search (`⌘K`).
 
