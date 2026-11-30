@@ -78,6 +78,11 @@ from .views.crm_views import (
     workspace_record_detail_view,
 )
 from .views.search_views import workspace_search_view
+from .views.script_views import (
+    workspace_custom_table_scripts_run_view,
+    workspace_script_allowlist_detail_view,
+    workspace_script_allowlist_view,
+)
 from .views.subscription_views import (
     workspace_customer_subscription_detail_view,
     workspace_customer_subscription_generate_invoice_view,
@@ -627,6 +632,21 @@ urlpatterns = [
         'workspaces/<slug:slug>/custom-tables/<str:table_key>/fields/<int:field_id>/',
         workspace_custom_table_field_detail_view,
         name='workspace_custom_table_field_detail',
+    ),
+    path(
+        'workspaces/<slug:slug>/custom-tables/<str:table_key>/scripts/run/',
+        workspace_custom_table_scripts_run_view,
+        name='workspace_custom_table_scripts_run',
+    ),
+    path(
+        'workspaces/<slug:slug>/scripts/allowlist/',
+        workspace_script_allowlist_view,
+        name='workspace_script_allowlist',
+    ),
+    path(
+        'workspaces/<slug:slug>/scripts/allowlist/<int:entry_id>/',
+        workspace_script_allowlist_detail_view,
+        name='workspace_script_allowlist_detail',
     ),
     path(
         'workspaces/<slug:slug>/tables/<str:object_key>/',
