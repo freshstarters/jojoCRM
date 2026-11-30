@@ -56,5 +56,5 @@ S4.5 introduces persistent list views, server-side sorting, multi-row bulk actio
 ## Global Search Commands & Quick-Create
 
 - `GET /api/v1/workspaces/<slug>/search/?q=...` returns:
-  - `commands`: permission-aware quick-navigation shortcuts (e.g., Dashboard, Deals Board, Audit Log).
+  - `commands`: permission-aware quick-navigation shortcuts (e.g., Dashboard, Deals Board with `subtab: "kanban"`, Activities, and Audit Log).
   - `quick_create`: when `results` is empty and `q` is non-empty, creatable objects pre-filled with `q` (auto-detected as `email`, `phone`, or `name`/`title`).

@@ -150,7 +150,7 @@ Where the pack includes Lead and Deal, converting a lead creates an Account, a C
 
 ### Deals
 
-Where the pack includes Deal, a Deal belongs to a pipeline of ordered stages. A new workspace with Deal starts with one pipeline: New, Qualified, Proposal, Won, Lost. The tenant can create, rename, switch, set default, and remove sales pipelines, and can edit stages with configurable color tones and swatches plus stage outcome categories (`Open`, `Won`, `Lost`) with optional close reason, closed date, stage-to-stage conversion funnel metrics, cycle velocity, and win/loss reason analytics. Deals are also shown as a kanban on stage, and when Invoice, Contract, or Job is enabled, a user can create a pre-filled Draft Invoice, Contract, or Job directly from a Deal.
+Where the pack includes Deal, a Deal belongs to a pipeline of ordered stages. A new workspace with Deal starts with one pipeline: New, Qualified, Proposal, Won, Lost. The tenant can create, rename, switch, set default, and remove sales pipelines, and can edit stages with configurable color tones and swatches plus stage outcome categories (`Open`, `Won`, `Lost`) with optional close reason, closed date, stage-to-stage conversion funnel metrics, cycle velocity, and win/loss reason analytics (filterable per pipeline or across all pipelines on the dashboard). Deals are also shown as a kanban on stage, and when Invoice, Contract, or Job is enabled, a user can create a pre-filled Draft Invoice, Contract, or Job directly from a Deal.
 
 ### Tickets
 
@@ -204,7 +204,7 @@ A transfer record moves quantity from one warehouse to another. Both sides of th
 
 ## Campaigns, mail, and SMS
 
-Where the pack includes Campaign, a campaign has one channel: email, SMS, or phone-call tasks. A phone-call campaign creates call activities for the campaign owner. SMS to a Lead requires the Lead object. Contacts can receive SMS in every workspace.
+Where the pack includes Campaign, a campaign has one channel: email, SMS, or phone-call tasks. A phone-call campaign creates call activities for the campaign owner. SMS to a Lead requires the Lead object. Contacts can receive SMS in every workspace. Users can enroll selected Contacts or Leads into a Campaign directly from list views and saved views via a bulk action.
 
 ### Email
 
@@ -231,7 +231,7 @@ Where connected by the workspace, jojoCRM integrates Meta's WhatsApp Business Cl
 
 ### Tables and fields
 
-A tenant can create tables and fields. Field types are text, long text, number, date, single-select, checkbox, many-to-one relation, and script.
+A tenant can create tables and fields. Field types are text, long text, number, date, single-select, checkbox, many-to-one relation, and script. Tenant-created tables inherit the same role, sharing, search, file, tag, saved-view, bulk-action, and CSV import/export rules as starter objects.
 
 ### Scripts
 
@@ -265,9 +265,9 @@ The layout builder lets a tenant rearrange a fixed set of surfaces:
 
 - A home dashboard of widgets supporting period filtering (`This Month`, `Quarter`, `YTD`, `All Time`), quick follow-up To-Do creation/completion, and per-user drag-and-drop dashboard card/box reordering (available to all signed-in users by default with reset-to-default, while workspace default layouts and record-page section/field schemas require the `theme-and-layouts` switch). Widget types are number, chart, and list. Each widget is bound to an object and filters.
 - Record pages as ordered sections and fields, with a per-record audit change history section inside the record inspector drawer.
-- Lists with chosen columns, filters, sort, saved views, permission-checked audited bulk row actions (stage/status updates, assignment, tagging, and delete), and CSV import column-mapping preview with structured row-level error reporting.
+- Lists with chosen columns, filters, sort, saved views (including unsaved-change dirty indicators, inline rename, and Save as Copy), permission-checked audited bulk row actions (stage/status updates, assignment, tagging, and delete), and CSV import column-mapping preview with structured row-level error reporting.
 - A deal kanban on pipeline stage, where the pack includes Deal.
-- A cross-record Activities view for filtering workspace tasks, calls, meetings, and notes across parent records, plus a Day/Week agenda toggle on Appointments and Visits where enabled.
+- A cross-record Activities view for filtering workspace tasks, calls, meetings, and notes across parent records (displaying human-readable parent record labels/codes within caller field rights), plus a Day/Week agenda toggle on Appointments and Visits where enabled.
 - Global search across the objects the workspace has—including permission-aware quick-navigation commands and zero-match quick-create shortcuts pre-filled from the search query—plus searchable/paginated relation pickers when workspaces hold more than 250 linkable records.
 
 Navigating between workspace panes and subtabs—and opening a record in the inspector drawer—preserves the active pane, subtab, and inspected record in the URL or session state so a browser refresh, shareable link, or history navigation returns to that view. Select dropdowns and date/date-time inputs use consistent custom overlay controls (`Select`, `DatePicker`, `DateTimePicker`) rather than browser-default pickers. Record lists, global search results, and the audit history drawer paginate results so large workspaces remain responsive, and the workspace audit drawer filters by actor kind, object type, action, and search query.
@@ -311,7 +311,7 @@ jojoCRM charges the workspace through Paystack, in GHS. The price is per active 
 
 A 60-day trial requires a card authorization at signup. One trial is allowed per email address. The first subscription charge is on day 60. A card renews on its own. Mobile money on MTN, Telecel, or AirtelTigo buys a prepaid month or year and does not auto-renew, because that channel cannot charge a recurring subscription. Paystack does not retry a failed card charge.
 
-When a charge fails, or a prepaid period ends without a new payment, the workspace is unpaid. An unpaid workspace can sign in, view records, and export. It cannot create, edit, automate, send, run scripts, or run the agent.
+When a charge fails, or a prepaid period ends without a new payment, the workspace is unpaid. An unpaid workspace can sign in, view records, and export, displaying a persistent workspace read-only notice with a direct Billing link and disabled write/bulk controls. It cannot create, edit, automate, send, run scripts, or run the agent.
 
 Card numbers stay at Paystack. jojoCRM stores the subscription status only.
 

@@ -400,13 +400,14 @@ Unlocks the custom-table and script parts of acceptance 9, and the rest of accep
 
 Serves acceptance 9.
 
-A role with the right object rights can add a table and fields of type text, long text, number, date, single-select, checkbox, many-to-one relation, and script. A relation points many rows at one row. Many-to-many is done by creating a third table. Records in the new table follow the same role, sharing, search, file, and tag rules as starter records.
+A role with the right object rights can add a table and fields of type text, long text, number, date, single-select, checkbox, many-to-one relation, and script. A relation points many rows at one row. Many-to-many is done by creating a third table. Records in the new table follow the same role, sharing, search, file, tag, saved-view, bulk-action, and CSV import/export rules as starter records.
 
 The reviewer confirms:
 
 - A new table accepts a row with each non-script field type. The script type is proven in S5.2.
 - A many-to-one field can point at an Account, and many rows can point at that Account.
 - A many-to-many field type is not offered.
+- Saved views, bulk row actions, and CSV import/export work on the new custom table within caller permissions.
 
 ### S5.2 Script sandbox
 
@@ -425,13 +426,14 @@ The reviewer confirms:
 
 Serves acceptance 10.
 
-The home dashboard is a set of widgets of type number, chart, and list, supporting server-backed time-window period filtering (`This Month`, `Quarter`, `YTD`, `All Time`), plus baseline low-stock reorder and receivables widget presets on Inventory/Invoice-enabled packs. Every signed-in workspace user can drag-and-drop rearrange their own dashboard boxes/cards by default (saved per user with a reset-to-default control, falling back to the workspace default). A record page is ordered sections and fields. A user with the `theme-and-layouts` switch can define the workspace default dashboard widget layout and rearrange sections and fields on record pages. There is no free-form canvas and no custom HTML.
+The home dashboard is a set of widgets of type number, chart, and list, supporting server-backed time-window period filtering (`This Month`, `Quarter`, `YTD`, `All Time`), pipeline-scoped Cycle Velocity and Win/Loss Analytics (with an "All pipelines" option), plus baseline low-stock reorder and receivables widget presets on Inventory/Invoice-enabled packs. Every signed-in workspace user can drag-and-drop rearrange their own dashboard boxes/cards by default (saved per user with a reset-to-default control, falling back to the workspace default). A record page is ordered sections and fields. A user with the `theme-and-layouts` switch can define the workspace default dashboard widget layout and rearrange sections and fields on record pages. List views and cross-record surfaces also include human-readable parent record names/codes on the Activities list (within caller S2.4 field rights) and Saved View dirty-state ("Modified") indicators, inline rename, and "Save as Copy" controls. There is no free-form canvas and no custom HTML.
 
 The reviewer confirms:
 
-- Any workspace user can drag-and-drop reorder their Home Dashboard cards and reset to default without affecting other users, and adding/removing/reordering widgets as an authorized layout editor updates workspace defaults cleanly alongside switching `This Month`, `Quarter`, `YTD`, and `All Time`.
+- Any workspace user can drag-and-drop reorder their Home Dashboard cards and reset to default without affecting other users, and adding/removing/reordering widgets as an authorized layout editor updates workspace defaults cleanly alongside switching `This Month`, `Quarter`, `YTD`, and `All Time` and scoping Cycle Velocity / Win-Loss analytics by pipeline.
 - Reordering fields on a record page survives a reload.
 - A widget respects the viewer's sharing and hidden fields.
+- Cross-record Activities rows display visible parent record names/codes instead of raw IDs, and modifying an active or shared Saved View surfaces a dirty-state indicator with Save as Copy and inline rename.
 - Demo QA seeding (`seed_demo_data`) idempotently registers baseline custom widget layouts for demo tenants.
 
 ### S5.4 Theme tokens
@@ -504,10 +506,11 @@ The reviewer confirms:
 
 Serves acceptance 7.
 
-The campaign saved in S4.2 can now be sent. Email uses the sender's connected mailbox. SMS uses S6.3. A phone-call campaign creates one call Activity per member, assigned to the campaign owner, and does not send a message.
+The campaign saved in S4.2 can now be sent. Users can also enroll selected Contacts or Leads into a Campaign directly from list views and saved views via a permission-checked **Add to Campaign** bulk action. Email uses the sender's connected mailbox. SMS uses S6.3. A phone-call campaign creates one call Activity per member, assigned to the campaign owner, and does not send a message.
 
 The reviewer confirms:
 
+- Selected Contacts or Leads from a filtered list or saved view can be bulk-enrolled into a Campaign within caller permissions.
 - An email campaign logs an Activity for each member who is sent mail.
 - An SMS campaign uses the consent and wallet rules.
 - A call campaign creates call activities and no SMS or email.
@@ -653,13 +656,13 @@ The reviewer confirms:
 
 Serves acceptance 13.
 
-When a card charge fails, or a prepaid period ends without a new payment, the workspace is unpaid. People can still sign in, open records, and export. They cannot create, edit, automate, send, run scripts, or run the agent. A successful payment lifts that limit.
+When a card charge fails, or a prepaid period ends without a new payment, the workspace is unpaid. People can still sign in, open records, and export. A persistent workspace read-only banner (with a direct Billing CTA) is displayed and create/edit/bulk write controls are disabled in the UI, while the backend refuses create, edit, automate, send, script, and agent requests. A successful payment lifts that limit.
 
 The reviewer confirms:
 
-- An unpaid workspace still opens and still exports.
+- An unpaid workspace still opens and still exports, displaying the persistent read-only banner with disabled write/bulk buttons.
 - A create, an edit, a send, an automation, a script, and the agent are refused while it is unpaid.
-- A successful payment allows an edit again.
+- A successful payment lifts the read-only banner and allows an edit again.
 
 ### S8.3 Privacy and deletion
 

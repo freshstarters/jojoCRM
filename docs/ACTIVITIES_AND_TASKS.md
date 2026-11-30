@@ -23,7 +23,7 @@ The **Activities** pane (`activities`) provides a unified workspace view across 
   - `appointment` list supports `scheduled_from` and `scheduled_to` query parameters (when `scheduled_at` is visible).
   - `visit` list supports `date_from` and `date_to` query parameters (when `date` is visible).
 - **Frontend (`src/components/crm/ScheduleAgendaView.jsx`)**:
-  - `AppointmentsPane.jsx` and `VisitsPane.jsx` include a `List | Day | Week` `Subtabs` switcher.
+  - `AppointmentsPane.jsx` and `VisitsPane.jsx` include a `List | Day | Week` `Subtabs` switcher persisted in the URL subtab (`list` | `day` | `week`).
   - Displays visible scheduled slots chronologically in the user's timezone, with Prev/Today/Next navigation and a per-assignee load summary strip while omitting hidden fields.
 
 ## One-Click Renew Contract & Renew Policy
