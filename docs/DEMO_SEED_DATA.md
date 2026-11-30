@@ -84,6 +84,8 @@ Extensions run automatically in deterministic order during `seed_demo_data`:
  - Seeds workspace `Tags` (`VIP`, `Priority`, `Enterprise`, `Follow-up`, `Renewal`) and `RecordTag` assignments across all enabled CRM objects (`Account`, `Contact`, `Lead`, `Deal`, `Ticket`, `Job`, `Appointment`, `Visit`, `Product`, `Invoice`, `Contract`, `CustomerSubscription`, `Policy`, `Campaign`).
 6. **`sprint4_activities_views`** ([`mainapp/service/sprint4_seed_service.py`](../mainapp/service/sprint4_seed_service.py)):
  - Seeds same-day `Appointment` and `Visit` records for Day/Week Agenda views, cross-object `Activity` records across enabled Sprint 3/4 objects (never on `Campaign`), and both Owner-owned and Staff-owned personal + workspace-shared `SavedView` presets (with Owner defaults on `Deal` and `Ticket` when no default already exists, and hidden-field columns included to verify S2.4 stripping for restricted roles).
+7. **S5.3 Baseline Dashboard Layouts** ([`mainapp/service/demo_seed_service.py`](../mainapp/service/demo_seed_service.py)):
+ - Idempotently registers a workspace-default `DashboardLayout` (`user=None`) for each demo tenant using `get_default_dashboard_widgets(workspace)` (including `low_stock_reorder` and `receivables_summary` presets on Inventory/Invoicing-enabled packs).
 
 ## Sprint 3–5 Extension Hook
 

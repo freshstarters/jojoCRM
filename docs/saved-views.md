@@ -58,3 +58,9 @@ S4.5 introduces persistent list views, server-side sorting, multi-row bulk actio
 - `GET /api/v1/workspaces/<slug>/search/?q=...` returns:
   - `commands`: permission-aware quick-navigation shortcuts (e.g., Dashboard, Deals Board with `subtab: "kanban"`, Activities, and Audit Log).
   - `quick_create`: when `results` is empty and `q` is non-empty, creatable objects pre-filled with `q` (auto-detected as `email`, `phone`, or `name`/`title`).
+
+### S5.3 Saved View Controls
+
+- **Dirty-state (`Modified`) indicator**: When active filters, search query, sort order, or visible columns diverge from the active Saved View, `SavedViewBar` displays a `Modified` badge.
+- **Save as Copy**: Available whenever any Saved View is active (and highlighted on modified read-only shared views) to clone the current state into a new personal view.
+- **Inline Rename**: Editable active views expose an inline `Rename` control in `SavedViewBar` that persists via `PATCH /api/v1/workspaces/<slug>/views/<object_key>/<view_id>/`.
