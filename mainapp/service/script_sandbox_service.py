@@ -26,7 +26,13 @@ from ..models import (
     ScriptAllowedUrl,
 )
 from .audit_service import record_audit_event
-from .role_service import is_workspace_owner, user_has_role_switch
+from .role_service import (
+    FIELD_RIGHT_HIDDEN,
+    get_user_field_rights,
+    is_workspace_owner,
+    user_can_see_record,
+    user_has_role_switch,
+)
 
 SCRIPT_TIMEOUT_SECONDS = 1.0
 MAX_EXPRESSION_LENGTH = 4000
@@ -833,6 +839,12 @@ class ScriptExecutionContext:
         if len(args) != count:
             raise ScriptSandboxError(f'{name} requires {count} argument(s).')
 
+    def _is_field_hidden_for_user(self, object_key: str, field_key: str) -> bool:
+        if self.user is None:
+            return False
+        rights = get_user_field_rights(self.user, self.workspace, object_key)
+        return rights.get(field_key) == FIELD_RIGHT_HIDDEN
+
     def _set_self_field(self, field_key: str, value: Any) -> Any:
         key = field_key.strip()
         if key in BLOCKED_WRITE_SYSTEM_FIELDS:
@@ -904,6 +916,12 @@ class ScriptExecutionContext:
         target_record = qs.first()
         if target_record is None:
             return None
+        if self.user is not None:
+            if not user_can_see_record(self.user, self.workspace, target_record):
+                raise ScriptSandboxError('You do not have permission to access the related record.')
+            target_key = rel_field.relation_target_object_key
+            if self._is_field_hidden_for_user(target_key, target_field_key.strip()):
+                raise ScriptSandboxError(f'Field "{target_field_key.strip()}" is hidden for your role.')
         return self._read_model_field(target_record, target_table, target_field_key.strip())
 
     def _rollup_children(
@@ -935,7 +953,11 @@ class ScriptExecutionContext:
         if relation_field_key:
             links = links.filter(field__key=relation_field_key.strip())
 
-        child_records = [link.source_record for link in links]
+        child_records = [
+            link.source_record
+            for link in links
+            if self.user is None or user_can_see_record(self.user, self.workspace, link.source_record)
+        ]
         if agg == 'COUNT':
             return len(child_records)
 
@@ -972,6 +994,11 @@ class ScriptExecutionContext:
         target_record = qs.first()
         if target_record is None:
             raise ScriptSandboxError('Record not found in this workspace.')
+        if self.user is not None:
+            if not user_can_see_record(self.user, self.workspace, target_record):
+                raise ScriptSandboxError('Record not found in this workspace.')
+            if self._is_field_hidden_for_user(object_key.strip().lower(), field_key.strip()):
+                raise ScriptSandboxError(f'Field "{field_key.strip()}" is hidden for your role.')
         return self._read_model_field(target_record, target_table, field_key.strip())
 
     def _write_workspace_record_field(
@@ -992,6 +1019,12 @@ class ScriptExecutionContext:
         target_record = qs.first()
         if target_record is None:
             raise ScriptSandboxError('Record not found in this workspace.')
+        norm_obj_key = object_key.strip().lower()
+        if self.user is not None:
+            if not user_can_see_record(self.user, self.workspace, target_record):
+                raise ScriptSandboxError('Record not found in this workspace.')
+            if self._is_field_hidden_for_user(norm_obj_key, key):
+                raise ScriptSandboxError(f'Field "{key}" is hidden for your role.')
 
         safe_val = _json_safe_result(value)
 
@@ -1035,6 +1068,31 @@ class ScriptExecutionContext:
             return safe_val
 
         # Starter / pack CRM model write (non-relational scalar field only)
+        if norm_obj_key == 'policy':
+            from .crm_service import FORBIDDEN_POLICY_SENSITIVE_KEYS
+            if key.lower() in FORBIDDEN_POLICY_SENSITIVE_KEYS:
+                raise ScriptSandboxError(f'Field "{key}" is prohibited on Policy records.')
+        if norm_obj_key == 'invoice':
+            locked_invoice_fields = {
+                'total_amount',
+                'amount_paid',
+                'status',
+                'invoice_status',
+                'invoice_status_id',
+                'invoice_number',
+                'warehouse',
+                'warehouse_id',
+            }
+            inv_status = getattr(target_record, 'invoice_status', None)
+            is_draft = (
+                inv_status.category == 'draft'
+                if inv_status is not None
+                else str(getattr(target_record, 'status', '')).strip().lower() == 'draft'
+            )
+            if not is_draft and key in locked_invoice_fields:
+                raise ScriptSandboxError(
+                    f'Cannot modify "{key}" on a non-Draft invoice via script.'
+                )
         if not hasattr(target_record, key):
             raise ScriptSandboxError(f'Field "{key}" does not exist on {object_key}.')
         model_field = target_record._meta.get_field(key)

@@ -18,6 +18,7 @@ from ..models import (
     Role,
     SavedView,
     ScriptAllowedUrl,
+    User,
     UserAppearancePreference,
     WorkspaceRecordBase,
     WorkspaceTheme,
@@ -31,7 +32,7 @@ from .demo_seed_service import (
 from .layout_service import BUILTIN_RECORD_SECTIONS, get_default_dashboard_widgets
 from .role_service import normalize_role_object_rights
 from .script_sandbox_service import run_record_script_fields
-from .theme_service import THEME_PRESETS
+from .theme_service import THEME_PRESETS, build_demo_user_avatar_png
 
 EXTENSION_NAME = 'sprint5_platform_theme'
 
@@ -998,9 +999,20 @@ def _seed_themes(ctx: DemoSeedContext) -> dict[str, int]:
             },
         )
 
+    avatars_seeded = 0
+    now = timezone.now()
+    for member in User.objects.filter(workspace=ws):
+        if not member.avatar_bytes:
+            member.avatar_bytes = build_demo_user_avatar_png(member.email)
+            member.avatar_content_type = 'image/png'
+            member.avatar_updated_at = now
+            member.save(update_fields=['avatar_bytes', 'avatar_content_type', 'avatar_updated_at'])
+            avatars_seeded += 1
+
     return {
         'workspace_themes': 1 if theme_created else 0,
         'user_appearance_preferences': 1 if pref_created else 0,
+        'user_avatars': avatars_seeded,
     }
 
 

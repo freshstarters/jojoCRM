@@ -1,13 +1,16 @@
 """Service layer for S5.4 workspace theme tokens, presets, logos, and personal appearance."""
 
+import hashlib
 import os
 import re
+import struct
+import zlib
 
 from django.db import transaction
 from django.utils import timezone
 
 from ..helpers.crm_errors import CrmDomainError
-from ..models import AuditLog, UserAppearancePreference, WorkspaceTheme
+from ..models import AuditLog, User, UserAppearancePreference, WorkspaceTheme
 from .audit_service import record_audit_event
 from .cache_service import DOMAIN_CATALOG, DOMAIN_MEMBERS, invalidate_workspace_cache
 from .role_service import is_workspace_owner
@@ -535,3 +538,141 @@ def update_personal_appearance(workspace, user, payload: dict) -> dict:
     )
     invalidate_workspace_cache(workspace.id, domains=(DOMAIN_MEMBERS,))
     return serialize_theme_bundle(workspace, user)
+
+
+def build_user_avatar_url(user, *, workspace=None, is_self: bool = False) -> str | None:
+    """Return the avatar URL for a user when avatar_bytes is stored."""
+    if user is None or not getattr(user, 'avatar_bytes', None):
+        return None
+    ts = int(user.avatar_updated_at.timestamp()) if getattr(user, 'avatar_updated_at', None) else 0
+    if is_self or workspace is None:
+        return f'/api/v1/account/avatar/?v={ts}' if ts else '/api/v1/account/avatar/'
+    base = f'/api/v1/workspaces/{workspace.slug}/members/{user.id}/avatar/'
+    return f'{base}?v={ts}' if ts else base
+
+
+def upload_user_avatar(user, *, data: bytes) -> dict:
+    """Validate and store a PNG/JPEG/WEBP personal profile avatar (SVG rejected)."""
+    raw_bytes = bytes(data) if isinstance(data, (bytes, bytearray)) else b''
+    if not raw_bytes:
+        raise CrmDomainError('Avatar image file cannot be empty.', status_code=400)
+    if len(raw_bytes) > MAX_LOGO_SIZE_BYTES:
+        raise CrmDomainError('Avatar image exceeds the maximum allowed size of 2 MB.', status_code=400)
+
+    detected_mime = _detect_image_mime(raw_bytes)
+    if detected_mime is None:
+        raise CrmDomainError(
+            'Avatar must be a valid PNG, JPEG, or WEBP image. SVG and other formats are not accepted.',
+            status_code=400,
+        )
+
+    now = timezone.now()
+    with transaction.atomic():
+        locked = User.objects.select_for_update(of=('self',)).select_related('workspace').get(pk=user.pk)
+        had_avatar = bool(locked.avatar_bytes)
+        locked.avatar_bytes = raw_bytes
+        locked.avatar_content_type = detected_mime
+        locked.avatar_updated_at = now
+        locked.save(update_fields=['avatar_bytes', 'avatar_content_type', 'avatar_updated_at'])
+        record_audit_event(
+            workspace=locked.workspace,
+            object_type='user',
+            object_id=locked.id,
+            record_label=locked.email,
+            field_name='avatar',
+            previous_value='present' if had_avatar else None,
+            new_value=detected_mime,
+            actor_user=locked,
+            action=AuditLog.ACTION_UPDATE,
+        )
+        user.avatar_bytes = locked.avatar_bytes
+        user.avatar_content_type = locked.avatar_content_type
+        user.avatar_updated_at = locked.avatar_updated_at
+
+    invalidate_workspace_cache(user.workspace_id, domains=(DOMAIN_MEMBERS,))
+    return {
+        'avatar_url': build_user_avatar_url(user, is_self=True),
+        'message': 'Profile photo updated.',
+    }
+
+
+def delete_user_avatar(user) -> dict:
+    """Remove the signed-in user's personal profile avatar."""
+    with transaction.atomic():
+        locked = User.objects.select_for_update(of=('self',)).select_related('workspace').get(pk=user.pk)
+        if locked.avatar_bytes:
+            locked.avatar_bytes = None
+            locked.avatar_content_type = ''
+            locked.avatar_updated_at = None
+            locked.save(update_fields=['avatar_bytes', 'avatar_content_type', 'avatar_updated_at'])
+            record_audit_event(
+                workspace=locked.workspace,
+                object_type='user',
+                object_id=locked.id,
+                record_label=locked.email,
+                field_name='avatar',
+                previous_value='present',
+                new_value=None,
+                actor_user=locked,
+                action=AuditLog.ACTION_DELETE,
+            )
+        user.avatar_bytes = None
+        user.avatar_content_type = ''
+        user.avatar_updated_at = None
+
+    invalidate_workspace_cache(user.workspace_id, domains=(DOMAIN_MEMBERS,))
+    return {
+        'avatar_url': None,
+        'message': 'Profile photo removed.',
+    }
+
+
+def get_user_avatar_payload(user) -> tuple[bytes, str]:
+    """Return (avatar_bytes, mime_type) for a user or raise 404 CrmDomainError."""
+    if user is None or not getattr(user, 'avatar_bytes', None):
+        raise CrmDomainError('No profile photo is set for this user.', status_code=404)
+    return bytes(user.avatar_bytes), (user.avatar_content_type or 'image/png')
+
+
+def build_demo_user_avatar_png(email: str, size: int = 32) -> bytes:
+    """Generate a deterministic, lightweight 32x32 RGBA PNG avatar for a seeded user."""
+    palette = (
+        ((37, 99, 235, 255), (147, 197, 253, 255)),   # blue
+        ((5, 150, 105, 255), (110, 231, 183, 255)),   # emerald
+        ((79, 70, 229, 255), (165, 180, 252, 255)),   # indigo
+        ((217, 119, 6, 255), (253, 230, 138, 255)),   # amber
+        ((14, 165, 233, 255), (186, 230, 253, 255)),  # sky
+        ((124, 58, 237, 255), (221, 214, 254, 255)),  # violet
+    )
+    digest = hashlib.sha256((email or 'user@demo.jojocrm.gh').encode('utf-8')).digest()
+    bg, accent = palette[digest[0] % len(palette)]
+    white = (255, 255, 255, 255)
+    cx = (size - 1) / 2.0
+
+    def _chunk(ctype: bytes, data: bytes) -> bytes:
+        body = ctype + data
+        return struct.pack('!I', len(data)) + body + struct.pack('!I', zlib.crc32(body) & 0xFFFFFFFF)
+
+    rows = bytearray()
+    for y in range(size):
+        rows.append(0)
+        for x in range(size):
+            # Subtle avatar silhouette (head circle + shoulders arc) on tinted backdrop
+            head_dist2 = (x - cx) ** 2 + (y - 11.0) ** 2
+            shoulders_dist2 = (x - cx) ** 2 + (y - 29.0) ** 2
+            if head_dist2 <= 25.0 or (y >= 19 and shoulders_dist2 <= 105.0):
+                rgba = white
+            elif (x + y) % 8 == 0:
+                rgba = accent
+            else:
+                rgba = bg
+            rows.extend(rgba)
+
+    ihdr = struct.pack('!IIBBBBB', size, size, 8, 6, 0, 0, 0)
+    idat = zlib.compress(bytes(rows), level=9)
+    return (
+        b'\x89PNG\r\n\x1a\n'
+        + _chunk(b'IHDR', ihdr)
+        + _chunk(b'IDAT', idat)
+        + _chunk(b'IEND', b'')
+    )
