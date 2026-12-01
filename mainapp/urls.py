@@ -1,10 +1,12 @@
 from django.urls import path
 
 from .views.account_views import (
+    account_avatar_view,
     account_password_change_view,
     account_password_set_view,
     account_profile_view,
     auth_methods_view,
+    workspace_member_avatar_view,
 )
 from .views.auth_views import (
     auth_session_view,
@@ -187,6 +189,7 @@ urlpatterns = [
     path('auth/session/', auth_session_view, name='auth_session'),
     path('auth/methods/', auth_methods_view, name='auth_methods'),
     path('account/profile/', account_profile_view, name='account_profile'),
+    path('account/avatar/', account_avatar_view, name='account_avatar'),
     path(
         'account/password/change/',
         account_password_change_view,
@@ -250,6 +253,11 @@ urlpatterns = [
         'workspaces/<slug:slug>/members/<int:member_id>/reactivate/',
         workspace_member_reactivate_view,
         name='workspace_member_reactivate',
+    ),
+    path(
+        'workspaces/<slug:slug>/members/<int:user_id>/avatar/',
+        workspace_member_avatar_view,
+        name='workspace_member_avatar',
     ),
     path('workspaces/<slug:slug>/roles/', workspace_roles_view, name='workspace_roles'),
     path(

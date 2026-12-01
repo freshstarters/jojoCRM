@@ -64,6 +64,8 @@ def serialize_role(
 
 def serialize_workspace_and_user(workspace: Workspace, user: User) -> dict:
     """Serialize authenticated session context with workspace, catalog, user, role, and permissions."""
+    from .service.theme_service import build_user_avatar_url, serialize_theme_bundle
+
     is_owner = is_workspace_owner(user, workspace)
     can_manage_users = user_can_manage_users_and_roles(user, workspace)
     can_manage_catalog = user_can_manage_workspace_catalog(user, workspace)
@@ -92,9 +94,11 @@ def serialize_workspace_and_user(workspace: Workspace, user: User) -> dict:
             **serialize_workspace_catalog_summary(workspace),
         },
         'user': {
+            'id': user.id,
             'email': user.email,
             'timezone': user.timezone,
             'email_verified': bool(user.email_verified),
+            'avatar_url': build_user_avatar_url(user, is_self=True),
         },
         'active_seat_count': count_active_seats(workspace),
         'role': role_summary,
@@ -125,6 +129,8 @@ def serialize_workspace_and_user(workspace: Workspace, user: User) -> dict:
 
 def serialize_member(member: User, workspace: Workspace) -> dict:
     """Serialize a workspace member row for the People directory."""
+    from .service.theme_service import build_user_avatar_url
+
     is_owner = is_workspace_owner(member, workspace)
     role = getattr(member, 'role', None)
     return {
@@ -132,6 +138,7 @@ def serialize_member(member: User, workspace: Workspace) -> dict:
         'email': member.email,
         'timezone': member.timezone,
         'email_verified': bool(member.email_verified),
+        'avatar_url': build_user_avatar_url(member, workspace=workspace),
         'is_active': bool(member.is_active),
         'is_owner': is_owner,
         'is_removable': not is_owner,

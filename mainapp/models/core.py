@@ -138,6 +138,9 @@ class User(AbstractBaseUser, PermissionsMixin):
     is_active = models.BooleanField(default=True)
     is_staff = models.BooleanField(default=False)
     session_version = models.PositiveIntegerField(default=1)
+    avatar_bytes = models.BinaryField(null=True, blank=True)
+    avatar_content_type = models.CharField(max_length=64, blank=True, default='')
+    avatar_updated_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     objects = UserManager()

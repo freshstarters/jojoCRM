@@ -1,13 +1,15 @@
 from django.contrib.auth import update_session_auth_hash
 from django.db import transaction
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods
 
+from ..helpers.crm_errors import CrmDomainError
 from ..helpers.request_helpers import (
     parse_json_object,
     parse_timezone_field,
     require_verified_user,
+    require_workspace_member,
     validate_new_password,
 )
 from ..integrations.auth_providers import is_provider_configured
@@ -15,6 +17,11 @@ from ..models import AuditLog, EmailActionToken, ExternalIdentity, User
 from ..serializers import serialize_passkey
 from ..service.audit_service import record_audit_event
 from ..service.session_service import invalidate_user_sessions, sync_session_version
+from ..service.theme_service import (
+    delete_user_avatar,
+    get_user_avatar_payload,
+    upload_user_avatar,
+)
 
 
 @require_GET
@@ -122,6 +129,50 @@ def account_profile_view(request):
         },
         status=200,
     )
+
+
+@require_http_methods(['GET', 'POST', 'DELETE'])
+def account_avatar_view(request):
+    """GET, POST (upload), or DELETE the signed-in verified user's profile avatar."""
+    user, error_response = require_verified_user(request)
+    if error_response is not None:
+        return error_response
+
+    try:
+        if request.method == 'GET':
+            data, mime_type = get_user_avatar_payload(user)
+            response = HttpResponse(data, content_type=mime_type, status=200)
+            response['Cache-Control'] = 'private, max-age=300'
+            response['X-Content-Type-Options'] = 'nosniff'
+            return response
+
+        if request.method == 'DELETE':
+            return JsonResponse(delete_user_avatar(user), status=200)
+
+        uploaded = request.FILES.get('avatar') or request.FILES.get('file')
+        if uploaded is None:
+            return JsonResponse({'error': 'Avatar image file is required.'}, status=400)
+        return JsonResponse(upload_user_avatar(user, data=uploaded.read()), status=200)
+    except CrmDomainError as exc:
+        return JsonResponse({'error': exc.message}, status=exc.status_code)
+
+
+@require_GET
+def workspace_member_avatar_view(request, slug: str, user_id: int):
+    """Serve a workspace member's stored profile avatar (scoped to the active workspace)."""
+    _user, workspace, error_response = require_workspace_member(request, slug)
+    if error_response is not None:
+        return error_response
+
+    member = User.objects.filter(workspace=workspace, id=user_id).first()
+    try:
+        data, mime_type = get_user_avatar_payload(member)
+        response = HttpResponse(data, content_type=mime_type, status=200)
+        response['Cache-Control'] = 'private, max-age=300'
+        response['X-Content-Type-Options'] = 'nosniff'
+        return response
+    except CrmDomainError as exc:
+        return JsonResponse({'error': exc.message}, status=exc.status_code)
 
 
 @require_http_methods(['POST'])
