@@ -71,6 +71,11 @@ from .views.layout_views import (
     workspace_dashboard_layout_view,
     workspace_record_layout_view,
 )
+from .views.theme_views import (
+    workspace_personal_appearance_view,
+    workspace_theme_logo_view,
+    workspace_theme_view,
+)
 from .views.crm_views import (
     workspace_crm_options_view,
     workspace_dashboard_view,
@@ -673,5 +678,20 @@ urlpatterns = [
         'workspaces/<slug:slug>/layouts/records/<str:object_key>/',
         workspace_record_layout_view,
         name='workspace_record_layout',
+    ),
+    path(
+        'workspaces/<slug:slug>/theme/',
+        workspace_theme_view,
+        name='workspace_theme',
+    ),
+    path(
+        'workspaces/<slug:slug>/theme/logo/',
+        workspace_theme_logo_view,
+        name='workspace_theme_logo',
+    ),
+    path(
+        'workspaces/<slug:slug>/theme/personal/',
+        workspace_personal_appearance_view,
+        name='workspace_personal_appearance',
     ),
 ]
