@@ -1,0 +1,33 @@
+# Theme Tokens & Appearance (S5.4)
+
+## Overview
+
+jojoCRM supports both **personal appearance preferences** for every workspace member and **workspace-wide brand & theme tokens** managed by the workspace Owner or any role with the `theme-and-layouts` switch.
+
+## Data Model
+
+- `WorkspaceTheme` (`mainapp/models/themes.py`): Stores the workspace default `preset_key`, `mode` (`light` | `dark`), `accent_preset`, `primary_color`, `accent_color`, `surface_color` (strict `#RRGGBB`), `font_key` (`inter` | `jakarta` | `system`), and validated `logo_bytes` (PNG, JPEG, or WEBP up to 2 MB).
+- `UserAppearancePreference` (`mainapp/models/themes.py`): Stores per-user overrides (`mode`, `accent_preset`, `font_key`) without altering other workspace members.
+
+## Precedence & Mode Adaptation
+
+- Personal `mode`, `accent_preset`, and `font_key` override workspace defaults for that user's view.
+- When a user selects a personal `accent_preset`, it overrides the workspace custom `primary_color` / `accent_color` for their view; clearing it restores the workspace custom colors.
+- Custom `surface_color` automatically derives a dark-mode-safe tinted surface when `dark` mode is active so contrast remains readable in both light and dark modes.
+
+## Security & CSS Rejection
+
+- Pasted CSS (such as `var(...)`, `rgb(...)`, `url(...)`, `;`, or arbitrary font stacks) is rejected with HTTP `400` on both client and server.
+- SVG logos are rejected to prevent embedded CSS or script payloads.
+
+## API Endpoints
+
+- `GET, PATCH /api/v1/workspaces/<slug>/theme/` — Read effective theme + presets, or update/reset workspace theme tokens (`theme-and-layouts` or Owner).
+- `GET, POST, DELETE /api/v1/workspaces/<slug>/theme/logo/` — Serve, upload, or delete the custom workspace business logo.
+- `GET, PATCH /api/v1/workspaces/<slug>/theme/personal/` — Read or update the signed-in user's personal appearance preferences.
+
+## UI
+
+- **Topbar Appearance Popover**: Quick personal Light/Dark, Accent Preset, and Font controls (`src/components/AppearancePopover.jsx`).
+- **Settings -> Appearance**: Personal Appearance section for all members and Workspace Brand & Theme Tokens section for `theme-and-layouts` roles (`src/components/SettingsAppearanceSection.jsx`).
+- **Shell & Record Pages**: Custom logo and primary/surface tokens render on the sidebar brand card (`src/screens/WorkspaceShell.jsx`) and record inspector header (`src/components/crm/RecordInspectorDrawer.jsx`).
