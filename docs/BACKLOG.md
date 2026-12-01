@@ -519,7 +519,7 @@ The reviewer confirms:
 
 Serves acceptance 9.
 
-A role with the automations switch can write a rule. Triggers are record created, record updated, field changed, a date-field offset, low-stock reorder threshold crossed (when `Inventory` is enabled), and a daily schedule. Conditions compare fields. Branches are if/else. Actions are create record, update record, send email, in-app notification, and webhook. Webhook actions enforce the same outbound network safety checks as S5.2 scripts: private, loopback, and link-local IP addresses are refused, and HTTP timeouts and response sizes are capped. One branch may run one script under the S5.2 rules. There is no loop and no custom code step. A person who lacks the switch cannot edit the rule. In-app notifications produced by an automation action appear in a topbar notification center with an unread count, mark-as-read, and dismiss controls. The notification center also surfaces configurable per-user reminders (with selectable lead-time windows such as 7, 14, or 30 days) for assigned overdue `Activity` tasks, upcoming `Appointments`, `Visits` flagged with a `follow_up`, expiring `Contracts`, `Policies` approaching `renewal_date`, and due `CustomerSubscriptions` (`next_billing_date <= today`) (all respecting S2.4 visibility and field rights), with Settings toggles to enable or mute each reminder category. Each automation rule stores and displays an execution history (trigger time, matched condition branch, action outcome, webhook or script errors, and any stored agent refusal from S7.3).
+A role with the automations switch can write a rule. Triggers are record created, record updated, field changed, a date-field offset, low-stock reorder threshold crossed (when `Inventory` is enabled), and a daily schedule (supporting both starter objects and tenant-created `CustomTable` records within role permissions). Conditions compare fields. Branches are if/else. Actions are create record, update record (including `CustomTable` records), send email, in-app notification, and webhook. Webhook actions enforce the same outbound network safety checks as S5.2 scripts: private, loopback, and link-local IP addresses are refused, and HTTP timeouts and response sizes are capped. One branch may run one script under the S5.2 rules. There is no loop and no custom code step. A person who lacks the switch cannot edit the rule. In-app notifications produced by an automation action appear in a topbar notification center with an unread count, mark-as-read, and dismiss controls. The notification center also surfaces configurable per-user reminders (with selectable lead-time windows such as 7, 14, or 30 days) for assigned overdue `Activity` tasks, upcoming `Appointments`, `Visits` flagged with a `follow_up`, expiring `Contracts`, `Policies` approaching `renewal_date`, and due `CustomerSubscriptions` (`next_billing_date <= today`) (all respecting S2.4 visibility and field rights), with Settings toggles to enable or mute each reminder category. Each automation rule stores and displays an execution history (trigger time, matched condition branch, action outcome, webhook or script errors, and any stored agent refusal from S7.3).
 
 The reviewer confirms:
 
@@ -545,11 +545,23 @@ The reviewer confirms:
 
 Extends S2.8 for Sprint 6 manual QA testing.
 
-Running `manage.py seed_demo_data` idempotently populates Sprint 6 records on demo tenants: sample outbound/synced email `Activity` logs, SMS wallet top-up/ledger entries, sample campaign send logs, baseline automation workflows and run logs, and sample WhatsApp/call timeline logs.
+Running `manage.py seed_demo_data` idempotently populates Sprint 6 records on demo tenants: sample outbound/synced email `Activity` logs, SMS wallet top-up/ledger entries, sample campaign send logs, baseline automation workflows and run logs, sample WhatsApp/call timeline logs, and lightweight generated PNG user profile avatars for all seeded demo users.
 
 The reviewer confirms:
 
-- Running `manage.py seed_demo_data` populates non-empty Sprint 6 messaging, SMS wallet, automation, and WhatsApp timeline records on demo workspaces without duplicating records on re-run.
+- Running `manage.py seed_demo_data` populates non-empty Sprint 6 messaging, SMS wallet, automation, WhatsApp timeline records, and seeded user PNG profile avatars on demo workspaces without duplicating records on re-run.
+
+### S6.8 Identity, iconography, and filter polish
+
+Serves acceptance 10.
+
+Standardizes circular (`rounded-full`) workspace logo and user profile avatar frames across the shell, settings, record drawers, and `UI-template/jojocrm_workspace_ui.html`, adds personal profile photo upload/removal (`PNG`/`JPEG`/`WEBP` up to 2 MB, SVG rejected) in **Settings -> Account & Security**, replaces all non-SVG text arrows/reorder labels with real SVG icons across the app and template, adds a one-click **Clear filters** button across list, Kanban, custom table, and audit toolbars (and template), and ensures Global Search and relation links for `custom_*` records deep-link directly into `CustomRecordInspectorDrawer`.
+
+The reviewer confirms:
+
+- Workspace logos and user profile avatars render circularly across the shell, settings, and record drawers, and uploading/removing a personal avatar updates immediately.
+- Directional and reorder buttons use crisp SVG icons rather than text arrows, and clicking **Clear filters** resets active search, dropdown, and tag filters in one click.
+- Clicking a custom table record in Global Search or a linked relation opens `CustomRecordInspectorDrawer` directly.
 
 ## Sprint 7 — AI
 
@@ -569,8 +581,8 @@ The reviewer can start each of these when the workspace includes the object it n
 - Draft a follow-up email or note.
 - Suggest the next step on a Deal.
 - Draft a Ticket reply.
-- Ask a plain-language question over this workspace's data.
-- Create or update a record from pasted text.
+- Ask a plain-language question over this workspace's data (including readable custom tables).
+- Create or update a record from pasted text (including creatable custom tables).
 - Win probability on a Deal.
 - Lead score.
 - Duplicate suggestions for Accounts and Contacts.
@@ -668,7 +680,7 @@ The reviewer confirms:
 
 Serves acceptance 14.
 
-Signup shows a privacy notice and processing terms. The notice names the hosting country and the mail, SMS, WhatsApp (Meta, when enabled), payment, and model providers. For CRM records the tenant is the controller and jojoCRM is the processor. A workspace export covers the tenant's data. Deleting the workspace removes that data. Data Protection Commission registration is the Product owner's prerequisite. This story shows the notice, the terms, the export, and the delete.
+Signup shows a privacy notice and processing terms. The notice names the hosting country and the mail, SMS, WhatsApp (Meta, when enabled), payment, and model providers. For CRM records the tenant is the controller and jojoCRM is the processor. A workspace export covers the tenant's data (starter records, custom table schemas and rows, dashboard and record layouts, workspace theme logo, and file metadata). Deleting the workspace removes all workspace database records and R2 file attachments cleanly. Data Protection Commission registration is the Product owner's prerequisite. This story shows the notice, the terms, the export, and the delete.
 
 The reviewer confirms:
 

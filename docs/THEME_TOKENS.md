@@ -25,9 +25,12 @@ jojoCRM supports both **personal appearance preferences** for every workspace me
 - `GET, PATCH /api/v1/workspaces/<slug>/theme/` — Read effective theme + presets, or update/reset workspace theme tokens (`theme-and-layouts` or Owner).
 - `GET, POST, DELETE /api/v1/workspaces/<slug>/theme/logo/` — Serve, upload, or delete the custom workspace business logo.
 - `GET, PATCH /api/v1/workspaces/<slug>/theme/personal/` — Read or update the signed-in user's personal appearance preferences.
+- `GET, POST, DELETE /api/v1/account/avatar/` — Serve, upload, or delete the signed-in user's circular profile photo (PNG, JPEG, WebP up to 1 MB; SVG rejected).
+- `GET /api/v1/workspaces/<slug>/members/<user_id>/avatar/` — Serve a workspace member's profile photo for directory/avatar display.
 
 ## UI
 
 - **Topbar Appearance Popover**: Quick personal Light/Dark, Accent Preset, and Font controls (`src/components/AppearancePopover.jsx`).
 - **Settings -> Appearance**: Personal Appearance section for all members and Workspace Brand & Theme Tokens section for `theme-and-layouts` roles (`src/components/SettingsAppearanceSection.jsx`).
-- **Shell & Record Pages**: Custom logo and primary/surface tokens render on the sidebar brand card (`src/screens/WorkspaceShell.jsx`) and record inspector header (`src/components/crm/RecordInspectorDrawer.jsx`).
+- **Settings -> Account & Security / People**: Circular `UserAvatar` frames with personal photo upload/removal (`src/screens/SettingsPane.jsx`, `src/components/SettingsPeopleSection.jsx`).
+- **Shell & Record Pages**: Circular workspace logos (`rounded-full`) and primary/surface tokens render on the sidebar brand card (`src/screens/WorkspaceShell.jsx`) and record inspector header (`src/components/crm/RecordInspectorDrawer.jsx`).

@@ -31,3 +31,8 @@ Custom table `script` fields execute inside an isolated, deterministic, non-Pyth
 - Script fields execute automatically when a `CustomRecord` is created or updated, and directly linked parent `CustomRecord` rollups refresh (1-hop, non-recursive) when child rows are created, updated, or deleted.
 - If a script fails at runtime, the row still saves and the error is recorded per field in `CustomRecord.script_meta`.
 - `POST /api/v1/workspaces/<slug>/custom-tables/<table_key>/scripts/run/` supports both dry-run expression testing (`script_expression` + `record_id`) and persisted re-runs (`persist: true`).
+
+## S2.4 & Domain Safety Enforcement
+
+- When executed in a user context (`user` provided), `LOOKUP`, child rollups (`SUM`, `COUNT`, `MIN`, `MAX`), `GET_RECORD`, and `WRITE_RECORD` enforce `user_can_see_record` visibility scoping and `FIELD_RIGHT_HIDDEN` field permissions.
+- `WRITE_RECORD` blocks mutations on non-Draft `Invoice` locked accounting fields (`total_amount`, `amount_paid`, `status`, `invoice_status`, `invoice_status_id`, `invoice_number`, `warehouse`, `warehouse_id`) and sensitive `Policy` fields.

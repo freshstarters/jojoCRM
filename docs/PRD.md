@@ -45,7 +45,7 @@ A person has one account, identified by a verified email address. They can sign 
 - Microsoft
 - A passkey registered on that account
 
-A passkey is another way to sign in. It is not a required second factor. Connecting a Google or Microsoft mailbox is a separate consent from signing in with that provider. A user can view and unlink a connected Google or Microsoft sign-in identity, rename or remove a passkey, set or change their password while signed in, review their own active sessions and sign out all other devices, and update their timezone in Settings.
+A passkey is another way to sign in. It is not a required second factor. Connecting a Google or Microsoft mailbox is a separate consent from signing in with that provider. A user can view and unlink a connected Google or Microsoft sign-in identity, rename or remove a passkey, set or change their password while signed in, review their own active sessions and sign out all other devices, upload or remove a circular personal profile photo (`PNG`/`JPEG`/`WEBP` up to 2 MB, SVG rejected), and update their timezone in Settings.
 
 An account belongs to one workspace. A workspace has many users. The workspace is addressed by a slug on a single app domain. Additional users join by email invite. An already signed-in verified account visiting the root or sign-in routes resolves into its workspace (`/{slug}`).
 
@@ -257,7 +257,7 @@ An automation is a rule. The role that has the automations switch may edit it.
 - Branches are if / else.
 - Actions: create record, update record, send email, in-app notification, or webhook.
 
-Automations have no loops and no custom code steps. A script action is the one script call allowed per branch, under the script rules above. Webhook actions enforce the same outbound network protections as scripts: private, loopback, and link-local IP addresses are refused, and HTTP timeouts and response sizes are capped. In-app notifications created by automations appear in a topbar notification center where users can read and dismiss them, alongside configurable per-user reminders (with selectable lead-time windows) for assigned overdue tasks, upcoming appointments, Visits flagged with pending follow-ups, expiring Contracts, Policies approaching renewal, and due Customer subscriptions. Each automation rule records an execution and refusal history showing trigger timestamps, matched branch, action outcomes, webhook or script errors, and stored AI agent refusals.
+Automations have no loops and no custom code steps. Automations also support tenant-created `CustomTable` records (triggers, conditions, and `create`/`update` record actions) within the automation role's permissions. A script action is the one script call allowed per branch, under the script rules above. Webhook actions enforce the same outbound network protections as scripts: private, loopback, and link-local IP addresses are refused, and HTTP timeouts and response sizes are capped. In-app notifications created by automations appear in a topbar notification center where users can read and dismiss them, alongside configurable per-user reminders (with selectable lead-time windows) for assigned overdue tasks, upcoming appointments, Visits flagged with pending follow-ups, expiring Contracts, Policies approaching renewal, and due Customer subscriptions. Each automation rule records an execution and refusal history showing trigger timestamps, matched branch, action outcomes, webhook or script errors, and stored AI agent refusals.
 
 ### Layouts
 
@@ -265,18 +265,18 @@ The layout builder lets a tenant rearrange a fixed set of surfaces:
 
 - A home dashboard of widgets supporting period filtering (`This Month`, `Quarter`, `YTD`, `All Time`), quick follow-up To-Do creation/completion, and per-user drag-and-drop dashboard card/box reordering (available to all signed-in users by default with reset-to-default, while workspace default layouts and record-page section/field schemas require the `theme-and-layouts` switch). Widget types are number, chart, and list. Each widget is bound to an object and filters.
 - Record pages as ordered sections and fields, with a per-record audit change history section inside the record inspector drawer.
-- Lists with chosen columns, filters, sort, saved views (including unsaved-change dirty indicators, inline rename, and Save as Copy), permission-checked audited bulk row actions (stage/status updates, assignment, tagging, and delete), and CSV import column-mapping preview with structured row-level error reporting.
+- Lists with chosen columns, filters (including a one-click **Clear filters** control whenever search, dropdown, or tag filters are active), sort, saved views (including unsaved-change dirty indicators, inline rename, and Save as Copy), permission-checked audited bulk row actions (stage/status updates, assignment, tagging, and delete), and CSV import column-mapping preview with structured row-level error reporting.
 - A deal kanban on pipeline stage, where the pack includes Deal.
 - A cross-record Activities view for filtering workspace tasks, calls, meetings, and notes across parent records (displaying human-readable parent record labels/codes within caller field rights), plus a Day/Week agenda toggle on Appointments and Visits where enabled.
-- Global search across the objects the workspace has—including permission-aware quick-navigation commands and zero-match quick-create shortcuts pre-filled from the search query—plus searchable/paginated relation pickers when workspaces hold more than 250 linkable records.
+- Global search across the objects the workspace has (including tenant-created custom tables, deep-linking directly into `CustomRecordInspectorDrawer`)—including permission-aware quick-navigation commands and zero-match quick-create shortcuts pre-filled from the search query—plus searchable/paginated relation pickers when workspaces hold more than 250 linkable records.
 
-Navigating between workspace panes and subtabs—and opening a record in the inspector drawer—preserves the active pane, subtab, and inspected record in the URL or session state so a browser refresh, shareable link, or history navigation returns to that view. Select dropdowns and date/date-time inputs use consistent custom overlay controls (`Select`, `DatePicker`, `DateTimePicker`) rather than browser-default pickers. Record lists, global search results, and the audit history drawer paginate results so large workspaces remain responsive, and the workspace audit drawer filters by actor kind, object type, action, and search query.
+Navigating between workspace panes and subtabs—and opening a record in the inspector drawer—preserves the active pane, subtab, and inspected record in the URL or session state so a browser refresh, shareable link, or history navigation returns to that view. Select dropdowns and date/date-time inputs use consistent custom overlay controls (`Select`, `DatePicker`, `DateTimePicker`) rather than browser-default pickers, and directional/action indicators use crisp SVG icons rather than text arrows. Record lists, global search results, and the audit history drawer paginate results so large workspaces remain responsive, and the workspace audit drawer filters by actor kind, object type, action, and search query.
 
 There is no free-form canvas and no custom HTML.
 
 ### Theme
 
-Every workspace user can customize personal appearance tokens (light or dark, preset accent color, and a short font list) by default for their own session, while a user with `theme-and-layouts` sets workspace-wide branding (custom business logo, default colors, and font tokens). The shell, dashboard, and record pages use those tokens. Tenants do not paste CSS.
+Every workspace user can customize personal appearance tokens (light or dark, preset accent color, and a short font list) by default for their own session, while a user with `theme-and-layouts` sets workspace-wide branding (circular custom business logo, default colors, and font tokens). Workspace logos and user profile avatars render in circular frames across the shell, dashboard, settings, and record pages. The shell, dashboard, and record pages use those tokens. Tenants do not paste CSS.
 
 ## AI
 
@@ -288,8 +288,8 @@ The on-demand assists are:
 - Draft a follow-up email or note from a record
 - Suggest the next step on a Deal
 - Draft a Ticket reply
-- Answer a plain-language question over this workspace's data
-- Create or update a record from pasted text
+- Answer a plain-language question over this workspace's data (including readable custom tables)
+- Create or update a record from pasted text (including creatable custom tables)
 - Win probability on a Deal
 - Lead score
 - Duplicate suggestions for Accounts and Contacts
@@ -321,7 +321,7 @@ The SMS wallet is a separate Paystack top-up, by card or mobile money, and is no
 
 The application database and files may be hosted outside Ghana. The privacy notice names that country. It also names the mail, SMS, WhatsApp (Meta, when enabled), payment, and model providers.
 
-jojoCRM registers with the Ghana Data Protection Commission under the Data Protection Act, 2012 (Act 843). For CRM records, the tenant is the data controller and jojoCRM is the data processor. Signup shows a privacy notice and processing terms. A workspace can export its data and can delete the workspace.
+jojoCRM registers with the Ghana Data Protection Commission under the Data Protection Act, 2012 (Act 843). For CRM records, the tenant is the data controller and jojoCRM is the data processor. Signup shows a privacy notice and processing terms. A workspace can export its data (including starter records, custom table schemas/rows, dashboard/record layouts, workspace theme logo, and file metadata) and can delete the workspace (removing all workspace database records and R2 file attachments cleanly).
 
 ## Clients
 

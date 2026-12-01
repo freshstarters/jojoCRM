@@ -27,3 +27,4 @@ S5.3 introduces persisted dashboard widget layouts and record page section/field
 - `pipeline_id`: `all` (default) or a specific `Pipeline` ID to scope Cycle Velocity and Win/Loss Analytics.
 - `inventory_summary`: Low-stock reorder count and items when `product` is enabled and readable.
 - `invoice_summary`: Period-scoped billed/collected totals plus live open receivables, overdue count, and `top_receivables` when `invoice` is enabled and readable.
+- **Quick To-Do Creation**: The `action_items` dashboard widget supports inline quick task creation (`target_type`, `target_id`, `summary`) when the caller has create rights on `activity`.

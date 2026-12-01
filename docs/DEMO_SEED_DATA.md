@@ -106,6 +106,10 @@ def seed_sprint3_invoicing(ctx):
 register_demo_seed_extension('sprint3_invoicing', seed_sprint3_invoicing)
 ```
 
+## Seeded Assets & Avatars
+
+- Workspace themes and logos (`_seed_themes` in `mainapp/service/sprint5_seed_service.py`) also generate lightweight deterministic PNG profile avatars (`build_demo_user_avatar_png`) for all seeded workspace users idempotently.
+
 ## Automated Tests
 
 - Backend suite: [`mainapp/tests/test_demo_seed_data.py`](../mainapp/tests/test_demo_seed_data.py)
