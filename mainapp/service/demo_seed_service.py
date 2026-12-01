@@ -20,11 +20,14 @@ from ..models import (
     AuditLog,
     Campaign,
     Contact,
+    CustomRecord,
+    CustomTable,
     DashboardLayout,
     Deal,
     Job,
     Lead,
     Pipeline,
+    RecordLayout,
     RecordTag,
     Role,
     SavedView,
@@ -35,6 +38,7 @@ from ..models import (
     Workspace,
     WorkspaceRecordBase,
     WorkspaceTable,
+    WorkspaceTheme,
 )
 from .audit_service import record_audit_event
 from .cache_service import ALL_WORKSPACE_DOMAINS, invalidate_workspace_cache
@@ -1733,7 +1737,11 @@ def _seed_one_workspace(
             'tags': Tag.objects.filter(workspace=workspace).count(),
             'record_tags': RecordTag.objects.filter(workspace=workspace).count(),
             'saved_views': SavedView.objects.filter(workspace=workspace).count(),
+            'custom_tables': CustomTable.objects.filter(workspace=workspace).count(),
+            'custom_records': CustomRecord.objects.filter(workspace=workspace).count(),
             'dashboard_layouts': DashboardLayout.objects.filter(workspace=workspace).count(),
+            'record_layouts': RecordLayout.objects.filter(workspace=workspace).count(),
+            'workspace_themes': WorkspaceTheme.objects.filter(workspace=workspace).count(),
             'activities': Activity.objects.filter(workspace=workspace).count(),
             'audit_logs': AuditLog.objects.filter(workspace=workspace).count(),
         }
