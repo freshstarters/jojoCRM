@@ -17,7 +17,12 @@ from mainapp.models import (
     CampaignMember,
     Contact,
     Contract,
+    CustomField,
+    CustomRecord,
+    CustomRecordRelation,
+    CustomTable,
     CustomerSubscription,
+    DashboardLayout,
     Deal,
     InventoryStock,
     Invoice,
@@ -29,19 +34,23 @@ from mainapp.models import (
     PipelineStage,
     Policy,
     Product,
+    RecordLayout,
     RecordTag,
     Role,
     SavedView,
+    ScriptAllowedUrl,
     StockTransfer,
     Tag,
     Ticket,
     TicketStatus,
     User,
+    UserAppearancePreference,
     Visit,
     Warehouse,
     Workspace,
     WorkspaceRecordBase,
     WorkspaceTable,
+    WorkspaceTheme,
 )
 from mainapp.service.catalog_service import initialize_workspace_catalog
 from mainapp.service.demo_seed_service import (
@@ -198,6 +207,15 @@ class DemoSeedCommandTests(TestCase):
             self.assertGreaterEqual(Tag.objects.filter(workspace=ws).count(), 5)
             self.assertGreaterEqual(RecordTag.objects.filter(workspace=ws).count(), 6)
             self.assertGreaterEqual(SavedView.objects.filter(workspace=ws).count(), 3)
+            self.assertGreaterEqual(CustomTable.objects.filter(workspace=ws).count(), 1)
+            self.assertGreaterEqual(CustomRecord.objects.filter(workspace=ws).count(), 3)
+            self.assertTrue(ScriptAllowedUrl.objects.filter(workspace=ws).exists())
+            self.assertTrue(DashboardLayout.objects.filter(workspace=ws, user__isnull=True).exists())
+            self.assertTrue(RecordLayout.objects.filter(workspace=ws, object_key='account').exists())
+            ws_theme = WorkspaceTheme.objects.filter(workspace=ws).first()
+            self.assertIsNotNone(ws_theme)
+            self.assertTrue(bool(ws_theme.logo_bytes))
+            self.assertEqual(ws_theme.logo_mime_type, 'image/png')
 
             if 'lead' in enabled_keys:
                 self.assertTrue(
@@ -415,6 +433,10 @@ class DemoSeedCommandTests(TestCase):
         self.assertEqual(Appointment.objects.filter(workspace=fresh_ws).count(), 0)
         self.assertEqual(Ticket.objects.filter(workspace=fresh_ws).count(), 0)
         self.assertEqual(Activity.objects.filter(workspace=fresh_ws).count(), 0)
+        self.assertEqual(CustomTable.objects.filter(workspace=fresh_ws).count(), 0)
+        self.assertEqual(CustomRecord.objects.filter(workspace=fresh_ws).count(), 0)
+        self.assertEqual(RecordLayout.objects.filter(workspace=fresh_ws).count(), 0)
+        self.assertEqual(WorkspaceTheme.objects.filter(workspace=fresh_ws).count(), 0)
 
     def test_seeded_accounts_can_sign_in_and_load_populated_dashboard_and_options(self):
         self._run_seed('--only', 'general_services')
@@ -554,6 +576,131 @@ class DemoSeedCommandTests(TestCase):
         self.assertTrue(bool(fin_pol.policy_number))
         self.assertTrue(bool(fin_pol.carrier))
 
+    def test_sprint5_seed_coverage_custom_tables_scripts_layouts_and_themes(self):
+        self._run_seed('--only', 'general_services,healthcare_wellness,retail_trading,financial_services')
+
+        gen_ws = Workspace.objects.get(slug='demo-general-services')
+        hc_ws = Workspace.objects.get(slug='demo-healthcare-wellness')
+        ret_ws = Workspace.objects.get(slug='demo-retail-trading')
+        fin_ws = Workspace.objects.get(slug='demo-financial-services')
+
+        # 1. Custom tables & custom-to-custom relation on general_services + script outputs
+        owner_client = Client()
+        login_res = owner_client.post(
+            '/api/v1/login/',
+            data=json.dumps({
+                'email': f'owner.general{DEMO_EMAIL_DOMAIN}',
+                'password': DEFAULT_DEV_DEMO_PASSWORD,
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(login_res.status_code, 200)
+
+        ct_resp = owner_client.get('/api/v1/workspaces/demo-general-services/custom-tables/')
+        self.assertEqual(ct_resp.status_code, 200)
+        ct_keys = {t['object_key'] for t in ct_resp.json()['custom_tables']}
+        self.assertIn('custom_equipment_asset', ct_keys)
+        self.assertIn('custom_site_inspection', ct_keys)
+
+        eq_records_resp = owner_client.get(
+            '/api/v1/workspaces/demo-general-services/records/custom_equipment_asset/'
+        )
+        self.assertEqual(eq_records_resp.status_code, 200)
+        eq_records = eq_records_resp.json()['records']
+        self.assertEqual(len(eq_records), 4)
+        first_eq = eq_records[-1]  # oldest or check any with purchase_value >= 50000
+        high_val = next(r for r in eq_records if (r['values'].get('purchase_value') or 0) >= 50000)
+        self.assertEqual(high_val['values']['service_tier'], 'Priority SLA')
+        self.assertIn('GHS', high_val['values']['valuation_summary'])
+        self.assertEqual(high_val['script_meta']['tier_sync_script']['status'], 'ok')
+        self.assertTrue(
+            AuditLog.objects.filter(
+                workspace=gen_ws,
+                object_type='custom_equipment_asset',
+                actor_kind=AuditLog.ACTOR_KIND_SCRIPT,
+            ).exists()
+        )
+
+        # Custom-to-custom relation records on Site Inspection
+        ins_resp = owner_client.get(
+            '/api/v1/workspaces/demo-general-services/records/custom_site_inspection/'
+        )
+        self.assertEqual(ins_resp.status_code, 200)
+        ins_records = ins_resp.json()['records']
+        self.assertEqual(len(ins_records), 3)
+        self.assertTrue(all(r['relations'].get('equipment') for r in ins_records))
+
+        # HTTPS allowlist populated with safe public URL
+        allow_resp = owner_client.get('/api/v1/workspaces/demo-general-services/scripts/allowlist/')
+        self.assertEqual(allow_resp.status_code, 200)
+        self.assertTrue(
+            any(
+                e['url_prefix'] == 'https://api.exchangerate.host/' and not e['is_private_or_local']
+                for e in allow_resp.json()['allowed_urls']
+            )
+        )
+
+        # 2. Healthcare non-diagnostic Wellness Care Plan linked to Patient (contact)
+        self.assertTrue(
+            CustomTable.objects.filter(workspace=hc_ws, object_key='custom_wellness_care_plan').exists()
+        )
+        self.assertTrue(
+            CustomRecordRelation.objects.filter(
+                workspace=hc_ws,
+                target_object_type='contact',
+            ).exists()
+        )
+
+        # 3. Layouts: workspace default + headline staff override + record layouts
+        self.assertTrue(DashboardLayout.objects.filter(workspace=gen_ws, user__isnull=True).exists())
+        staff_general = User.objects.get(email=f'staff.general{DEMO_EMAIL_DOMAIN}')
+        self.assertTrue(DashboardLayout.objects.filter(workspace=gen_ws, user=staff_general).exists())
+        self.assertTrue(RecordLayout.objects.filter(workspace=gen_ws, object_key='account').exists())
+        self.assertTrue(RecordLayout.objects.filter(workspace=gen_ws, object_key='deal').exists())
+        self.assertTrue(RecordLayout.objects.filter(workspace=hc_ws, object_key='visit').exists())
+
+        # 4. Themes & logos across headline packs + staff personal dark-mode isolation
+        self.assertEqual(WorkspaceTheme.objects.get(workspace=gen_ws).preset_key, 'default_blue')
+        self.assertEqual(WorkspaceTheme.objects.get(workspace=ret_ws).preset_key, 'warm_amber')
+        self.assertEqual(WorkspaceTheme.objects.get(workspace=hc_ws).preset_key, 'emerald_ops')
+        self.assertEqual(WorkspaceTheme.objects.get(workspace=fin_ws).preset_key, 'indigo_studio')
+
+        logo_resp = owner_client.get('/api/v1/workspaces/demo-general-services/theme/logo/')
+        self.assertEqual(logo_resp.status_code, 200)
+        self.assertEqual(logo_resp['Content-Type'], 'image/png')
+
+        staff_client = Client()
+        staff_client.post(
+            '/api/v1/login/',
+            data=json.dumps({
+                'email': f'staff.general{DEMO_EMAIL_DOMAIN}',
+                'password': DEFAULT_DEV_DEMO_PASSWORD,
+            }),
+            content_type='application/json',
+        )
+        staff_theme = staff_client.get('/api/v1/workspaces/demo-general-services/theme/').json()
+        self.assertEqual(staff_theme['effective']['mode'], 'dark')
+        owner_theme = owner_client.get('/api/v1/workspaces/demo-general-services/theme/').json()
+        self.assertEqual(owner_theme['effective']['mode'], 'light')
+
+        # 5. Plain re-run preserves manual QA edits on CustomRecord and WorkspaceTheme
+        edited_rec = CustomRecord.objects.filter(workspace=gen_ws).order_by('id').first()
+        edited_rec.values['notes'] = 'Manual QA custom record edit preserved'
+        edited_rec.save(update_fields=['values'])
+        gen_theme = WorkspaceTheme.objects.get(workspace=gen_ws)
+        gen_theme.primary_color = '#112233'
+        gen_theme.save(update_fields=['primary_color'])
+
+        snap_before = self._db_counts_snapshot()
+        self._run_seed('--only', 'general_services,healthcare_wellness,retail_trading,financial_services')
+        snap_after = self._db_counts_snapshot()
+        self.assertEqual(snap_before, snap_after)
+
+        edited_rec.refresh_from_db()
+        self.assertEqual(edited_rec.values['notes'], 'Manual QA custom record edit preserved')
+        gen_theme.refresh_from_db()
+        self.assertEqual(gen_theme.primary_color, '#112233')
+
     def _db_counts_snapshot(self) -> dict[str, int]:
         return {
             'workspaces': Workspace.objects.count(),
@@ -575,6 +722,15 @@ class DemoSeedCommandTests(TestCase):
             'tags': Tag.objects.count(),
             'record_tags': RecordTag.objects.count(),
             'saved_views': SavedView.objects.count(),
+            'custom_tables': CustomTable.objects.count(),
+            'custom_fields': CustomField.objects.count(),
+            'custom_records': CustomRecord.objects.count(),
+            'custom_record_relations': CustomRecordRelation.objects.count(),
+            'script_allowed_urls': ScriptAllowedUrl.objects.count(),
+            'dashboard_layouts': DashboardLayout.objects.count(),
+            'record_layouts': RecordLayout.objects.count(),
+            'workspace_themes': WorkspaceTheme.objects.count(),
+            'user_appearance_preferences': UserAppearancePreference.objects.count(),
             'products': Product.objects.count(),
             'warehouses': Warehouse.objects.count(),
             'inventory_stocks': InventoryStock.objects.count(),
