@@ -68,7 +68,7 @@ The remaining 16 business types follow the same `demo-<pack-key-hyphenated>` slu
 - **Roles, field permissions & sharing**: Headline workspaces include starter roles plus a cloned QA role with hidden/read-only fields (e.g., `estimated_margin` hidden on `Deal`, `notes` hidden on `Visit`) and records spanning `workspace`, `role`, and `owner` visibility.
 - **Activities & Audit history**: Core `Activity` entries (`note`, `task` including overdue & upcoming, `call`, `meeting`) and `AuditLog` entries (`field_name='record'` / `'role'`, including Deal stage progressions) populate timelines and the Audit Log drawer immediately.
 
-### Sprint 3 & Sprint 4 Extensions (`mainapp/apps.py`)
+### Sprint 3, Sprint 4 & Sprint 5 Extensions (`mainapp/apps.py`)
 
 Extensions run automatically in deterministic order during `seed_demo_data`:
 
@@ -84,8 +84,11 @@ Extensions run automatically in deterministic order during `seed_demo_data`:
  - Seeds workspace `Tags` (`VIP`, `Priority`, `Enterprise`, `Follow-up`, `Renewal`) and `RecordTag` assignments across all enabled CRM objects (`Account`, `Contact`, `Lead`, `Deal`, `Ticket`, `Job`, `Appointment`, `Visit`, `Product`, `Invoice`, `Contract`, `CustomerSubscription`, `Policy`, `Campaign`).
 6. **`sprint4_activities_views`** ([`mainapp/service/sprint4_seed_service.py`](../mainapp/service/sprint4_seed_service.py)):
  - Seeds same-day `Appointment` and `Visit` records for Day/Week Agenda views, cross-object `Activity` records across enabled Sprint 3/4 objects (never on `Campaign`), and both Owner-owned and Staff-owned personal + workspace-shared `SavedView` presets (with Owner defaults on `Deal` and `Ticket` when no default already exists, and hidden-field columns included to verify S2.4 stripping for restricted roles).
-7. **S5.3 Baseline Dashboard Layouts** ([`mainapp/service/demo_seed_service.py`](../mainapp/service/demo_seed_service.py)):
- - Idempotently registers a workspace-default `DashboardLayout` (`user=None`) for each demo tenant using `get_default_dashboard_widgets(workspace)` (including `low_stock_reorder` and `receivables_summary` presets on Inventory/Invoicing-enabled packs).
+7. **`sprint5_platform_theme`** ([`mainapp/service/sprint5_seed_service.py`](../mainapp/service/sprint5_seed_service.py)):
+ - **Custom Tables, Relations & Saved Views**: Seeds pack-tailored `CustomTable` definitions and `CustomRecord` rows across all 20 business types (`Equipment Asset` + `Site Inspection` with a custom-to-custom relation on `general_services`; `Supplier Shipment` on `retail_trading`; non-diagnostic `Wellness Care Plan` linked to `Patient` on `healthcare_wellness`; `Compliance Filing` on `financial_services`; and `Service Deliverable` on the remaining 16 packs), covering all 8 field types (`text`, `long_text`, `number`, `date`, `single_select`, `checkbox`, `relation`, `script`), `CustomRecordRelation` links, and a shared default `SavedView`.
+ - **Sandbox Scripts & Allowlist**: Evaluates both read-only computed script fields (`CONCAT`, `UPPER`, `ROUND`, `MAX_VAL`, `LOOKUP`, `IF_EMPTY`) and field-writing `SET(...)` scripts on newly created `CustomRecord` rows (recorded under `AuditLog.ACTOR_KIND_SCRIPT`), plus one safe public `ScriptAllowedUrl` entry (`https://api.exchangerate.host/`).
+ - **Dashboard & Record Layouts**: Ensures workspace-default `DashboardLayout` (`user=None`), seeds a personal `DashboardLayout` override on headline `staff` accounts, and seeds baseline `RecordLayout` configurations for `account`, `deal` (when enabled), `contact` (healthcare), and `visit` (when enabled).
+ - **Theme Tokens, Demo Logos & Personal Appearance**: Seeds `WorkspaceTheme` with distinct `THEME_PRESETS` and a lightweight generated PNG brand logo across all 20 workspaces, plus dark-mode `UserAppearancePreference` overrides on headline `staff` accounts.
 
 ## Sprint 3–5 Extension Hook
 
