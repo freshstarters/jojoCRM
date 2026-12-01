@@ -1,5 +1,6 @@
 from .models import PasskeyCredential, Role, User, Workspace, WorkspaceInvite
 from .service.catalog_service import serialize_workspace_catalog_summary
+from .service.theme_service import serialize_theme_bundle
 from .service.role_service import (
     compute_user_permissions_version,
     count_active_seats,
@@ -118,6 +119,7 @@ def serialize_workspace_and_user(workspace: Workspace, user: User) -> dict:
             'connected': False,
             'provider': None,
         },
+        'theme': serialize_theme_bundle(workspace, user),
     }
 
 

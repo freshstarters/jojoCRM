@@ -56,6 +56,10 @@ from .layouts import (
     DashboardLayout,
     RecordLayout,
 )
+from .themes import (
+    UserAppearancePreference,
+    WorkspaceTheme,
+)
 
 __all__ = [
     'Account',
@@ -98,6 +102,7 @@ __all__ = [
     'Ticket',
     'TicketStatus',
     'User',
+    'UserAppearancePreference',
     'UserManager',
     'Visit',
     'Warehouse',
@@ -106,4 +111,5 @@ __all__ = [
     'WorkspacePack',
     'WorkspaceRecordBase',
     'WorkspaceTable',
+    'WorkspaceTheme',
 ]
