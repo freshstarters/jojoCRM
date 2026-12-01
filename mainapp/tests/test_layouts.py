@@ -219,7 +219,11 @@ class LayoutBuilderTests(TestCase):
             close_reason='Best Price',
             visibility='workspace',
         )
-        Deal.objects.filter(id=d1.id).update(created_at=now - timedelta(days=5))
+        month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        d1_created = max(month_start + timedelta(minutes=5), now - timedelta(days=5))
+        if d1_created >= now:
+            d1_created = now - timedelta(minutes=1)
+        Deal.objects.filter(id=d1.id).update(created_at=d1_created)
 
         d2 = Deal.objects.create(
             workspace=self.workspace,

@@ -64,12 +64,14 @@ class SignupLocationAndWorkspaceTests(TestCase):
         self.assertEqual(body["workspace"]["active_table_count"], 17)
         self.assertEqual(body["workspace"]["core_table_count"], 5)
         self.assertEqual(body["workspace"]["pack_table_count"], 12)
+        self.assertIsInstance(body["user"].get("id"), int)
         self.assertEqual(
-            body["user"],
+            {k: v for k, v in body["user"].items() if k != "id"},
             {
                 "email": "founder@accranorth.example",
                 "timezone": "Africa/Accra",
                 "email_verified": False,
+                "avatar_url": None,
             },
         )
         self.assertTrue(body["verification_required"])

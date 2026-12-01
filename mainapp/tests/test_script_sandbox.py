@@ -1,9 +1,11 @@
 import json
 import socket
 import time
+from decimal import Decimal
 from unittest.mock import patch
 
 from django.test import TestCase
+from django.utils import timezone
 
 from ..integrations.script_http_client import MAX_HTTP_RESPONSE_BYTES
 from ..models import (
@@ -476,3 +478,105 @@ class ScriptSandboxTests(TestCase):
             )
         self.assertFalse(outcome['ok'])
         self.assertIn('limit', outcome['error'].lower())
+
+    def test_script_enforces_visibility_hidden_fields_and_locked_invoice(self):
+        from ..models import CustomField, CustomRecord, CustomTable, Deal, Invoice, InvoiceStatus, Role, User
+
+        tbl = CustomTable.objects.create(
+            workspace=self.workspace,
+            name='Review Log',
+            plural_name='Review Logs',
+            object_key='custom_review_log',
+            created_by=self.owner,
+        )
+        CustomField.objects.create(
+            workspace=self.workspace,
+            table=tbl,
+            key='name',
+            label='Name',
+            field_type=CustomField.TYPE_TEXT,
+            is_primary=True,
+            is_required=True,
+            position=1,
+        )
+        rec = CustomRecord.objects.create(
+            workspace=self.workspace,
+            table=tbl,
+            owner=self.owner,
+            created_by=self.owner,
+            primary_label='Log 1',
+            values={'name': 'Log 1'},
+            visibility='workspace',
+        )
+
+        # Staff with scripts=True but hidden estimated_margin on Deal
+        staff_role = Role.objects.create(
+            workspace=self.workspace,
+            name='Script Staff',
+            scripts=True,
+            object_rights={
+                'deal': {'create': False, 'read': True, 'update': False, 'delete': False},
+                'custom_review_log': {'create': True, 'read': True, 'update': True, 'delete': False},
+            },
+            field_rights={'deal': {'estimated_margin': 'hidden'}},
+        )
+        staff_user = User.objects.create_user(
+            email='scriptstaff@example.com',
+            workspace=self.workspace,
+            role=staff_role,
+            email_verified=True,
+        )
+        private_deal = Deal.objects.create(
+            workspace=self.workspace,
+            title='Owner Secret Deal',
+            amount=Decimal('5000.00'),
+            estimated_margin=Decimal('1200.00'),
+            owner=self.owner,
+            visibility='private',
+        )
+        shared_deal = Deal.objects.create(
+            workspace=self.workspace,
+            title='Shared Deal',
+            amount=Decimal('5000.00'),
+            estimated_margin=Decimal('900.00'),
+            owner=self.owner,
+            visibility='workspace',
+        )
+
+        res_priv = evaluate_script_expression(
+            self.workspace, tbl, rec, f'GET_RECORD("deal", {private_deal.id}, "title")', user=staff_user
+        )
+        self.assertFalse(res_priv['ok'])
+
+        res_hidden = evaluate_script_expression(
+            self.workspace, tbl, rec, f'GET_RECORD("deal", {shared_deal.id}, "estimated_margin")', user=staff_user
+        )
+        self.assertFalse(res_hidden['ok'])
+        self.assertIn('hidden', res_hidden['error'].lower())
+
+        # Issued invoice locked against script WRITE_RECORD mutation
+        issued_status, _ = InvoiceStatus.objects.get_or_create(
+            workspace=self.workspace,
+            name='Issued',
+            defaults={'position': 2, 'category': InvoiceStatus.CATEGORY_ISSUED, 'tone': 'info'},
+        )
+        inv = Invoice.objects.create(
+            workspace=self.workspace,
+            invoice_number='INV-LOCK-1',
+            invoice_status=issued_status,
+            status='Issued',
+            issue_date=timezone.now().date(),
+            due_date=timezone.now().date(),
+            total_amount=Decimal('1000.00'),
+            owner=self.owner,
+        )
+        res_inv = evaluate_script_expression(
+            self.workspace,
+            tbl,
+            rec,
+            f'WRITE_RECORD("invoice", {inv.id}, "total_amount", 0)',
+            persist_writes=True,
+            user=self.owner,
+        )
+        self.assertFalse(res_inv['ok'])
+        self.assertIn('non-draft', res_inv['error'].lower())

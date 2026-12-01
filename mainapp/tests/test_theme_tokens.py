@@ -243,3 +243,31 @@ class ThemeTokensTests(TestCase):
         self.assertEqual(res_reset.status_code, 200)
         self.assertEqual(res_reset.json()['workspace_theme']['preset_key'], 'default_blue')
         self.assertEqual(res_reset.json()['workspace_theme']['primary_color'], '#2563EB')
+
+    def test_user_avatar_upload_get_delete_and_svg_rejection(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        self.client.force_login(self.staff)
+        svg = SimpleUploadedFile('evil.svg', b'<svg onload="alert(1)"></svg>', content_type='image/svg+xml')
+        bad = self.client.post('/api/v1/account/avatar/', {'avatar': svg})
+        self.assertEqual(bad.status_code, 400)
+
+        png_bytes = b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15c4'
+        good = SimpleUploadedFile('me.png', png_bytes, content_type='image/png')
+        up = self.client.post('/api/v1/account/avatar/', {'avatar': good})
+        self.assertEqual(up.status_code, 200)
+        self.assertTrue(up.json()['avatar_url'].startswith('/api/v1/account/avatar/'))
+
+        got = self.client.get('/api/v1/account/avatar/')
+        self.assertEqual(got.status_code, 200)
+        self.assertEqual(got['Content-Type'], 'image/png')
+
+        self.client.force_login(self.owner)
+        member_av = self.client.get(f'/api/v1/workspaces/{self.workspace.slug}/members/{self.staff.id}/avatar/')
+        self.assertEqual(member_av.status_code, 200)
+
+        self.client.force_login(self.staff)
+        deleted = self.client.delete('/api/v1/account/avatar/')
+        self.assertEqual(deleted.status_code, 200)
+        self.assertIsNone(deleted.json()['avatar_url'])
+        self.assertEqual(self.client.get('/api/v1/account/avatar/').status_code, 404)
