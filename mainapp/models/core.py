@@ -540,3 +540,66 @@ class SavedView(models.Model):
 
     def __str__(self):
         return f"{self.workspace_id}:{self.object_key} - {self.name}"
+
+
+class MailboxConnection(models.Model):
+    """Per-user connected Google or Microsoft mailbox for sending email from CRM records."""
+
+    PROVIDER_GOOGLE = 'google'
+    PROVIDER_MICROSOFT = 'microsoft'
+    PROVIDER_CHOICES = [
+        (PROVIDER_GOOGLE, 'Google'),
+        (PROVIDER_MICROSOFT, 'Microsoft'),
+    ]
+
+    MODE_SEND_ONLY = 'send_only'
+    MODE_CHOICES = [
+        (MODE_SEND_ONLY, 'Send from records'),
+    ]
+
+    STATUS_CONNECTED = 'connected'
+    STATUS_NEEDS_RECONNECT = 'needs_reconnect'
+    STATUS_CHOICES = [
+        (STATUS_CONNECTED, 'Connected'),
+        (STATUS_NEEDS_RECONNECT, 'Reconnect required'),
+    ]
+
+    user = models.OneToOneField(
+        User,
+        on_delete=models.CASCADE,
+        related_name='mailbox_connection',
+    )
+    workspace = models.ForeignKey(
+        Workspace,
+        on_delete=models.CASCADE,
+        related_name='mailbox_connections',
+    )
+    provider = models.CharField(max_length=20, choices=PROVIDER_CHOICES)
+    mode = models.CharField(max_length=24, choices=MODE_CHOICES, default=MODE_SEND_ONLY)
+    status = models.CharField(
+        max_length=24,
+        choices=STATUS_CHOICES,
+        default=STATUS_CONNECTED,
+    )
+    email = models.EmailField()
+    provider_account_id = models.CharField(max_length=255, blank=True, default='')
+    granted_scopes = models.TextField(blank=True, default='')
+    encrypted_access_token = models.TextField(blank=True, default='')
+    encrypted_refresh_token = models.TextField(blank=True, default='')
+    token_expires_at = models.DateTimeField(null=True, blank=True)
+    last_error = models.CharField(max_length=255, blank=True, default='')
+    connected_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    last_sent_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-updated_at', '-id']
+        indexes = [
+            models.Index(
+                fields=['workspace', 'provider', 'status'],
+                name='mbx_ws_prov_status_idx',
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.user_id}:{self.provider}:{self.email} ({self.status})"

@@ -710,20 +710,23 @@ class CampaignMember(models.Model):
 
 
 class Activity(WorkspaceRecordBase):
-    """Core note, task, call, or meeting logged against a workspace CRM record."""
+    """Core note, task, call, meeting, or email logged against a workspace CRM record."""
 
     OBJECT_KEY = 'activity'
     TYPE_NOTE = 'note'
     TYPE_TASK = 'task'
     TYPE_CALL = 'call'
     TYPE_MEETING = 'meeting'
+    TYPE_EMAIL = 'email'
     VALID_SPRINT2_TYPES = (TYPE_NOTE, TYPE_TASK, TYPE_CALL, TYPE_MEETING)
+    VALID_ALL_TYPES = VALID_SPRINT2_TYPES + (TYPE_EMAIL,)
 
     TYPE_CHOICES = [
         (TYPE_NOTE, 'Note'),
         (TYPE_TASK, 'Task'),
         (TYPE_CALL, 'Call'),
         (TYPE_MEETING, 'Meeting'),
+        (TYPE_EMAIL, 'Email'),
     ]
 
     VALID_TARGET_OBJECTS = (
@@ -761,6 +764,16 @@ class Activity(WorkspaceRecordBase):
         on_delete=models.SET_NULL,
         related_name='assigned_activities',
     )
+    email_subject = models.CharField(max_length=255, blank=True, default='')
+    email_from = models.CharField(max_length=254, blank=True, default='')
+    email_to = models.JSONField(default=list, blank=True)
+    email_cc = models.JSONField(default=list, blank=True)
+    email_bcc = models.JSONField(default=list, blank=True)
+    email_body = models.TextField(blank=True, default='')
+    email_provider = models.CharField(max_length=20, blank=True, default='')
+    email_direction = models.CharField(max_length=16, blank=True, default='')
+    external_message_id = models.CharField(max_length=255, blank=True, default='')
+    sent_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ['-created_at', '-id']

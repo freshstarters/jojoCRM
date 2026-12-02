@@ -1,5 +1,6 @@
 from .models import PasskeyCredential, Role, User, Workspace, WorkspaceInvite
 from .service.catalog_service import serialize_workspace_catalog_summary
+from .service.mailbox_service import serialize_mailbox_connection
 from .service.theme_service import serialize_theme_bundle
 from .service.role_service import (
     compute_user_permissions_version,
@@ -119,10 +120,7 @@ def serialize_workspace_and_user(workspace: Workspace, user: User) -> dict:
             'field_rights': normalize_role_field_rights(role, is_owner_fallback=is_owner, workspace=workspace),
             'permissions_version': permissions_version,
         },
-        'mailbox_connection': {
-            'connected': False,
-            'provider': None,
-        },
+        'mailbox_connection': serialize_mailbox_connection(user),
         'theme': serialize_theme_bundle(workspace, user),
     }
 
