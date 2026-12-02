@@ -5,7 +5,8 @@
 The **Activities** pane (`activities`) provides a unified workspace view across all readable parent CRM objects (`account`, `contact`, `lead`, `deal`, `job`, `appointment`, `visit`, `ticket`, `campaign`, `product`, `invoice`, `payment`, `contract`, `customer_subscription`, `policy`).
 
 - **Backend listing (`GET /api/v1/workspaces/<slug>/records/activity/`)**:
-  - Supports filtering by `activity_type` (`note`, `task`, `call`, `meeting`), `is_completed` (`true`/`false`/`open`/`completed`), `assignee_id`, and search query `q` (matching summary or assignee email).
+  - Supports filtering by `activity_type` (`note`, `task`, `call`, `meeting`, `email`), `is_completed` (`true`/`false`/`open`/`completed`), `assignee_id`, and search query `q` (matching summary or assignee email).
+  - `email` activities are created by `POST /api/v1/workspaces/<slug>/records/<object_key>/<record_id>/send-email/` (see [MAILBOX_SEND.md](MAILBOX_SEND.md)) and are immutable after send (deletable with `activity.delete`).
   - Enforces S2.4 object, field, and sharing permissions on both `activity` and parent records.
   - Serializes `target_pane_id` for direct navigation to the parent record's workspace pane.
   - Computes `summary` counters (`total_count`, `open_task_count`, `completed_task_count`, `overdue_task_count`, `by_type`).

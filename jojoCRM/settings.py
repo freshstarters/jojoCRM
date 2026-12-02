@@ -233,6 +233,40 @@ OAUTH_HTTP_TIMEOUT = decouple.config(
     cast=lambda v: float(str(v).strip()) if v and str(v).strip() else 10.0,
 )
 
+# Mailbox OAuth (S6.1 send-from-record; separate consent from sign-in)
+GOOGLE_MAILBOX_CLIENT_ID = (
+    _clean_env_str(decouple.config('GOOGLE_MAILBOX_CLIENT_ID', default=''))
+    or GOOGLE_OAUTH_CLIENT_ID
+)
+GOOGLE_MAILBOX_CLIENT_SECRET = (
+    _clean_env_str(decouple.config('GOOGLE_MAILBOX_CLIENT_SECRET', default=''))
+    or GOOGLE_OAUTH_CLIENT_SECRET
+)
+GOOGLE_MAILBOX_REDIRECT_URI = (
+    _clean_env_str(decouple.config('GOOGLE_MAILBOX_REDIRECT_URI', default=''))
+    or f"{APP_BASE_URL}/api/v1/mailbox/google/callback/"
+)
+
+MICROSOFT_MAILBOX_CLIENT_ID = (
+    _clean_env_str(decouple.config('MICROSOFT_MAILBOX_CLIENT_ID', default=''))
+    or MICROSOFT_OAUTH_CLIENT_ID
+)
+MICROSOFT_MAILBOX_CLIENT_SECRET = (
+    _clean_env_str(decouple.config('MICROSOFT_MAILBOX_CLIENT_SECRET', default=''))
+    or MICROSOFT_OAUTH_CLIENT_SECRET
+)
+MICROSOFT_MAILBOX_TENANT_ID = (
+    _clean_env_str(decouple.config('MICROSOFT_MAILBOX_TENANT_ID', default=''))
+    or MICROSOFT_OAUTH_TENANT_ID
+)
+MICROSOFT_MAILBOX_REDIRECT_URI = (
+    _clean_env_str(decouple.config('MICROSOFT_MAILBOX_REDIRECT_URI', default=''))
+    or f"{APP_BASE_URL}/api/v1/mailbox/microsoft/callback/"
+)
+MAILBOX_TOKEN_ENCRYPTION_KEY = _clean_env_str(
+    decouple.config('MAILBOX_TOKEN_ENCRYPTION_KEY', default='')
+)
+
 # Passkeys (WebAuthn)
 WEBAUTHN_RP_ID = (
     _clean_env_str(decouple.config('WEBAUTHN_RP_ID', default=''))
