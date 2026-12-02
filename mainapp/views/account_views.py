@@ -16,6 +16,7 @@ from ..integrations.auth_providers import is_provider_configured
 from ..models import AuditLog, EmailActionToken, ExternalIdentity, User
 from ..serializers import serialize_passkey
 from ..service.audit_service import record_audit_event
+from ..service.mailbox_service import serialize_mailbox_connection
 from ..service.session_service import invalidate_user_sessions, sync_session_version
 from ..service.theme_service import (
     delete_user_avatar,
@@ -57,10 +58,7 @@ def auth_methods_view(request):
                 "google": _provider_summary(ExternalIdentity.PROVIDER_GOOGLE),
                 "microsoft": _provider_summary(ExternalIdentity.PROVIDER_MICROSOFT),
             },
-            "mailbox_connection": {
-                "connected": False,
-                "provider": None,
-            },
+            "mailbox_connection": serialize_mailbox_connection(user),
             "passkeys": passkeys,
         },
         status=200,

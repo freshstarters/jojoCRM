@@ -73,6 +73,15 @@ from .views.layout_views import (
     workspace_dashboard_layout_view,
     workspace_record_layout_view,
 )
+from .views.mailbox_views import (
+    google_mailbox_callback_view,
+    google_mailbox_start_view,
+    mailbox_disconnect_view,
+    mailbox_status_view,
+    microsoft_mailbox_callback_view,
+    microsoft_mailbox_start_view,
+    workspace_record_send_email_view,
+)
 from .views.theme_views import (
     workspace_personal_appearance_view,
     workspace_theme_logo_view,
@@ -601,6 +610,11 @@ urlpatterns = [
         name='workspace_record_activities',
     ),
     path(
+        'workspaces/<slug:slug>/records/<str:object_key>/<int:record_id>/send-email/',
+        workspace_record_send_email_view,
+        name='workspace_record_send_email',
+    ),
+    path(
         'workspaces/<slug:slug>/records/<str:object_key>/<int:record_id>/audit/',
         workspace_record_audit_view,
         name='workspace_record_audit',
@@ -702,4 +716,22 @@ urlpatterns = [
         workspace_personal_appearance_view,
         name='workspace_personal_appearance',
     ),
+    path('mailbox/', mailbox_status_view, name='mailbox_status'),
+    path('mailbox/google/start/', google_mailbox_start_view, name='google_mailbox_start'),
+    path(
+        'mailbox/google/callback/',
+        google_mailbox_callback_view,
+        name='google_mailbox_callback',
+    ),
+    path(
+        'mailbox/microsoft/start/',
+        microsoft_mailbox_start_view,
+        name='microsoft_mailbox_start',
+    ),
+    path(
+        'mailbox/microsoft/callback/',
+        microsoft_mailbox_callback_view,
+        name='microsoft_mailbox_callback',
+    ),
+    path('mailbox/disconnect/', mailbox_disconnect_view, name='mailbox_disconnect'),
 ]
