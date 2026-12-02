@@ -1806,6 +1806,20 @@ def serialize_crm_record(
             }
         )
     elif object_key == 'activity':
+        summary_visible = _is_field_visible(user, ws, 'activity', 'summary')
+        email_payload = {}
+        if record.activity_type == Activity.TYPE_EMAIL and summary_visible:
+            email_payload = {
+                'email_subject': record.email_subject,
+                'email_from': record.email_from,
+                'email_to': list(record.email_to or []),
+                'email_cc': list(record.email_cc or []),
+                'email_bcc': list(record.email_bcc or []),
+                'email_body': record.email_body,
+                'email_provider': record.email_provider,
+                'email_direction': record.email_direction,
+                'sent_at': record.sent_at.isoformat() if record.sent_at else None,
+            }
         data.update(
             {
                 'activity_type': record.activity_type,
@@ -1825,6 +1839,7 @@ def serialize_crm_record(
                 'is_completed': bool(record.is_completed),
                 'assignee_id': record.assignee_id,
                 'assignee': _serialize_user_ref(record.assignee),
+                **email_payload,
             }
         )
 
@@ -3290,7 +3305,7 @@ def _compute_list_summary(
         now = timezone.now()
         by_type = {}
         if type_vis:
-            for t in ('note', 'task', 'call', 'meeting'):
+            for t in Activity.VALID_ALL_TYPES:
                 by_type[t] = qs.filter(activity_type=t).count()
         tasks_qs = qs.filter(activity_type=Activity.TYPE_TASK) if type_vis else qs.none()
         open_task_count = tasks_qs.filter(is_completed=False).count() if completed_vis else tasks_qs.count()
@@ -5445,6 +5460,11 @@ def update_crm_record(workspace, user, object_key: str, record_id: int, payload:
                 )
 
         elif object_key == 'activity':
+            if record.activity_type == Activity.TYPE_EMAIL:
+                raise CrmDomainError(
+                    'Sent email activities cannot be edited.',
+                    status_code=400,
+                )
             if _has_any_key(payload, 'target_object_type', 'record_type', 'object_type', 'target_object_id', 'record_id', 'object_id'):
                 req_type = _first_present(payload, 'target_object_type', 'record_type', 'object_type')
                 req_id = _first_present(payload, 'target_object_id', 'record_id', 'object_id')
@@ -5873,7 +5893,7 @@ def _compute_crm_options(workspace, user) -> dict:
             'ticket_priorities': list(Ticket.DEFAULT_PRIORITIES),
             'campaign_channels': CAMPAIGN_CHANNEL_OPTIONS,
             'campaign_statuses': list(Campaign.EDITABLE_STATUSES),
-            'activity_types': list(Activity.VALID_SPRINT2_TYPES),
+            'activity_types': list(Activity.VALID_ALL_TYPES),
         },
     }
 
