@@ -553,8 +553,10 @@ class MailboxConnection(models.Model):
     ]
 
     MODE_SEND_ONLY = 'send_only'
+    MODE_TWO_WAY = 'two_way_sync'
     MODE_CHOICES = [
         (MODE_SEND_ONLY, 'Send from records'),
+        (MODE_TWO_WAY, 'Two-way sync'),
     ]
 
     STATUS_CONNECTED = 'connected'
@@ -591,6 +593,10 @@ class MailboxConnection(models.Model):
     connected_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     last_sent_at = models.DateTimeField(null=True, blank=True)
+    sync_cursor = models.TextField(blank=True, default='')
+    last_synced_at = models.DateTimeField(null=True, blank=True)
+    last_sync_error = models.CharField(max_length=255, blank=True, default='')
+    sync_started_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ['-updated_at', '-id']

@@ -773,10 +773,25 @@ class Activity(WorkspaceRecordBase):
     email_provider = models.CharField(max_length=20, blank=True, default='')
     email_direction = models.CharField(max_length=16, blank=True, default='')
     external_message_id = models.CharField(max_length=255, blank=True, default='')
+    internet_message_id = models.CharField(max_length=255, blank=True, default='')
+    email_attachment_count = models.PositiveSmallIntegerField(default=0)
     sent_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ['-created_at', '-id']
+        constraints = [
+            models.UniqueConstraint(
+                fields=[
+                    'workspace',
+                    'target_object_type',
+                    'target_object_id',
+                    'email_provider',
+                    'external_message_id',
+                ],
+                condition=models.Q(activity_type='email') & ~models.Q(external_message_id=''),
+                name='unique_email_activity_per_target_msg',
+            ),
+        ]
         indexes = [
             models.Index(
                 fields=['workspace', 'target_object_type', 'target_object_id', '-created_at'],
