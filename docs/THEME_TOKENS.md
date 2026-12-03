@@ -13,7 +13,7 @@ jojoCRM supports both **personal appearance preferences** for every workspace me
 
 - Personal `mode`, `accent_preset`, and `font_key` override workspace defaults for that user's view.
 - When a user selects a personal `accent_preset`, it overrides the workspace custom `primary_color` / `accent_color` for their view; clearing it restores the workspace custom colors.
-- Custom `surface_color` automatically derives a dark-mode-safe tinted surface when `dark` mode is active so contrast remains readable in both light and dark modes.
+- Built-in light preset `surface_color` tokens do not override dark-mode surfaces, keeping `[data-theme="dark"]` aligned with the obsidian template palette; custom non-preset `surface_color` values apply a hue-only tint at obsidian lightness in dark mode.
 
 ## Security & CSS Rejection
 
