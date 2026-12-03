@@ -718,8 +718,9 @@ class Activity(WorkspaceRecordBase):
     TYPE_CALL = 'call'
     TYPE_MEETING = 'meeting'
     TYPE_EMAIL = 'email'
+    TYPE_SMS = 'sms'
     VALID_SPRINT2_TYPES = (TYPE_NOTE, TYPE_TASK, TYPE_CALL, TYPE_MEETING)
-    VALID_ALL_TYPES = VALID_SPRINT2_TYPES + (TYPE_EMAIL,)
+    VALID_ALL_TYPES = VALID_SPRINT2_TYPES + (TYPE_EMAIL, TYPE_SMS)
 
     TYPE_CHOICES = [
         (TYPE_NOTE, 'Note'),
@@ -727,6 +728,7 @@ class Activity(WorkspaceRecordBase):
         (TYPE_CALL, 'Call'),
         (TYPE_MEETING, 'Meeting'),
         (TYPE_EMAIL, 'Email'),
+        (TYPE_SMS, 'SMS'),
     ]
 
     VALID_TARGET_OBJECTS = (
@@ -776,6 +778,20 @@ class Activity(WorkspaceRecordBase):
     internet_message_id = models.CharField(max_length=255, blank=True, default='')
     email_attachment_count = models.PositiveSmallIntegerField(default=0)
     sent_at = models.DateTimeField(null=True, blank=True)
+    sms_sender_id = models.CharField(max_length=11, blank=True, default='')
+    sms_to_phone = models.CharField(max_length=64, blank=True, default='')
+    sms_body = models.TextField(blank=True, default='')
+    sms_segments = models.PositiveSmallIntegerField(default=0)
+    sms_cost_ghs = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    sms_provider = models.CharField(max_length=32, blank=True, default='')
+    sms_status = models.CharField(max_length=24, blank=True, default='')
+    sms_message = models.ForeignKey(
+        'mainapp.SmsMessage',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='activities',
+    )
 
     class Meta:
         ordering = ['-created_at', '-id']

@@ -405,12 +405,14 @@ class AuditLog(models.Model):
     ACTOR_KIND_SCRIPT = 'script'
     ACTOR_KIND_AUTOMATION = 'automation'
     ACTOR_KIND_AGENT = 'agent'
+    ACTOR_KIND_PROVIDER = 'provider'
 
     ACTOR_KIND_CHOICES = [
         (ACTOR_KIND_PERSON, 'Person'),
         (ACTOR_KIND_SCRIPT, 'Script'),
         (ACTOR_KIND_AUTOMATION, 'Automation'),
         (ACTOR_KIND_AGENT, 'Agent'),
+        (ACTOR_KIND_PROVIDER, 'Provider'),
     ]
 
     ACTION_CREATE = 'create'

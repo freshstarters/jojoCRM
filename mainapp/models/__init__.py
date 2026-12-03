@@ -57,6 +57,12 @@ from .layouts import (
     DashboardLayout,
     RecordLayout,
 )
+from .sms import (
+    SmsMessage,
+    SmsWallet,
+    SmsWalletTopUp,
+    SmsWalletTransaction,
+)
 from .themes import (
     UserAppearancePreference,
     WorkspaceTheme,
@@ -99,6 +105,10 @@ __all__ = [
     'Role',
     'SavedView',
     'ScriptAllowedUrl',
+    'SmsMessage',
+    'SmsWallet',
+    'SmsWalletTopUp',
+    'SmsWalletTransaction',
     'StockTransfer',
     'Tag',
     'Ticket',

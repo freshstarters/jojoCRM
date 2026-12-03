@@ -1,4 +1,5 @@
 from django.contrib import admin
+from .helpers.crm_errors import CrmDomainError
 from .models import (
     Account,
     Activity,
@@ -26,6 +27,10 @@ from .models import (
     Product,
     RecordTag,
     Role,
+    SmsMessage,
+    SmsWallet,
+    SmsWalletTopUp,
+    SmsWalletTransaction,
     StockTransfer,
     Tag,
     Ticket,
@@ -38,6 +43,52 @@ from .models import (
     WorkspacePack,
     WorkspaceTable,
 )
+from .service.sms_wallet_service import resolve_sender_id_review
+
+
+@admin.register(SmsWallet)
+class SmsWalletAdmin(admin.ModelAdmin):
+    list_display = (
+        'workspace',
+        'balance_ghs',
+        'approved_sender_id',
+        'pending_sender_id',
+        'pending_sender_id_status',
+        'updated_at',
+    )
+    search_fields = ('workspace__slug', 'workspace__name', 'approved_sender_id', 'pending_sender_id')
+    actions = ('approve_pending_sender_id', 'reject_pending_sender_id')
+
+    @admin.action(description='Approve pending Sender ID (after Arkesel approval)')
+    def approve_pending_sender_id(self, request, queryset):
+        approved = 0
+        for wallet in queryset.select_related('workspace'):
+            try:
+                resolve_sender_id_review(
+                    wallet.workspace,
+                    approved=True,
+                    actor_label=f'Admin ({request.user.email})',
+                )
+                approved += 1
+            except CrmDomainError:
+                continue
+        self.message_user(request, f'Approved pending Sender ID for {approved} workspace(s).')
+
+    @admin.action(description='Reject pending Sender ID')
+    def reject_pending_sender_id(self, request, queryset):
+        rejected = 0
+        for wallet in queryset.select_related('workspace'):
+            try:
+                resolve_sender_id_review(
+                    wallet.workspace,
+                    approved=False,
+                    reason='Rejected during Sender ID compliance review.',
+                    actor_label=f'Admin ({request.user.email})',
+                )
+                rejected += 1
+            except CrmDomainError:
+                continue
+        self.message_user(request, f'Rejected pending Sender ID for {rejected} workspace(s).')
 
 admin.site.register(Workspace)
 admin.site.register(WorkspacePack)
@@ -76,3 +127,6 @@ admin.site.register(Payment)
 admin.site.register(Tag)
 admin.site.register(RecordTag)
 admin.site.register(FileAttachment)
+admin.site.register(SmsWalletTopUp)
+admin.site.register(SmsWalletTransaction)
+admin.site.register(SmsMessage)
