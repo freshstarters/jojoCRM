@@ -101,6 +101,16 @@ from .views.crm_views import (
     workspace_record_detail_view,
 )
 from .views.search_views import workspace_search_view
+from .views.sms_wallet_views import (
+    arkesel_sms_webhook_view,
+    paystack_webhook_view,
+    workspace_sms_wallet_send_view,
+    workspace_sms_wallet_sender_id_view,
+    workspace_sms_wallet_settings_view,
+    workspace_sms_wallet_topup_verify_view,
+    workspace_sms_wallet_topups_view,
+    workspace_sms_wallet_view,
+)
 from .views.script_views import (
     workspace_custom_table_scripts_run_view,
     workspace_script_allowlist_detail_view,
@@ -738,4 +748,32 @@ urlpatterns = [
     path('mailbox/disconnect/', mailbox_disconnect_view, name='mailbox_disconnect'),
     path('mailbox/mode/', mailbox_mode_view, name='mailbox_mode'),
     path('mailbox/sync/', mailbox_sync_view, name='mailbox_sync'),
+    path('workspaces/<slug:slug>/sms-wallet/', workspace_sms_wallet_view, name='workspace_sms_wallet'),
+    path(
+        'workspaces/<slug:slug>/sms-wallet/sender-id/',
+        workspace_sms_wallet_sender_id_view,
+        name='workspace_sms_wallet_sender_id',
+    ),
+    path(
+        'workspaces/<slug:slug>/sms-wallet/settings/',
+        workspace_sms_wallet_settings_view,
+        name='workspace_sms_wallet_settings',
+    ),
+    path(
+        'workspaces/<slug:slug>/sms-wallet/top-ups/',
+        workspace_sms_wallet_topups_view,
+        name='workspace_sms_wallet_topups',
+    ),
+    path(
+        'workspaces/<slug:slug>/sms-wallet/top-ups/verify/',
+        workspace_sms_wallet_topup_verify_view,
+        name='workspace_sms_wallet_topup_verify',
+    ),
+    path(
+        'workspaces/<slug:slug>/sms-wallet/send/',
+        workspace_sms_wallet_send_view,
+        name='workspace_sms_wallet_send',
+    ),
+    path('webhooks/paystack/', paystack_webhook_view, name='paystack_webhook'),
+    path('webhooks/arkesel/sms/', arkesel_sms_webhook_view, name='arkesel_sms_webhook'),
 ]
