@@ -1809,6 +1809,7 @@ def serialize_crm_record(
     elif object_key == 'activity':
         summary_visible = _is_field_visible(user, ws, 'activity', 'summary')
         email_payload = {}
+        sms_payload = {}
         if record.activity_type == Activity.TYPE_EMAIL and summary_visible:
             email_payload = {
                 'email_subject': record.email_subject,
@@ -1820,6 +1821,22 @@ def serialize_crm_record(
                 'email_provider': record.email_provider,
                 'email_direction': record.email_direction,
                 'email_attachment_count': int(record.email_attachment_count or 0),
+                'sent_at': record.sent_at.isoformat() if record.sent_at else None,
+            }
+        elif record.activity_type == Activity.TYPE_SMS and summary_visible:
+            sms_payload = {
+                'sms_sender_id': record.sms_sender_id,
+                'sms_to_phone': record.sms_to_phone,
+                'sms_body': record.sms_body,
+                'sms_segments': int(record.sms_segments or 0),
+                'sms_cost_ghs': (
+                    f'{record.sms_cost_ghs:.2f}'
+                    if record.sms_cost_ghs is not None
+                    else None
+                ),
+                'sms_provider': record.sms_provider,
+                'sms_status': record.sms_status,
+                'sms_message_id': record.sms_message_id,
                 'sent_at': record.sent_at.isoformat() if record.sent_at else None,
             }
         data.update(
@@ -1842,6 +1859,7 @@ def serialize_crm_record(
                 'assignee_id': record.assignee_id,
                 'assignee': _serialize_user_ref(record.assignee),
                 **email_payload,
+                **sms_payload,
             }
         )
 
@@ -5466,6 +5484,11 @@ def update_crm_record(workspace, user, object_key: str, record_id: int, payload:
             if record.activity_type == Activity.TYPE_EMAIL:
                 raise CrmDomainError(
                     'Sent email activities cannot be edited.',
+                    status_code=400,
+                )
+            if record.activity_type == Activity.TYPE_SMS:
+                raise CrmDomainError(
+                    'Sent SMS activities cannot be edited.',
                     status_code=400,
                 )
             if _has_any_key(payload, 'target_object_type', 'record_type', 'object_type', 'target_object_id', 'record_id', 'object_id'):

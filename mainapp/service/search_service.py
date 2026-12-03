@@ -497,6 +497,9 @@ def _build_object_search_queryset(
                 Q(email_subject__icontains=query_text)
                 | Q(email_from__icontains=query_text)
                 | Q(email_body__icontains=query_text)
+                | Q(sms_sender_id__icontains=query_text)
+                | Q(sms_to_phone__icontains=query_text)
+                | Q(sms_body__icontains=query_text)
             )
         if _is_field_visible(user, workspace, 'activity', 'assignee'):
             search_q |= Q(assignee__email__icontains=query_text)
@@ -870,6 +873,8 @@ def _serialize_search_hit(
             badge_tone = (
                 'indigo'
                 if record.activity_type == Activity.TYPE_EMAIL
+                else 'teal'
+                if record.activity_type == Activity.TYPE_SMS
                 else 'info'
                 if record.activity_type == Activity.TYPE_TASK
                 else 'neutral'

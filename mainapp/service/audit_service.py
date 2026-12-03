@@ -13,6 +13,7 @@ VALID_ACTOR_KINDS = frozenset(
         AuditLog.ACTOR_KIND_SCRIPT,
         AuditLog.ACTOR_KIND_AUTOMATION,
         AuditLog.ACTOR_KIND_AGENT,
+        AuditLog.ACTOR_KIND_PROVIDER,
     }
 )
 
@@ -52,6 +53,8 @@ SYSTEM_OBJECT_LABELS: dict[str, str] = {
     'external_identity': 'Sign-in link',
     'passkey': 'Passkey',
     'script_allowed_url': 'Script allowlist',
+    'sms_wallet': 'SMS wallet',
+    'sms_sender_id': 'SMS sender ID',
 }
 
 INSPECTABLE_CRM_PANE_BY_KEY: dict[str, str] = {
