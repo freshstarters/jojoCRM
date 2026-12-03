@@ -77,7 +77,9 @@ from .views.mailbox_views import (
     google_mailbox_callback_view,
     google_mailbox_start_view,
     mailbox_disconnect_view,
+    mailbox_mode_view,
     mailbox_status_view,
+    mailbox_sync_view,
     microsoft_mailbox_callback_view,
     microsoft_mailbox_start_view,
     workspace_record_send_email_view,
@@ -734,4 +736,6 @@ urlpatterns = [
         name='microsoft_mailbox_callback',
     ),
     path('mailbox/disconnect/', mailbox_disconnect_view, name='mailbox_disconnect'),
+    path('mailbox/mode/', mailbox_mode_view, name='mailbox_mode'),
+    path('mailbox/sync/', mailbox_sync_view, name='mailbox_sync'),
 ]

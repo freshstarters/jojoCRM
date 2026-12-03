@@ -23,6 +23,8 @@ from ..service.mailbox_service import (
     get_mailbox_status_payload,
     send_email_from_record,
     serialize_mailbox_connection,
+    sync_user_mailbox,
+    update_mailbox_mode,
 )
 
 VALID_MAILBOX_PROVIDERS = (
@@ -63,8 +65,23 @@ def _mailbox_start(request, provider: str):
     if error_response is not None:
         return error_response
 
+    requested_mode = (request.GET.get('mode') or MailboxConnection.MODE_SEND_ONLY).strip()
+    if requested_mode not in (
+        MailboxConnection.MODE_SEND_ONLY,
+        MailboxConnection.MODE_TWO_WAY,
+    ):
+        return JsonResponse(
+            {'error': 'Mailbox mode must be "send_only" or "two_way_sync".'},
+            status=400,
+        )
+
     try:
-        authorization_url = build_mailbox_authorization_url(request, provider, user)
+        authorization_url = build_mailbox_authorization_url(
+            request,
+            provider,
+            user,
+            mode=requested_mode,
+        )
     except MailboxNotConfiguredError as exc:
         return JsonResponse({'error': str(exc)}, status=503)
 
@@ -85,7 +102,7 @@ def _mailbox_callback(request, provider: str):
 
     workspace_slug = user.workspace.slug
     try:
-        connect_mailbox_from_callback(request, user, provider)
+        conn = connect_mailbox_from_callback(request, user, provider)
     except MailboxNotConfiguredError as exc:
         return HttpResponseRedirect(
             _settings_security_url(workspace_slug, {'mailbox_error': str(exc)})
@@ -96,7 +113,10 @@ def _mailbox_callback(request, provider: str):
         )
 
     return HttpResponseRedirect(
-        _settings_security_url(workspace_slug, {'mailbox_connected': provider})
+        _settings_security_url(
+            workspace_slug,
+            {'mailbox_connected': provider, 'mailbox_mode': conn.mode},
+        )
     )
 
 
@@ -134,13 +154,54 @@ def mailbox_disconnect_view(request):
             'disconnected': disconnected,
             'mailbox_connection': serialize_mailbox_connection(user),
             'message': (
-                'Mailbox disconnected. Further sends from records are disabled until you reconnect.'
+                'Mailbox disconnected. Further sends and two-way sync copies are disabled until you reconnect.'
                 if disconnected
                 else 'No mailbox was connected.'
             ),
         },
         status=200,
     )
+
+
+@require_http_methods(['PATCH'])
+def mailbox_mode_view(request):
+    """Switch the signed-in user's mailbox mode between send_only and two_way_sync."""
+    user, error_response = require_verified_user(request)
+    if error_response is not None:
+        return error_response
+
+    payload, parse_error = parse_json_object(request)
+    if parse_error is not None:
+        return parse_error
+
+    try:
+        result = update_mailbox_mode(request, user, payload.get('mode'))
+    except CrmDomainError as exc:
+        return JsonResponse({'error': exc.message}, status=exc.status_code)
+
+    return JsonResponse(result, status=200)
+
+
+@require_POST
+def mailbox_sync_view(request):
+    """Sync matching inbound and outbound messages for the signed-in user's two-way mailbox."""
+    user, error_response = require_verified_user(request)
+    if error_response is not None:
+        return error_response
+
+    payload = {}
+    if request.body:
+        payload, parse_error = parse_json_object(request)
+        if parse_error is not None:
+            return parse_error
+
+    background = bool(payload.get('background'))
+    try:
+        result = sync_user_mailbox(user, force=not background)
+    except CrmDomainError as exc:
+        return JsonResponse({'error': exc.message}, status=exc.status_code)
+
+    return JsonResponse(result, status=200)
 
 
 @require_POST
