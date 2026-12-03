@@ -21,7 +21,7 @@ The release includes:
 - The starter objects and workflows in this document
 - Custom tables, fields, scripts, automations, layouts, and theme tokens
 - Email, SMS campaigns, and AI assists, including one unattended agent
-- Seat billing through Paystack and a separate SMS wallet through Hubtel
+- Seat billing through Paystack and a separate SMS wallet through Arkesel
 - Privacy terms, export, and workspace deletion
 
 The release excludes the items in [Out of the product](#out-of-the-product).
@@ -34,7 +34,7 @@ Registration proceeds only when the result is clearly Ghana (`GH`). A failed loo
 
 The interface is English. Each user has a timezone. All money is Ghana cedis (GHS).
 
-Records inside a workspace may use phone numbers and addresses outside Ghana. SMS still follows the Hubtel and consent rules below.
+Records inside a workspace may use phone numbers and addresses outside Ghana. SMS still follows the Arkesel and consent rules below.
 
 ## Access and roles
 
@@ -217,7 +217,7 @@ Two-way sync copies matching inbound and outbound Gmail or Outlook message metad
 
 ### SMS
 
-jojoCRM integrates Hubtel's SMS API on jojoCRM's own Hubtel account. Each workspace submits its own sender ID. Hubtel must approve that ID before a campaign can send. A sender ID is at most 11 characters. Recipients see the tenant's sender ID.
+jojoCRM integrates Arkesel's SMS API v2 on jojoCRM's own Arkesel account. Each workspace submits its own sender ID. Arkesel must approve that ID before a campaign can send. A sender ID is at most 11 characters. Recipients see the tenant's sender ID.
 
 Each workspace has a prepaid GHS SMS wallet. The Owner tops it up by card or mobile money through Paystack. The wallet is separate from the seat subscription, including during the trial. The GHS rate per segment is configuration, not a value hardcoded in the product. A send that the wallet cannot cover does not go out.
 
@@ -363,7 +363,7 @@ Each sprint is two weeks. The sequence is the build order. Sprint 8 is the publi
 3. **Stock and invoicing.** Product, line item, Invoice, Payment, PDF, Contract, Customer subscription, warehouses, transfers, stock movement, and the packs that use them, including Retail and trading.
 4. **Campaigns and files.** Ticket, Campaign, files, tags, CSV import and export, saved views, and list layouts, on workspaces whose packs include those objects.
 5. **Custom platform and theme.** Custom tables and fields, many-to-one relations, script sandbox, layout builder, and theme tokens.
-6. **Mail, SMS, WhatsApp, and automations.** Mailbox send and two-way sync, WhatsApp chat/audio/call logging and sync, Hubtel sender ID and wallet, campaign send on all three channels, and if/else automations.
+6. **Mail, SMS, WhatsApp, and automations.** Mailbox send and two-way sync, WhatsApp chat/audio/call logging and sync, Arkesel sender ID and wallet, campaign send on all three channels, and if/else automations.
 7. **AI.** Every on-demand assist (including the interactive workspace setup & table advisor), exact-match auto-merge, duplicate suggestions, and the unattended agent as an automation action.
 8. **Billing, privacy, and production.** Public marketing website (Home, About, Contact, FAQ), Paystack seat plans, the 60-day trial, mobile-money prepay, the unpaid read-only state, the privacy notice and processing terms, DPC registration tasks, workspace export and delete, and production hardening of the API and the web app.
 

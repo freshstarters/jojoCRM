@@ -462,7 +462,7 @@ The reviewer confirms:
 
 Completes acceptance 2, 7, 8, and 9.
 
-Prerequisite: mailbox scopes on the Google and Microsoft OAuth apps, a Hubtel business account and a path to approve a sender ID, and a Paystack merchant account for the SMS wallet.
+Prerequisite: mailbox scopes on the Google and Microsoft OAuth apps, an Arkesel SMS account and a path to approve a sender ID, and a Paystack merchant account for the SMS wallet.
 
 ### S6.1 Send from a record
 
@@ -492,7 +492,7 @@ The reviewer confirms:
 
 Serves acceptance 7.
 
-jojoCRM sends through its own Hubtel account. The workspace submits a sender ID of at most 11 characters. Until Hubtel approves it, SMS does not send. Recipients see that sender ID. The Owner tops up a prepaid GHS wallet by card or mobile money through Paystack. The wallet is separate from the seat plan, including during the later trial. The rate per segment is configuration. A Lead or Contact receives campaign SMS only when SMS consent is on. The message includes opt-out instructions. A provider opt-out turns consent off and records an `AuditLog` entry (previous value `True`, new value `False`, and provider opt-out actor/source). A send the wallet cannot cover does not go out and does not leave a partial debit the reviewer cannot see.
+jojoCRM sends through its own Arkesel SMS account. The workspace submits a sender ID of at most 11 characters. Until Arkesel approves it, SMS does not send. Recipients see that sender ID. The Owner tops up a prepaid GHS wallet by card or mobile money through Paystack. The wallet is separate from the seat plan, including during the later trial. The rate per segment is configuration. A Lead or Contact receives campaign SMS only when SMS consent is on. The message includes opt-out instructions. A provider opt-out turns consent off and records an `AuditLog` entry (previous value `True`, new value `False`, and provider opt-out actor/source). A send the wallet cannot cover does not go out and does not leave a partial debit the reviewer cannot see.
 
 The reviewer confirms:
 
@@ -533,7 +533,7 @@ The reviewer confirms:
 
 Serves acceptance 7 and 8.
 
-Connect a workspace WhatsApp Business phone number via Meta's WhatsApp Business Cloud API and Calling webhooks (separate from S6.3 Hubtel SMS campaigns) to log and sync inbound and outbound WhatsApp text chats, voice messages and audio recordings (stored as audio files only via S4.3 storage with inline timeline playback—non-audio media such as images, videos, documents, and stickers are not stored), and WhatsApp call logs (direction, status, duration, timestamp) onto matching workspace Contact and (when enabled) Lead records by normalized phone number. Messages or calls from unknown numbers that match no Contact or Lead are skipped. Users can also log manual WhatsApp/phone call notes on records for non-API calls, and disconnecting stops new syncing while keeping existing timeline logs.
+Connect a workspace WhatsApp Business phone number via Meta's WhatsApp Business Cloud API and Calling webhooks (separate from S6.3 Arkesel SMS campaigns) to log and sync inbound and outbound WhatsApp text chats, voice messages and audio recordings (stored as audio files only via S4.3 storage with inline timeline playback—non-audio media such as images, videos, documents, and stickers are not stored), and WhatsApp call logs (direction, status, duration, timestamp) onto matching workspace Contact and (when enabled) Lead records by normalized phone number. Messages or calls from unknown numbers that match no Contact or Lead are skipped. Users can also log manual WhatsApp/phone call notes on records for non-API calls, and disconnecting stops new syncing while keeping existing timeline logs.
 
 The reviewer confirms:
 

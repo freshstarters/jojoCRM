@@ -281,6 +281,52 @@ WEBAUTHN_ORIGIN = (
     or APP_BASE_URL
 )
 
+# Arkesel SMS & Paystack Wallet (S6.3)
+ARKESEL_API_KEY = _clean_env_str(decouple.config('ARKESEL_API_KEY', default=''))
+ARKESEL_SMS_BASE_URL = (
+    _clean_env_str(decouple.config('ARKESEL_SMS_BASE_URL', default='https://sms.arkesel.com'))
+    or 'https://sms.arkesel.com'
+).rstrip('/')
+ARKESEL_SENDER_ID_REGISTER_URL = _clean_env_str(
+    decouple.config('ARKESEL_SENDER_ID_REGISTER_URL', default='')
+)
+ARKESEL_WEBHOOK_SECRET = _clean_env_str(
+    decouple.config('ARKESEL_WEBHOOK_SECRET', default='')
+)
+ARKESEL_SANDBOX = decouple.config('ARKESEL_SANDBOX', default=False, cast=bool)
+ARKESEL_HTTP_TIMEOUT = decouple.config(
+    'ARKESEL_HTTP_TIMEOUT',
+    default='15.0',
+    cast=lambda v: float(str(v).strip()) if v and str(v).strip() else 15.0,
+)
+
+PAYSTACK_SECRET_KEY = _clean_env_str(decouple.config('PAYSTACK_SECRET_KEY', default=''))
+PAYSTACK_PUBLIC_KEY = _clean_env_str(decouple.config('PAYSTACK_PUBLIC_KEY', default=''))
+PAYSTACK_WEBHOOK_SECRET = _clean_env_str(
+    decouple.config('PAYSTACK_WEBHOOK_SECRET', default='')
+)
+PAYSTACK_BASE_URL = (
+    _clean_env_str(decouple.config('PAYSTACK_BASE_URL', default='https://api.paystack.co'))
+    or 'https://api.paystack.co'
+).rstrip('/')
+PAYSTACK_HTTP_TIMEOUT = decouple.config(
+    'PAYSTACK_HTTP_TIMEOUT',
+    default='15.0',
+    cast=lambda v: float(str(v).strip()) if v and str(v).strip() else 15.0,
+)
+
+SMS_RATE_PER_SEGMENT_GHS = _clean_env_str(
+    decouple.config('SMS_RATE_PER_SEGMENT_GHS', default='')
+)
+SMS_WALLET_MIN_TOPUP_GHS = (
+    _clean_env_str(decouple.config('SMS_WALLET_MIN_TOPUP_GHS', default='5.00'))
+    or '5.00'
+)
+SMS_OPT_OUT_TEXT = (
+    _clean_env_str(decouple.config('SMS_OPT_OUT_TEXT', default='Reply STOP to opt out.'))
+    or 'Reply STOP to opt out.'
+)
+
 
 # Caching (Redis default; fail closed in production if unconfigured)
 def _parse_positive_int_env(name: str, default: int) -> int:
