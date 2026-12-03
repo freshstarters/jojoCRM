@@ -7,6 +7,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import transaction
 from django.db.models import Count, F, Q, Sum
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 
@@ -1818,6 +1819,7 @@ def serialize_crm_record(
                 'email_body': record.email_body,
                 'email_provider': record.email_provider,
                 'email_direction': record.email_direction,
+                'email_attachment_count': int(record.email_attachment_count or 0),
                 'sent_at': record.sent_at.isoformat() if record.sent_at else None,
             }
         data.update(
@@ -1881,7 +1883,8 @@ def serialize_crm_record(
                     )
                     .filter(build_record_visibility_q(user, ws))
                     .select_related('owner', 'created_by', 'assignee', 'shared_role')
-                    .order_by('-created_at', '-id')
+                    .annotate(timeline_at=Coalesce('sent_at', 'created_at'))
+                    .order_by('-timeline_at', '-id')
                 )
                 activities_total_count = activities_qs.count()
                 activities = list(activities_qs[:100])

@@ -492,6 +492,12 @@ def _build_object_search_queryset(
         for field in ('summary', 'activity_type'):
             if _is_field_visible(user, workspace, 'activity', field):
                 search_q |= Q(**{f'{field}__icontains': query_text})
+        if _is_field_visible(user, workspace, 'activity', 'summary'):
+            search_q |= (
+                Q(email_subject__icontains=query_text)
+                | Q(email_from__icontains=query_text)
+                | Q(email_body__icontains=query_text)
+            )
         if _is_field_visible(user, workspace, 'activity', 'assignee'):
             search_q |= Q(assignee__email__icontains=query_text)
 
@@ -861,7 +867,13 @@ def _serialize_search_hit(
             )
         if _is_field_visible(user, workspace, 'activity', 'activity_type') and record.activity_type:
             badge = record.activity_type.capitalize()
-            badge_tone = 'info' if record.activity_type == Activity.TYPE_TASK else 'neutral'
+            badge_tone = (
+                'indigo'
+                if record.activity_type == Activity.TYPE_EMAIL
+                else 'info'
+                if record.activity_type == Activity.TYPE_TASK
+                else 'neutral'
+            )
 
     return {
         'object_type': object_key,
