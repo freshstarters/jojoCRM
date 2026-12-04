@@ -16,7 +16,7 @@ The daily user is a person invited into a workspace. The buyer is the workspace 
 
 The release includes:
 
-- Public marketing website (Home, About, Contact, FAQ, pricing overview, and sign-in/signup entry)
+- Public marketing website (Home with pricing, About, Contact, Pricing, FAQ, and sign-in/signup entry)
 - Workspaces, roles, audit history, and Ghana connection checks at signup
 - The starter objects and workflows in this document
 - Custom tables, fields, scripts, automations, layouts, and theme tokens
@@ -49,7 +49,7 @@ A passkey is another way to sign in. It is not a required second factor. Connect
 
 An account belongs to one workspace. A workspace has many users. The workspace is addressed by a slug on a single app domain. Additional users join by email invite. An already signed-in verified account visiting the root or sign-in routes resolves into its workspace (`/{slug}`).
 
-There is one permanent Owner. The Owner cannot be removed. The Owner or a role with the users-and-roles switch can choose a non-Owner role when sending an invite, change an existing non-Owner member's role, and deactivate or reactivate non-Owner members; deactivating a member immediately ends their active sessions and stops them from logging in or counting as an active seat. Role reassignments and role permission updates take effect immediately on the API and cause open client sessions for affected users to refresh their active permissions cleanly. Only the Owner manages the seat plan and the SMS wallet.
+There is one permanent Owner. The Owner cannot be removed. The Owner or a role with the users-and-roles switch can choose a non-Owner role when sending an invite, change an existing non-Owner member's role, and deactivate or reactivate non-Owner members; deactivating a member immediately ends their active sessions and stops them from logging in or counting as an active seat. Role reassignments and role permission updates take effect immediately on the API and cause open client sessions for affected users to refresh their active permissions cleanly. Only the Owner manages the seat plan and the SMS wallet. Separate from tenant roles (`Owner` and `Staff`), jojoCRM also supports a platform-level developer (`dev`) superadmin role (seeded for dev/QA) for managing tenant workspaces, inspecting seat/billing/SMS wallet health, and performing operator approvals across tenants.
 
 Other roles can be cloned from the default Staff role or from one of the 3–5 editable, deletable starter roles included for each business type at workspace creation. For each object, a role grants create, read, update, and delete. For each field, a role sets hidden, read-only, or editable. A role may also grant these switches:
 
@@ -221,7 +221,7 @@ jojoCRM integrates Arkesel's SMS API v2 on jojoCRM's own Arkesel account. Each w
 
 Each workspace has a prepaid GHS SMS wallet. The Owner tops it up by card or mobile money through Paystack. The wallet is separate from the seat subscription, including during the trial. The GHS rate per segment is configuration, not a value hardcoded in the product. A send that the wallet cannot cover does not go out.
 
-SMS goes only to Leads and Contacts whose SMS consent is on. The message includes opt-out instructions. When the provider reports an opt-out, consent turns off and the change is written to the audit log.
+SMS goes only to Leads and Contacts whose SMS consent is on. The message includes opt-out instructions. When the provider reports an opt-out, consent turns off and the change is written to the audit log. Where a dedicated two-way shortcode or inbound number is provisioned on Arkesel, non-opt-out inbound SMS replies matching a visible `Contact` or (when enabled) `Lead` by normalized phone number are logged as inbound `sms` Activities, while replies from unknown numbers are skipped.
 
 ### WhatsApp
 
@@ -257,7 +257,7 @@ An automation is a rule. The role that has the automations switch may edit it.
 - Branches are if / else.
 - Actions: create record, update record, send email, in-app notification, or webhook.
 
-Automations have no loops and no custom code steps. Automations also support tenant-created `CustomTable` records (triggers, conditions, and `create`/`update` record actions) within the automation role's permissions. A script action is the one script call allowed per branch, under the script rules above. Webhook actions enforce the same outbound network protections as scripts: private, loopback, and link-local IP addresses are refused, and HTTP timeouts and response sizes are capped. In-app notifications created by automations appear in a topbar notification center where users can read and dismiss them, alongside configurable per-user reminders (with selectable lead-time windows) for assigned overdue tasks, upcoming appointments, Visits flagged with pending follow-ups, expiring Contracts, Policies approaching renewal, and due Customer subscriptions. Each automation rule records an execution and refusal history showing trigger timestamps, matched branch, action outcomes, webhook or script errors, and stored AI agent refusals.
+Automations have no loops and no custom code steps. Automations also support tenant-created `CustomTable` records (triggers, conditions, and `create`/`update` record actions) within the automation role's permissions. A script action is the one script call allowed per branch, under the script rules above. Webhook actions enforce the same outbound network protections as scripts: private, loopback, and link-local IP addresses are refused, and HTTP timeouts and response sizes are capped. In-app notifications created by automations appear in a topbar notification center where users can read and dismiss them, alongside persistent mailbox `needs_reconnect` alerts and configurable per-user reminders (with selectable lead-time windows) for assigned overdue tasks, upcoming appointments, Visits flagged with pending follow-ups, expiring Contracts, Policies approaching renewal, and due Customer subscriptions. Each automation rule records an execution and refusal history showing trigger timestamps, matched branch, action outcomes, webhook or script errors, and stored AI agent refusals.
 
 ### Layouts
 
@@ -329,11 +329,11 @@ The product ships one responsive web application. It does not ship native iOS or
 
 ## Public website
 
-Before signing in, prospective tenants can browse a public marketing and informational website on the primary web origin featuring Home, About, Contact (inquiry form), and FAQ pages, a transparent summary of per-seat GHS pricing, 60-day trial and mobile-money prepay terms, links to the privacy notice, and direct navigation to workspace signup (`/signup`) and sign-in (`/login`). This public product website respects the application's light and dark themes; tenant-authored custom CSS, custom HTML, and free-form page builders remain excluded under [Out of the product](#out-of-the-product).
+Before signing in, prospective tenants can browse a public marketing and informational website on the primary web origin featuring Home (with pricing overview), About, Contact (inquiry form), Pricing (`/pricing`), and FAQ pages, a transparent summary of per-seat GHS pricing, 60-day trial and mobile-money prepay terms, links to the privacy notice, and direct navigation to workspace signup (`/signup`) and sign-in (`/login`). This public product website respects the application's light and dark themes; tenant-authored custom CSS, custom HTML, and free-form page builders remain excluded under [Out of the product](#out-of-the-product).
 
 ## Performance and caching
 
-Frequently accessed static catalog payloads and workspace metadata (starter business-type catalog, workspace catalog summaries, table record counts, and CRM lookup options) use configured server-side caching and HTTP cache headers (`ETag` / `Cache-Control`) with strict workspace-keyed isolation and immediate invalidation whenever packs, tables, roles, members, or CRM records change. The web app deduplicates in-flight session/catalog requests, caches short-lived lookup responses in memory without leaking state across workspaces or sessions, and displays a non-blocking offline/reconnecting status banner with automatic state resync when connectivity returns.
+Frequently accessed static catalog payloads and workspace metadata (starter business-type catalog, workspace catalog summaries, table record counts, and CRM lookup options) use configured server-side caching and HTTP cache headers (`ETag` / `Cache-Control`) with strict workspace-keyed isolation and immediate invalidation whenever packs, tables, roles, members, or CRM records change. The web app deduplicates in-flight session/catalog/table requests, caches short-lived lookup, SMS wallet, and CRM table list responses in memory with immediate write invalidation and manual refresh (without leaking state across workspaces or sessions), and displays a non-blocking offline/reconnecting status banner with automatic state resync when connectivity returns.
 
 ## Acceptance
 
@@ -365,7 +365,7 @@ Each sprint is two weeks. The sequence is the build order. Sprint 8 is the publi
 5. **Custom platform and theme.** Custom tables and fields, many-to-one relations, script sandbox, layout builder, and theme tokens.
 6. **Mail, SMS, WhatsApp, and automations.** Mailbox send and two-way sync, WhatsApp chat/audio/call logging and sync, Arkesel sender ID and wallet, campaign send on all three channels, and if/else automations.
 7. **AI.** Every on-demand assist (including the interactive workspace setup & table advisor), exact-match auto-merge, duplicate suggestions, and the unattended agent as an automation action.
-8. **Billing, privacy, and production.** Public marketing website (Home, About, Contact, FAQ), Paystack seat plans, the 60-day trial, mobile-money prepay, the unpaid read-only state, the privacy notice and processing terms, DPC registration tasks, workspace export and delete, and production hardening of the API and the web app.
+8. **Billing, privacy, and production.** Public marketing website (Home with pricing, About, Contact, Pricing, FAQ), platform developer (`dev`) admin console, Paystack seat plans, the 60-day trial, mobile-money prepay, the unpaid read-only state, the privacy notice and processing terms, DPC registration tasks, workspace export and delete, and production hardening of the API and the web app.
 
 ## Schedule risk
 

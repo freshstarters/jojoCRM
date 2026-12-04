@@ -33,7 +33,7 @@ Users can connect a **Google (Gmail)** or **Microsoft (Outlook / Microsoft Graph
 - `PATCH /api/v1/mailbox/mode/` — Switch between `send_only` and `two_way_sync` (returns `requires_reauth: true` with `authorization_url` when upgrading without read scope).
 - `POST /api/v1/mailbox/sync/` — Sync matching messages for the signed-in user's two-way mailbox (supports `{"background": true}` with a 60s server cooldown for active-session polling).
 - `POST|DELETE /api/v1/mailbox/disconnect/` — Best-effort token revocation and deletion of `MailboxConnection`.
-- `POST /api/v1/workspaces/<slug>/records/<object_key>/<record_id>/send-email/` — Validates permissions, recipients (`to`, `cc`, `bcc`, deduplicated, max 25 total), `subject`, and plain-text `body`; sends via Gmail API or Microsoft Graph; logs an `email` `Activity` and `AuditLog` entry.
+- `POST /api/v1/workspaces/<slug>/records/<object_key>/<record_id>/send-email/` — Validates permissions, recipients (`to`, `cc`, `bcc`, deduplicated, max 25 total), `subject` (rejecting line breaks/control characters), and plain-text `body`; sends via Gmail API or Microsoft Graph; logs an `email` `Activity` and `AuditLog` entry.
 - `python manage.py sync_mailboxes [--workspace <slug>] [--user <email>]` — Scheduled/cron command to sync all connected `two_way_sync` mailboxes.
 
 ## Environment Variables

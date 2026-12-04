@@ -519,7 +519,7 @@ The reviewer confirms:
 
 Serves acceptance 9.
 
-A role with the automations switch can write a rule. Triggers are record created, record updated, field changed, a date-field offset, low-stock reorder threshold crossed (when `Inventory` is enabled), and a daily schedule (supporting both starter objects and tenant-created `CustomTable` records within role permissions). Conditions compare fields. Branches are if/else. Actions are create record, update record (including `CustomTable` records), send email, in-app notification, and webhook. Webhook actions enforce the same outbound network safety checks as S5.2 scripts: private, loopback, and link-local IP addresses are refused, and HTTP timeouts and response sizes are capped. One branch may run one script under the S5.2 rules. There is no loop and no custom code step. A person who lacks the switch cannot edit the rule. In-app notifications produced by an automation action appear in a topbar notification center with an unread count, mark-as-read, and dismiss controls. The notification center also surfaces configurable per-user reminders (with selectable lead-time windows such as 7, 14, or 30 days) for assigned overdue `Activity` tasks, upcoming `Appointments`, `Visits` flagged with a `follow_up`, expiring `Contracts`, `Policies` approaching `renewal_date`, and due `CustomerSubscriptions` (`next_billing_date <= today`) (all respecting S2.4 visibility and field rights), with Settings toggles to enable or mute each reminder category. Each automation rule stores and displays an execution history (trigger time, matched condition branch, action outcome, webhook or script errors, and any stored agent refusal from S7.3).
+A role with the automations switch can write a rule. Triggers are record created, record updated, field changed, a date-field offset, low-stock reorder threshold crossed (when `Inventory` is enabled), and a daily schedule (supporting both starter objects and tenant-created `CustomTable` records within role permissions). Conditions compare fields. Branches are if/else. Actions are create record, update record (including `CustomTable` records), send email, in-app notification, and webhook. Webhook actions enforce the same outbound network safety checks as S5.2 scripts: private, loopback, and link-local IP addresses are refused, and HTTP timeouts and response sizes are capped. One branch may run one script under the S5.2 rules. There is no loop and no custom code step. A person who lacks the switch cannot edit the rule. In-app notifications produced by an automation action appear in a topbar notification center with an unread count, mark-as-read, and dismiss controls, alongside persistent mailbox `needs_reconnect` alerts when an OAuth token expires or is revoked. The notification center also surfaces configurable per-user reminders (with selectable lead-time windows such as 7, 14, or 30 days) for assigned overdue `Activity` tasks, upcoming `Appointments`, `Visits` flagged with a `follow_up`, expiring `Contracts`, `Policies` approaching `renewal_date`, and due `CustomerSubscriptions` (`next_billing_date <= today`) (all respecting S2.4 visibility and field rights), with Settings toggles to enable or mute each reminder category. Each automation rule stores and displays an execution history (trigger time, matched condition branch, action outcome, webhook or script errors, and any stored agent refusal from S7.3).
 
 The reviewer confirms:
 
@@ -533,7 +533,7 @@ The reviewer confirms:
 
 Serves acceptance 7 and 8.
 
-Connect a workspace WhatsApp Business phone number via Meta's WhatsApp Business Cloud API and Calling webhooks (separate from S6.3 Arkesel SMS campaigns) to log and sync inbound and outbound WhatsApp text chats, voice messages and audio recordings (stored as audio files only via S4.3 storage with inline timeline playback—non-audio media such as images, videos, documents, and stickers are not stored), and WhatsApp call logs (direction, status, duration, timestamp) onto matching workspace Contact and (when enabled) Lead records by normalized phone number. Messages or calls from unknown numbers that match no Contact or Lead are skipped. Users can also log manual WhatsApp/phone call notes on records for non-API calls, and disconnecting stops new syncing while keeping existing timeline logs.
+Connect a workspace WhatsApp Business phone number via Meta's WhatsApp Business Cloud API and Calling webhooks (separate from S6.3 Arkesel SMS campaigns) to log and sync inbound and outbound WhatsApp text chats, voice messages and audio recordings (stored as audio files only via S4.3 storage with inline timeline playback—non-audio media such as images, videos, documents, and stickers are not stored), and WhatsApp call logs (direction, status, duration, timestamp) onto matching workspace Contact and (when enabled) Lead records by normalized phone number. Messages or calls from unknown numbers that match no Contact or Lead are skipped. Users can also log manual WhatsApp/phone call notes on records for non-API calls, and disconnecting stops new syncing while keeping existing timeline logs. When a dedicated two-way shortcode or inbound number is provisioned on Arkesel, non-opt-out inbound SMS replies matching a visible Contact or (when enabled) Lead by normalized phone number are likewise logged as inbound `sms` Activities (skipping unknown numbers).
 
 The reviewer confirms:
 
@@ -545,7 +545,7 @@ The reviewer confirms:
 
 Extends S2.8 for Sprint 6 manual QA testing.
 
-Running `manage.py seed_demo_data` idempotently populates Sprint 6 records on demo tenants: sample outbound/synced email `Activity` logs, SMS wallet top-up/ledger entries, sample campaign send logs, baseline automation workflows and run logs, sample WhatsApp/call timeline logs, and lightweight generated PNG user profile avatars for all seeded demo users.
+Running `manage.py seed_demo_data` idempotently populates Sprint 6 records on demo tenants: sample outbound/synced email `Activity` logs, SMS wallet top-up/ledger entries, sample campaign send logs, baseline automation workflows and run logs, sample WhatsApp/call timeline logs, lightweight generated PNG user profile avatars for all seeded demo users, and a seeded platform developer (`dev`) superuser account for tenant management.
 
 The reviewer confirms:
 
@@ -692,7 +692,7 @@ The reviewer confirms:
 
 Serves the release as a whole.
 
-The API and the web app are fit to run the acceptance list on the production host. Secrets stay in configuration. Card numbers are not in the application database. Production caching (`S2.7` `CACHES` backend, HTTP cache headers, and tenant-isolated invalidation) is verified under production settings, and the web app surfaces a non-blocking offline/reconnecting status banner that automatically resyncs active lookups and permissions once connectivity returns. Signed-in users can view their own active sessions and sign out all other devices from Settings. A carried-forward story from an earlier sprint is closed here if it was still open, and the fourteen acceptance items are walked through once on that host.
+The API and the web app are fit to run the acceptance list on the production host. Secrets stay in configuration. Card numbers are not in the application database. Production caching (`S2.7` `CACHES` backend, HTTP cache headers, and tenant-isolated invalidation) is verified under production settings, short-lived workspace-scoped client-side caching and in-flight deduplication cover CRM table lists and `/sms-wallet/` (invalidating automatically on mutations and manual refresh), and the web app surfaces a non-blocking offline/reconnecting status banner that automatically resyncs active lookups and permissions once connectivity returns. Signed-in users can view their own active sessions and sign out all other devices from Settings. A carried-forward story from an earlier sprint is closed here if it was still open, and the fourteen acceptance items are walked through once on that host.
 
 The reviewer confirms:
 
@@ -706,10 +706,21 @@ The reviewer confirms:
 
 Supports release onboarding and product presentation.
 
-The public web entry at `/` serves a cohesive marketing website with dedicated Home, About, Contact, and FAQ pages, a clear overview of Ghana-ready CRM packs, per-seat GHS billing, the 60-day trial and mobile-money prepay options, links to the privacy notice, and direct navigation into `/signup` and `/login`. The Contact page allows prospective tenants to submit inquiries cleanly with validation feedback. Signed-in users visiting `/` continue smoothly into their active workspace without losing app responsiveness, and all public pages support both light and dark themes cleanly.
+The public web entry at `/` serves a cohesive marketing website with dedicated Home (including pricing breakdown), About, Contact, Pricing (`/pricing`), and FAQ pages, a clear overview of Ghana-ready CRM packs, per-seat GHS billing, the 60-day trial and mobile-money prepay options, links to the privacy notice, and direct navigation into `/signup` and `/login`. The Contact page allows prospective tenants to submit inquiries cleanly with validation feedback. Signed-in users visiting `/` continue smoothly into their active workspace without losing app responsiveness, and all public pages support both light and dark themes cleanly.
 
 The reviewer confirms:
 
-- A signed-out visitor can navigate across Home, About, Contact, and FAQ, switch cleanly between light and dark themes, and enter `/signup` or `/login`.
+- A signed-out visitor can navigate across Home, About, Contact, Pricing, and FAQ, switch cleanly between light and dark themes, and enter `/signup` or `/login`.
 - Submitting the Contact page inquiry validates required fields and records/dispatches the inquiry cleanly with clear confirmation feedback.
-- The FAQ and pricing overview match the PRD (no free plan, per-seat GHS billing, and connection-location check described accurately).
+- The Home pricing section, `/pricing` page, and FAQ match the PRD (no free plan, per-seat GHS billing, and connection-location check described accurately).
+
+### S8.6 Platform developer admin console
+
+Supports platform operations and multi-tenant developer administration.
+
+Provides an authenticated platform-level `dev` superadmin console (restricted strictly to `is_superuser` / `dev` accounts) allowing developers to list and search tenant workspaces, inspect active seats, subscription/trial status, and prepaid SMS wallet balances, and review/approve or reject pending Arkesel Sender IDs cleanly without altering tenant CRM record permissions.
+
+The reviewer confirms:
+
+- Non-superuser tenant `Owner` and `Staff` accounts are refused access (`403`) to platform developer endpoints and routes.
+- A seeded or created `dev` superuser can list workspaces, inspect tenant billing/wallet/seat health, and approve/reject a pending Sender ID with full audit logging.
