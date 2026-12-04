@@ -362,6 +362,8 @@ def send_email_from_record(
     raw_subject = payload.get('subject')
     if not isinstance(raw_subject, str) or not raw_subject.strip():
         raise CrmDomainError('Email subject is required.', status_code=400)
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in raw_subject):
+        raise CrmDomainError('Email subject cannot contain line breaks or control characters.', status_code=400)
     subject = raw_subject.strip()
     if len(subject) > MAX_EMAIL_SUBJECT_LENGTH:
         raise CrmDomainError(

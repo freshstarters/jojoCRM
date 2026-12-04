@@ -508,7 +508,9 @@ def resolve_sender_id_review(
         candidate = (sender_id or wallet.pending_sender_id or '').strip()
         if not candidate:
             raise CrmDomainError('Workspace has no pending Sender ID to review.', status_code=400)
-        if len(candidate) > SENDER_ID_MAX_LEN:
+        if approved:
+            candidate = validate_sender_id(candidate)
+        elif len(candidate) > SENDER_ID_MAX_LEN:
             raise CrmDomainError('Sender ID exceeds 11 characters.', status_code=400)
 
         now = timezone.now()
@@ -1317,11 +1319,17 @@ def _apply_opt_out_in_workspace(
 ) -> int:
     """Turn off sms_consent on matching Contact and Lead records in one workspace and write AuditLog."""
     updated = 0
+    digits = ''.join(ch for ch in normalized_phone if ch.isdigit())
+    suffix_hint = digits[-4:] if len(digits) >= 4 else ''
+
     with transaction.atomic():
-        contacts = Contact.objects.select_for_update().filter(
+        contacts_qs = Contact.objects.filter(
             workspace=workspace,
             sms_consent=True,
         )
+        if suffix_hint:
+            contacts_qs = contacts_qs.filter(phone__icontains=suffix_hint)
+        contacts = contacts_qs.select_for_update()
         for contact in contacts:
             if normalize_phone_number(contact.phone) != normalized_phone:
                 continue
@@ -1343,10 +1351,13 @@ def _apply_opt_out_in_workspace(
             updated += 1
 
         if _is_table_enabled(workspace, 'lead'):
-            leads = Lead.objects.select_for_update().filter(
+            leads_qs = Lead.objects.filter(
                 workspace=workspace,
                 sms_consent=True,
             )
+            if suffix_hint:
+                leads_qs = leads_qs.filter(phone__icontains=suffix_hint)
+            leads = leads_qs.select_for_update()
             for lead in leads:
                 if normalize_phone_number(lead.phone) != normalized_phone:
                     continue
