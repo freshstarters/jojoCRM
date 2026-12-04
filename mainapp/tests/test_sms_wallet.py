@@ -612,3 +612,20 @@ class S63SmsWalletTests(TestCase):
             ).status_code,
             503,
         )
+
+    def test_resolve_sender_id_review_validates_sender_characters(self):
+        from ..helpers.crm_errors import CrmDomainError
+        from ..service.sms_wallet_service import resolve_sender_id_review
+
+        ws = Workspace.objects.create(
+            name='Validation Studio',
+            slug='validation-studio',
+            business_type='general_services',
+        )
+        with self.assertRaises(CrmDomainError) as ctx:
+            resolve_sender_id_review(
+                ws,
+                approved=True,
+                sender_id='BAD$ID!',
+            )
+        self.assertEqual(ctx.exception.status_code, 400)

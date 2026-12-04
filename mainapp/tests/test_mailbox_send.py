@@ -362,3 +362,28 @@ class MailboxSendTests(TestCase):
                 new_value=MailboxConnection.STATUS_NEEDS_RECONNECT,
             ).exists()
         )
+
+    def test_send_email_rejects_crlf_in_subject(self):
+        self._login_user(self.owner)
+        MailboxConnection.objects.create(
+            user=self.owner,
+            workspace=self.workspace,
+            provider=MailboxConnection.PROVIDER_GOOGLE,
+            status=MailboxConnection.STATUS_CONNECTED,
+            email='founder@kora.example',
+            encrypted_access_token=encrypt_mailbox_token('valid-access'),
+            encrypted_refresh_token=encrypt_mailbox_token('valid-refresh'),
+            token_expires_at=timezone.now() + timedelta(minutes=30),
+        )
+
+        res = self.client.post(
+            f'/api/v1/workspaces/{self.workspace.slug}/records/contact/{self.contact.id}/send-email/',
+            data=json.dumps({
+                'to': 'ama@client.example',
+                'subject': 'Hello\r\nBcc: attacker@evil.example',
+                'body': 'Test',
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('line breaks', res.json().get('error', '').lower())
