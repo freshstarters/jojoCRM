@@ -898,6 +898,33 @@ def _resolve_assignee(workspace, payload: dict, *, existing=None) -> User | None
     return member
 
 
+def _resolve_owner(
+    workspace,
+    payload: dict,
+    *,
+    default_user: User | None = None,
+    existing=None,
+) -> User | None:
+    if not _has_any_key(payload, 'owner_id', 'owner'):
+        return existing.owner if existing is not None else default_user
+    raw = _first_present(payload, 'owner_id', 'owner')
+    pk = _parse_fk_id(raw, field_name='Owner')
+    if pk is None:
+        return existing.owner if existing is not None else default_user
+    member = User.objects.filter(
+        workspace=workspace,
+        id=pk,
+        is_active=True,
+        email_verified=True,
+    ).first()
+    if member is None:
+        raise CrmDomainError(
+            'Selected owner must be an active verified member of this workspace.',
+            status_code=400,
+        )
+    return member
+
+
 def _resolve_account_and_contact_pair(
     workspace,
     payload: dict,
@@ -1622,6 +1649,11 @@ def serialize_crm_record(
                 'subject': record.subject,
                 'message_body': record.message_body,
                 'notes': record.notes,
+                'owner_id': record.owner_id,
+                'sent_at': record.sent_at.isoformat() if record.sent_at else None,
+                'sent_by': _serialize_user_ref(record.sent_by),
+                'is_sending': bool(record.sending_started_at),
+                'send_summary': record.send_summary if isinstance(record.send_summary, dict) else {},
                 'member_count': members_snapshot['member_count'],
                 'visible_member_count': members_snapshot['visible_member_count'],
                 'hidden_member_count': members_snapshot['hidden_member_count'],
@@ -3129,6 +3161,7 @@ def _compute_list_summary(
             'planned_count': status_counts.get(Campaign.STATUS_PLANNED, 0) if status_vis else 0,
             'paused_count': status_counts.get(Campaign.STATUS_PAUSED, 0) if status_vis else 0,
             'cancelled_count': status_counts.get(Campaign.STATUS_CANCELLED, 0) if status_vis else 0,
+            'sent_count': status_counts.get(Campaign.STATUS_SENT, 0) if status_vis else 0,
             'channel_counts': channel_counts if channel_vis else {},
             'status_counts': status_counts if status_vis else {},
         }
@@ -3710,9 +3743,10 @@ def create_crm_record(workspace, user, object_key: str, payload: dict) -> dict:
                 preserve_newlines=True,
             )
             notes = _parse_optional_str(payload, 'notes', label='Notes', preserve_newlines=True)
+            campaign_owner = _resolve_owner(workspace, payload, default_user=user)
             record = Campaign.objects.create(
                 workspace=workspace,
-                owner=user,
+                owner=campaign_owner,
                 created_by=user,
                 visibility=visibility,
                 shared_role=shared_role,
@@ -4851,6 +4885,18 @@ def update_crm_record(workspace, user, object_key: str, record_id: int, payload:
                     'Cannot edit this campaign because it has already been sent.',
                     status_code=409,
                 )
+            if record.sending_started_at is not None:
+                raise CrmDomainError(
+                    'Cannot edit this campaign while it is currently sending.',
+                    status_code=409,
+                )
+            if _has_any_key(payload, 'owner_id', 'owner'):
+                _apply_field_update(
+                    record,
+                    'owner',
+                    _resolve_owner(workspace, payload, existing=record),
+                    changes,
+                )
             if _has_any_key(payload, 'name', 'title'):
                 _apply_field_update(
                     record,
@@ -5637,6 +5683,17 @@ def delete_crm_record(workspace, user, object_key: str, record_id: int) -> dict:
                 )
         elif object_key == 'product':
             assert_product_can_be_deleted(workspace, record)
+        elif object_key == 'campaign':
+            if record.status == Campaign.STATUS_SENT:
+                raise CrmDomainError(
+                    'Cannot delete this campaign because it has already been sent.',
+                    status_code=409,
+                )
+            if record.sending_started_at is not None:
+                raise CrmDomainError(
+                    'Cannot delete this campaign while it is currently sending.',
+                    status_code=409,
+                )
         elif object_key == 'line_item':
             if record.deal_id is not None:
                 ensure_object_permission(user, workspace, 'deal', 'update')

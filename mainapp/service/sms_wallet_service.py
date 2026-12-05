@@ -263,6 +263,7 @@ def serialize_wallet_topup(topup: SmsWalletTopUp) -> dict:
 def serialize_sms_message(msg: SmsMessage) -> dict:
     return {
         'id': msg.id,
+        'campaign_id': msg.campaign_id,
         'sender_id': msg.sender_id,
         'recipient_object_type': msg.recipient_object_type,
         'recipient_object_id': msg.recipient_object_id,
@@ -944,6 +945,7 @@ def send_sms_to_recipients(
     user,
     raw_recipients: list[dict],
     raw_message: str,
+    campaign=None,
 ) -> dict:
     """Send SMS to consented Contact/Lead recipients using the workspace's approved Sender ID and prepaid wallet."""
     if user is not None and not _can_manage_sms_wallet(user, workspace):
@@ -1041,6 +1043,7 @@ def send_sms_to_recipients(
                 SmsMessage.objects.create(
                     workspace=workspace,
                     wallet=locked_wallet,
+                    campaign=campaign,
                     sent_by=user,
                     sender_id=sender_id,
                     recipient_object_type=item['object_type'],
@@ -1067,6 +1070,7 @@ def send_sms_to_recipients(
             sms_msg = SmsMessage.objects.create(
                 workspace=workspace,
                 wallet=locked_wallet,
+                campaign=campaign,
                 sent_by=user,
                 sender_id=sender_id,
                 recipient_object_type=obj_type,

@@ -1,10 +1,20 @@
+from django.db import transaction
+
 from ..helpers.crm_errors import CrmDomainError
+from ..models import Campaign
+from .cache_service import DOMAIN_RECORDS, invalidate_workspace_cache
+from .campaign_service import (
+    _ensure_campaign_enabled_and_right,
+    _ensure_members_field_access,
+    attach_members_to_campaign,
+)
 from .crm_service import (
     delete_crm_record,
     ensure_object_permission,
     resolve_object_key,
     update_crm_record,
 )
+from .role_service import user_can_see_record
 from .tag_service import apply_tag_to_record, remove_tag_from_record
 
 MAX_BULK_RECORDS = 100
@@ -16,6 +26,7 @@ VALID_BULK_ACTIONS = (
     'set_assignee',
     'add_tags',
     'remove_tags',
+    'add_to_campaign',
     'delete',
 )
 
@@ -72,6 +83,15 @@ def execute_bulk_action(
 
     record_ids = _parse_record_ids(raw_record_ids)
     action_payload = payload if isinstance(payload, dict) else {}
+
+    if action_clean == 'add_to_campaign':
+        return _execute_bulk_add_to_campaign(
+            workspace=workspace,
+            user=user,
+            object_key=object_key,
+            record_ids=record_ids,
+            action_payload=action_payload,
+        )
 
     required_right = 'delete' if action_clean == 'delete' else 'update'
     ensure_object_permission(user, workspace, object_key, required_right)
@@ -181,6 +201,123 @@ def execute_bulk_action(
         'updated_count': updated_count,
         'skipped_count': skipped_count,
         'updated_ids': updated_ids,
+        'errors': errors,
+        'message': message,
+    }
+
+
+def _execute_bulk_add_to_campaign(
+    *,
+    workspace,
+    user,
+    object_key: str,
+    record_ids: list[int],
+    action_payload: dict,
+) -> dict:
+    """Bulk-enroll selected Contacts or Leads into an active unsent Campaign within caller permissions."""
+    if object_key not in ('contact', 'lead'):
+        raise CrmDomainError('Add to Campaign is only supported on Contacts and Leads.')
+
+    ensure_object_permission(user, workspace, object_key, 'read')
+    _ensure_campaign_enabled_and_right(user, workspace, 'update')
+    _ensure_members_field_access(user, workspace, require_editable=True)
+
+    raw_campaign_id = action_payload.get('campaign_id')
+    if raw_campaign_id in (None, '') or isinstance(raw_campaign_id, bool):
+        raise CrmDomainError('Select a campaign to enroll records into.', status_code=400)
+    try:
+        campaign_id = int(raw_campaign_id)
+    except (TypeError, ValueError) as exc:
+        raise CrmDomainError('campaign_id must be a positive integer.', status_code=400) from exc
+    if campaign_id <= 0:
+        raise CrmDomainError('campaign_id must be a positive integer.', status_code=400)
+
+    added_ids: list[int] = []
+    already_member_ids: list[int] = []
+    errors: list[dict] = []
+
+    with transaction.atomic():
+        campaign = (
+            Campaign.objects.select_for_update()
+            .filter(workspace=workspace, id=campaign_id)
+            .first()
+        )
+        if campaign is None or not user_can_see_record(user, workspace, campaign):
+            raise CrmDomainError('Campaign not found.', status_code=404)
+        if campaign.status == Campaign.STATUS_SENT:
+            raise CrmDomainError(
+                'Cannot add members because this campaign has already been sent.',
+                status_code=409,
+            )
+        if campaign.status == Campaign.STATUS_CANCELLED:
+            raise CrmDomainError(
+                'Cannot add members to a cancelled campaign.',
+                status_code=409,
+            )
+        if campaign.sending_started_at is not None:
+            raise CrmDomainError(
+                'Cannot add members while this campaign is currently sending.',
+                status_code=409,
+            )
+
+        for rec_id in record_ids:
+            try:
+                with transaction.atomic():
+                    created = attach_members_to_campaign(
+                        campaign=campaign,
+                        workspace=workspace,
+                        user=user,
+                        specs=[{'member_type': object_key, 'target_id': rec_id}],
+                        raise_on_duplicate=False,
+                        audit_members=True,
+                    )
+                if created:
+                    added_ids.append(rec_id)
+                else:
+                    already_member_ids.append(rec_id)
+            except CrmDomainError as exc:
+                errors.append(
+                    {
+                        'record_id': rec_id,
+                        'error': exc.message,
+                        'status_code': exc.status_code,
+                    }
+                )
+
+    if added_ids:
+        invalidate_workspace_cache(workspace.id, domains=[DOMAIN_RECORDS])
+
+    added_count = len(added_ids)
+    already_count = len(already_member_ids)
+    skipped_count = len(errors)
+    noun = 'contact' if object_key == 'contact' else 'lead'
+    plural = f'{noun}s' if added_count != 1 else noun
+
+    if added_count == 0 and errors and already_count == 0:
+        message = errors[0]['error']
+    elif added_count == 0 and already_count > 0 and skipped_count == 0:
+        message = f'All {already_count} selected {noun}s are already enrolled in {campaign.name}.'
+    else:
+        parts = [f'Added {added_count} {plural} to {campaign.name}']
+        notes = []
+        if already_count > 0:
+            notes.append(f'{already_count} already enrolled')
+        if skipped_count > 0:
+            notes.append(f'{skipped_count} skipped')
+        if notes:
+            parts.append(f'({", ".join(notes)})')
+        message = ' '.join(parts) + '.'
+
+    return {
+        'action': 'add_to_campaign',
+        'object_key': object_key,
+        'campaign_id': campaign.id,
+        'campaign_name': campaign.name,
+        'updated_count': added_count,
+        'added_count': added_count,
+        'already_member_count': already_count,
+        'skipped_count': skipped_count,
+        'updated_ids': added_ids,
         'errors': errors,
         'message': message,
     }
