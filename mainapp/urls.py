@@ -22,6 +22,8 @@ from .views.bulk_action_views import workspace_record_bulk_action_view
 from .views.campaign_views import (
     workspace_campaign_member_detail_view,
     workspace_campaign_members_view,
+    workspace_campaign_send_preview_view,
+    workspace_campaign_send_view,
 )
 from .views.commercial_views import (
     workspace_contract_pdf_view,
@@ -475,6 +477,26 @@ urlpatterns = [
         'workspaces/<slug:slug>/records/campaigns/<int:record_id>/members/<int:member_id>/',
         workspace_campaign_member_detail_view,
         name='workspace_campaigns_member_detail',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/campaign/<int:record_id>/send-preview/',
+        workspace_campaign_send_preview_view,
+        name='workspace_campaign_send_preview',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/campaigns/<int:record_id>/send-preview/',
+        workspace_campaign_send_preview_view,
+        name='workspace_campaigns_send_preview',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/campaign/<int:record_id>/send/',
+        workspace_campaign_send_view,
+        name='workspace_campaign_send',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/campaigns/<int:record_id>/send/',
+        workspace_campaign_send_view,
+        name='workspace_campaigns_send',
     ),
     path(
         'workspaces/<slug:slug>/records/contract/<int:record_id>/pdf/',

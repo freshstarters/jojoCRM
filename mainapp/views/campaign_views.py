@@ -1,14 +1,16 @@
 """HTTP views for Campaign member list management (S4.2)."""
 
 from django.http import JsonResponse
-from django.views.decorators.http import require_http_methods
+from django.views.decorators.http import require_GET, require_POST, require_http_methods
 
 from ..helpers.crm_errors import CrmDomainError
 from ..helpers.request_helpers import parse_json_object, require_workspace_member
 from ..service.campaign_service import (
     add_campaign_members,
+    get_campaign_send_preview,
     list_campaign_members,
     remove_campaign_member,
+    send_campaign,
 )
 
 
@@ -41,6 +43,38 @@ def workspace_campaign_member_detail_view(request, slug: str, record_id: int, me
     try:
         return JsonResponse(
             remove_campaign_member(workspace, user, record_id, member_id),
+            status=200,
+        )
+    except CrmDomainError as exc:
+        return JsonResponse({'error': exc.message}, status=exc.status_code)
+
+
+@require_GET
+def workspace_campaign_send_preview_view(request, slug: str, record_id: int):
+    """Return channel readiness, recipient breakdown, and cost estimate before sending a Campaign."""
+    user, workspace, error_response = require_workspace_member(request, slug)
+    if error_response is not None:
+        return error_response
+
+    try:
+        return JsonResponse(
+            get_campaign_send_preview(workspace, user, record_id),
+            status=200,
+        )
+    except CrmDomainError as exc:
+        return JsonResponse({'error': exc.message}, status=exc.status_code)
+
+
+@require_POST
+def workspace_campaign_send_view(request, slug: str, record_id: int):
+    """Execute a saved Campaign (email, SMS, or phone-call tasks)."""
+    user, workspace, error_response = require_workspace_member(request, slug)
+    if error_response is not None:
+        return error_response
+
+    try:
+        return JsonResponse(
+            send_campaign(workspace, user, record_id),
             status=200,
         )
     except CrmDomainError as exc:
