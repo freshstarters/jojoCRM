@@ -171,6 +171,13 @@ class SmsMessage(models.Model):
         on_delete=models.CASCADE,
         related_name='messages',
     )
+    campaign = models.ForeignKey(
+        'mainapp.Campaign',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='sms_messages',
+    )
     sent_by = models.ForeignKey(
         'mainapp.User',
         null=True,

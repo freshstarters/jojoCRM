@@ -621,6 +621,16 @@ class Campaign(WorkspaceRecordBase):
     subject = models.CharField(max_length=255, blank=True, default='')
     message_body = models.TextField(blank=True, default='')
     notes = models.TextField(blank=True, default='')
+    sent_at = models.DateTimeField(null=True, blank=True)
+    sent_by = models.ForeignKey(
+        'mainapp.User',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='sent_campaigns',
+    )
+    sending_started_at = models.DateTimeField(null=True, blank=True)
+    send_summary = models.JSONField(default=dict, blank=True)
 
     class Meta:
         ordering = ['-updated_at', '-id']
@@ -641,6 +651,19 @@ class CampaignMember(models.Model):
     MEMBER_TYPE_CHOICES = [
         (MEMBER_TYPE_CONTACT, 'Contact'),
         (MEMBER_TYPE_LEAD, 'Lead'),
+    ]
+
+    DELIVERY_PENDING = 'pending'
+    DELIVERY_SENT = 'sent'
+    DELIVERY_ACTIVITY_CREATED = 'activity_created'
+    DELIVERY_SKIPPED = 'skipped'
+    DELIVERY_FAILED = 'failed'
+    DELIVERY_STATUS_CHOICES = [
+        (DELIVERY_PENDING, 'Pending'),
+        (DELIVERY_SENT, 'Sent'),
+        (DELIVERY_ACTIVITY_CREATED, 'Call activity created'),
+        (DELIVERY_SKIPPED, 'Skipped'),
+        (DELIVERY_FAILED, 'Failed'),
     ]
 
     workspace = models.ForeignKey(
@@ -676,6 +699,20 @@ class CampaignMember(models.Model):
         related_name='added_campaign_members',
     )
     added_at = models.DateTimeField(auto_now_add=True)
+    delivery_status = models.CharField(
+        max_length=24,
+        choices=DELIVERY_STATUS_CHOICES,
+        default=DELIVERY_PENDING,
+    )
+    delivery_detail = models.CharField(max_length=255, blank=True, default='')
+    delivered_at = models.DateTimeField(null=True, blank=True)
+    activity = models.ForeignKey(
+        'mainapp.Activity',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='campaign_members',
+    )
 
     class Meta:
         ordering = ['added_at', 'id']
