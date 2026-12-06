@@ -25,6 +25,7 @@ from ..models import (
     CustomTable,
     CustomerSubscription,
     Deal,
+    FileAttachment,
     InventoryStock,
     Invoice,
     InvoiceStatus,
@@ -1858,6 +1859,8 @@ def serialize_crm_record(
         elif record.activity_type == Activity.TYPE_SMS and summary_visible:
             sms_payload = {
                 'sms_sender_id': record.sms_sender_id,
+                'sms_direction': record.sms_direction or 'outbound',
+                'sms_from_phone': record.sms_from_phone,
                 'sms_to_phone': record.sms_to_phone,
                 'sms_body': record.sms_body,
                 'sms_segments': int(record.sms_segments or 0),
@@ -1871,6 +1874,53 @@ def serialize_crm_record(
                 'sms_message_id': record.sms_message_id,
                 'sent_at': record.sent_at.isoformat() if record.sent_at else None,
             }
+        whatsapp_payload = {}
+        if record.activity_type == Activity.TYPE_WHATSAPP and summary_visible:
+            whatsapp_payload = {
+                'whatsapp_direction': record.whatsapp_direction,
+                'whatsapp_from_phone': record.whatsapp_from_phone,
+                'whatsapp_to_phone': record.whatsapp_to_phone,
+                'whatsapp_body': record.whatsapp_body,
+                'whatsapp_media_type': record.whatsapp_media_type,
+                'whatsapp_status': record.whatsapp_status,
+                'whatsapp_template_name': record.whatsapp_template_name,
+                'whatsapp_is_synced': bool(record.whatsapp_is_synced),
+                'sent_at': record.sent_at.isoformat() if record.sent_at else None,
+            }
+        call_payload = {}
+        if record.activity_type == Activity.TYPE_CALL and summary_visible:
+            call_payload = {
+                'call_channel': record.call_channel or 'phone',
+                'call_direction': record.call_direction,
+                'call_status': record.call_status,
+                'call_duration_seconds': record.call_duration_seconds,
+                'whatsapp_is_synced': bool(record.whatsapp_is_synced),
+                'sent_at': record.sent_at.isoformat() if record.sent_at else None,
+            }
+        audio_payload = {}
+        if record.audio_file_id and summary_visible:
+            can_read_audio = _is_enabled_and_readable(user, ws, 'file')
+            if can_read_audio and record.audio_file is not None:
+                af = record.audio_file
+                audio_payload = {
+                    'audio_readable': True,
+                    'audio_file': {
+                        'id': af.id,
+                        'name': af.name,
+                        'mime_type': af.mime_type or 'audio/ogg',
+                        'file_size': af.file_size,
+                        'stream_url': (
+                            f'/api/v1/workspaces/{ws.slug}/records/'
+                            f'{record.target_object_type}/{record.target_object_id}/'
+                            f'files/{af.id}/download/?disposition=inline'
+                        ),
+                    },
+                }
+            else:
+                audio_payload = {
+                    'audio_readable': False,
+                    'audio_file': None,
+                }
         data.update(
             {
                 'activity_type': record.activity_type,
@@ -1892,6 +1942,9 @@ def serialize_crm_record(
                 'assignee': _serialize_user_ref(record.assignee),
                 **email_payload,
                 **sms_payload,
+                **whatsapp_payload,
+                **call_payload,
+                **audio_payload,
             }
         )
 
@@ -1932,7 +1985,7 @@ def serialize_crm_record(
                         target_object_id=record.id,
                     )
                     .filter(build_record_visibility_q(user, ws))
-                    .select_related('owner', 'created_by', 'assignee', 'shared_role')
+                    .select_related('owner', 'created_by', 'assignee', 'shared_role', 'audio_file')
                     .annotate(timeline_at=Coalesce('sent_at', 'created_at'))
                     .order_by('-timeline_at', '-id')
                 )
@@ -2594,7 +2647,7 @@ def _build_base_queryset(workspace, object_key: str, *, user=None):
     elif object_key == 'policy':
         qs = qs.select_related('account', 'contact', 'product')
     elif object_key == 'activity':
-        qs = qs.select_related('assignee')
+        qs = qs.select_related('assignee', 'audio_file')
     return qs
 
 
@@ -4210,9 +4263,10 @@ def create_crm_record(workspace, user, object_key: str, payload: dict) -> dict:
             if not isinstance(raw_type, str) or not raw_type.strip():
                 raise CrmDomainError('Activity type is required.', status_code=400)
             act_type = raw_type.strip().lower()
-            if act_type not in Activity.VALID_SPRINT2_TYPES:
+            allowed_manual_types = Activity.VALID_SPRINT2_TYPES + (Activity.TYPE_WHATSAPP,)
+            if act_type not in allowed_manual_types:
                 raise CrmDomainError(
-                    'Activity type must be note, task, call, or meeting.',
+                    'Activity type must be note, task, call, meeting, or whatsapp.',
                     status_code=400,
                 )
             summary = _parse_required_str(
@@ -4242,6 +4296,64 @@ def create_crm_record(workspace, user, object_key: str, payload: dict) -> dict:
                 default=False,
             )
             assignee = _resolve_assignee(workspace, payload)
+
+            extra_fields: dict = {}
+            if act_type == Activity.TYPE_CALL:
+                raw_ch = str(payload.get('call_channel') or 'phone').strip().lower()
+                if raw_ch not in ('phone', 'whatsapp'):
+                    raise CrmDomainError('Call channel must be phone or whatsapp.', status_code=400)
+                raw_dir = str(payload.get('call_direction') or '').strip().lower()
+                if raw_dir and raw_dir not in ('inbound', 'outbound'):
+                    raise CrmDomainError('Call direction must be inbound or outbound.', status_code=400)
+                raw_status = str(payload.get('call_status') or '').strip().lower()[:32]
+                raw_dur = payload.get('call_duration_seconds')
+                dur_val = None
+                if raw_dur not in (None, ''):
+                    try:
+                        dur_val = int(raw_dur)
+                    except (TypeError, ValueError) as exc:
+                        raise CrmDomainError('Call duration must be a whole number of seconds.', status_code=400) from exc
+                    if dur_val < 0:
+                        raise CrmDomainError('Call duration cannot be negative.', status_code=400)
+                extra_fields.update(
+                    {
+                        'call_channel': raw_ch,
+                        'call_direction': raw_dir,
+                        'call_status': raw_status,
+                        'call_duration_seconds': dur_val,
+                    }
+                )
+            elif act_type == Activity.TYPE_WHATSAPP:
+                raw_dir = str(payload.get('whatsapp_direction') or '').strip().lower()
+                if raw_dir and raw_dir not in ('inbound', 'outbound'):
+                    raise CrmDomainError('WhatsApp direction must be inbound or outbound.', status_code=400)
+                extra_fields.update(
+                    {
+                        'whatsapp_direction': raw_dir,
+                        'whatsapp_from_phone': str(payload.get('whatsapp_from_phone') or '').strip()[:64],
+                        'whatsapp_to_phone': str(payload.get('whatsapp_to_phone') or '').strip()[:64],
+                        'whatsapp_body': str(payload.get('whatsapp_body') or summary).strip(),
+                        'whatsapp_media_type': 'text',
+                        'whatsapp_status': 'manual',
+                        'whatsapp_is_synced': False,
+                    }
+                )
+
+            raw_audio_id = payload.get('audio_file_id')
+            if raw_audio_id not in (None, ''):
+                audio_id = _parse_fk_id(raw_audio_id, field_name='audio_file_id')
+                audio_obj = FileAttachment.objects.filter(
+                    workspace=workspace,
+                    id=audio_id,
+                    target_object_type=target_type,
+                    target_object_id=target_id,
+                ).first()
+                if audio_obj is None or not (audio_obj.mime_type or '').lower().startswith('audio/'):
+                    raise CrmDomainError('Attached audio file must be a valid audio/* file on this record.', status_code=400)
+                extra_fields['audio_file'] = audio_obj
+                if act_type == Activity.TYPE_WHATSAPP:
+                    extra_fields['whatsapp_media_type'] = 'audio'
+
             record = Activity.objects.create(
                 workspace=workspace,
                 owner=user,
@@ -4255,6 +4367,7 @@ def create_crm_record(workspace, user, object_key: str, payload: dict) -> dict:
                 due_at=due_at,
                 is_completed=is_completed,
                 assignee=assignee,
+                **extra_fields,
             )
 
         record_label = get_record_label(record, object_key)
@@ -5537,6 +5650,11 @@ def update_crm_record(workspace, user, object_key: str, record_id: int, payload:
                     'Sent SMS activities cannot be edited.',
                     status_code=400,
                 )
+            if record.whatsapp_is_synced:
+                raise CrmDomainError(
+                    'Synced WhatsApp activities cannot be edited.',
+                    status_code=400,
+                )
             if _has_any_key(payload, 'target_object_type', 'record_type', 'object_type', 'target_object_id', 'record_id', 'object_id'):
                 req_type = _first_present(payload, 'target_object_type', 'record_type', 'object_type')
                 req_id = _first_present(payload, 'target_object_id', 'record_id', 'object_id')
@@ -5560,12 +5678,40 @@ def update_crm_record(workspace, user, object_key: str, record_id: int, payload:
                 if not isinstance(raw_type, str) or not raw_type.strip():
                     raise CrmDomainError('Activity type is required.', status_code=400)
                 act_type = raw_type.strip().lower()
-                if act_type not in Activity.VALID_SPRINT2_TYPES:
+                if act_type not in Activity.VALID_SPRINT2_TYPES + (Activity.TYPE_WHATSAPP,):
                     raise CrmDomainError(
-                        'Activity type must be note, task, call, or meeting.',
+                        'Activity type must be note, task, call, meeting, or whatsapp.',
                         status_code=400,
                     )
                 _apply_field_update(record, 'activity_type', act_type, changes)
+            if 'call_channel' in payload:
+                raw_ch = str(payload.get('call_channel') or 'phone').strip().lower()
+                if raw_ch not in ('phone', 'whatsapp'):
+                    raise CrmDomainError('Call channel must be phone or whatsapp.', status_code=400)
+                _apply_field_update(record, 'call_channel', raw_ch, changes)
+            if 'call_direction' in payload:
+                raw_dir = str(payload.get('call_direction') or '').strip().lower()
+                if raw_dir and raw_dir not in ('inbound', 'outbound'):
+                    raise CrmDomainError('Call direction must be inbound or outbound.', status_code=400)
+                _apply_field_update(record, 'call_direction', raw_dir, changes)
+            if 'call_status' in payload:
+                _apply_field_update(record, 'call_status', str(payload.get('call_status') or '').strip().lower()[:32], changes)
+            if 'call_duration_seconds' in payload:
+                raw_dur = payload.get('call_duration_seconds')
+                dur_val = None
+                if raw_dur not in (None, ''):
+                    try:
+                        dur_val = int(raw_dur)
+                    except (TypeError, ValueError) as exc:
+                        raise CrmDomainError('Call duration must be a whole number of seconds.', status_code=400) from exc
+                    if dur_val < 0:
+                        raise CrmDomainError('Call duration cannot be negative.', status_code=400)
+                _apply_field_update(record, 'call_duration_seconds', dur_val, changes)
+            if 'whatsapp_direction' in payload:
+                raw_dir = str(payload.get('whatsapp_direction') or '').strip().lower()
+                if raw_dir and raw_dir not in ('inbound', 'outbound'):
+                    raise CrmDomainError('WhatsApp direction must be inbound or outbound.', status_code=400)
+                _apply_field_update(record, 'whatsapp_direction', raw_dir, changes)
             if _has_any_key(payload, 'summary', 'text', 'body', 'notes'):
                 _apply_field_update(
                     record,

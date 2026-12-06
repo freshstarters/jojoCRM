@@ -869,12 +869,21 @@ def _serialize_search_hit(
                 else f'On {parent_obj_label} #{record.target_object_id}'
             )
         if _is_field_visible(user, workspace, 'activity', 'activity_type') and record.activity_type:
-            badge = record.activity_type.capitalize()
+            badge = (
+                'WhatsApp'
+                if record.activity_type == Activity.TYPE_WHATSAPP
+                else 'WhatsApp Call'
+                if record.activity_type == Activity.TYPE_CALL and record.call_channel == 'whatsapp'
+                else record.activity_type.capitalize()
+            )
             badge_tone = (
                 'indigo'
                 if record.activity_type == Activity.TYPE_EMAIL
                 else 'teal'
                 if record.activity_type == Activity.TYPE_SMS
+                else 'success'
+                if record.activity_type == Activity.TYPE_WHATSAPP
+                or (record.activity_type == Activity.TYPE_CALL and record.call_channel == 'whatsapp')
                 else 'info'
                 if record.activity_type == Activity.TYPE_TASK
                 else 'neutral'

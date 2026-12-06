@@ -8,7 +8,7 @@ import re
 import secrets
 
 from django.conf import settings
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from ..helpers.crm_errors import CrmDomainError
@@ -324,6 +324,7 @@ def serialize_sms_wallet(wallet: SmsWallet) -> dict:
         'sender_status': sender_status,
         'can_send_sms': bool(approved_id and is_arkesel_configured() and rate is not None),
         'opt_out_text': wallet.opt_out_text,
+        'inbound_shortcode': wallet.inbound_shortcode,
         'effective_opt_out_text': get_effective_opt_out_text(wallet),
         'default_opt_out_text': get_default_opt_out_text(),
         'rate_per_segment_ghs': f'{rate:.4f}'.rstrip('0').rstrip('.') if rate is not None else None,
@@ -446,8 +447,15 @@ def submit_sender_id(workspace: Workspace, user, raw_sender_id) -> dict:
     }
 
 
-def update_wallet_opt_out_text(workspace: Workspace, user, raw_opt_out_text) -> dict:
-    """Update per-workspace opt-out instructions (Owner-only; blank resets to env default)."""
+def update_wallet_opt_out_text(
+    workspace: Workspace,
+    user,
+    raw_opt_out_text,
+    *,
+    raw_inbound_shortcode=None,
+    update_inbound_shortcode: bool = False,
+) -> dict:
+    """Update per-workspace opt-out instructions and optional two-way inbound shortcode (Owner-only)."""
     _require_wallet_manager(user, workspace)
     if raw_opt_out_text is None:
         clean_text = ''
@@ -462,11 +470,32 @@ def update_wallet_opt_out_text(workspace: Workspace, user, raw_opt_out_text) -> 
             status_code=400,
         )
 
+    clean_shortcode = ''
+    if update_inbound_shortcode:
+        if raw_inbound_shortcode is None:
+            clean_shortcode = ''
+        elif isinstance(raw_inbound_shortcode, str):
+            clean_shortcode = re.sub(r'\s+', '', raw_inbound_shortcode.strip())
+        else:
+            raise CrmDomainError('Inbound shortcode must be a string.', status_code=400)
+        if len(clean_shortcode) > 32:
+            raise CrmDomainError('Inbound shortcode must be at most 32 characters.', status_code=400)
+        if clean_shortcode and not re.match(r'^[A-Za-z0-9+_-]+$', clean_shortcode):
+            raise CrmDomainError(
+                'Inbound shortcode may contain only letters, numbers, +, -, and _.',
+                status_code=400,
+            )
+
     with transaction.atomic():
         wallet, _ = SmsWallet.objects.select_for_update().get_or_create(workspace=workspace)
         previous_effective = get_effective_opt_out_text(wallet)
+        previous_shortcode = wallet.inbound_shortcode or ''
         wallet.opt_out_text = clean_text
-        wallet.save(update_fields=['opt_out_text', 'updated_at'])
+        update_fields = ['opt_out_text', 'updated_at']
+        if update_inbound_shortcode:
+            wallet.inbound_shortcode = clean_shortcode
+            update_fields.append('inbound_shortcode')
+        wallet.save(update_fields=update_fields)
         new_effective = get_effective_opt_out_text(wallet)
 
         if previous_effective != new_effective:
@@ -482,14 +511,23 @@ def update_wallet_opt_out_text(workspace: Workspace, user, raw_opt_out_text) -> 
                 actor_kind=AuditLog.ACTOR_KIND_PERSON,
                 actor_user=user,
             )
+        if update_inbound_shortcode and previous_shortcode != clean_shortcode:
+            record_audit_event(
+                workspace=workspace,
+                object_type='sms_wallet',
+                object_id=wallet.id,
+                record_label=f'{workspace.name} SMS Wallet',
+                action=AuditLog.ACTION_UPDATE,
+                field_name='inbound_shortcode',
+                previous_value=previous_shortcode or None,
+                new_value=clean_shortcode or None,
+                actor_kind=AuditLog.ACTOR_KIND_PERSON,
+                actor_user=user,
+            )
 
     return {
         'wallet': serialize_sms_wallet(wallet),
-        'message': (
-            'Updated workspace SMS opt-out instruction.'
-            if clean_text
-            else 'Reset SMS opt-out instruction to the platform default.'
-        ),
+        'message': 'Updated workspace SMS wallet settings.',
     }
 
 
@@ -1387,6 +1425,112 @@ def _apply_opt_out_in_workspace(
     return updated
 
 
+def _handle_inbound_sms_reply(merged: dict, inbound_text: str) -> dict:
+    """Log non-opt-out inbound SMS replies onto matching Contacts/open Leads when inbound_shortcode is provisioned."""
+    raw_from = _extract_first_str(merged, 'phone', 'msisdn', 'from', 'sender_phone', 'number')
+    from_phone = normalize_phone_number(raw_from)
+    if not from_phone:
+        return {'ok': True, 'handled': 'inbound_sms_ignored_invalid_phone', 'logged_count': 0}
+
+    shortcode = _extract_first_str(
+        merged,
+        'shortcode',
+        'inbound_shortcode',
+        'to',
+        'to_number',
+        'destination',
+        'recipient',
+    )
+    workspace_slug = _extract_first_str(merged, 'workspace_slug')
+
+    wallets_qs = SmsWallet.objects.select_related('workspace').exclude(inbound_shortcode='')
+    if workspace_slug:
+        wallets_qs = wallets_qs.filter(workspace__slug=workspace_slug)
+    if shortcode:
+        clean_sc = re.sub(r'\s+', '', shortcode)
+        wallets = list(wallets_qs.filter(inbound_shortcode__iexact=clean_sc))
+    else:
+        return {'ok': True, 'handled': 'inbound_sms_ignored_unscoped', 'logged_count': 0}
+
+    if not wallets:
+        return {'ok': True, 'handled': 'inbound_sms_ignored_unscoped', 'logged_count': 0}
+
+    ext_id = _extract_first_str(merged, 'provider_message_id', 'message_id', 'sms_id', 'id')[:255]
+    digits = ''.join(ch for ch in from_phone if ch.isdigit())
+    suffix_hint = digits[-4:] if len(digits) >= 4 else ''
+    received_at = timezone.now()
+    total_logged = 0
+
+    for wallet in wallets:
+        ws = wallet.workspace
+        targets: list[tuple[str, object]] = []
+        contacts_qs = Contact.objects.filter(workspace=ws).exclude(phone='').select_related('owner', 'shared_role')
+        if suffix_hint:
+            contacts_qs = contacts_qs.filter(phone__icontains=suffix_hint)
+        for contact in contacts_qs:
+            if normalize_phone_number(contact.phone) == from_phone:
+                targets.append(('contact', contact))
+
+        if _is_table_enabled(ws, 'lead'):
+            leads_qs = Lead.objects.filter(workspace=ws, status=Lead.STATUS_OPEN).exclude(phone='').select_related('owner', 'shared_role')
+            if suffix_hint:
+                leads_qs = leads_qs.filter(phone__icontains=suffix_hint)
+            for lead in leads_qs:
+                if normalize_phone_number(lead.phone) == from_phone:
+                    targets.append(('lead', lead))
+
+        if not targets:
+            continue
+
+        ws_logged = 0
+        for target_type, rec in targets:
+            if ext_id and Activity.objects.filter(
+                workspace=ws,
+                activity_type=Activity.TYPE_SMS,
+                sms_direction='inbound',
+                target_object_type=target_type,
+                target_object_id=rec.id,
+                external_message_id=ext_id,
+            ).exists():
+                continue
+            try:
+                with transaction.atomic():
+                    Activity.objects.create(
+                        workspace=ws,
+                        activity_type=Activity.TYPE_SMS,
+                        target_object_type=target_type,
+                        target_object_id=rec.id,
+                        summary=f'Inbound SMS from {from_phone}: {inbound_text[:160]}',
+                        is_completed=True,
+                        owner=getattr(rec, 'owner', None),
+                        visibility=getattr(rec, 'visibility', Activity.VISIBILITY_WORKSPACE) or Activity.VISIBILITY_WORKSPACE,
+                        shared_role=getattr(rec, 'shared_role', None),
+                        external_message_id=ext_id,
+                        sent_at=received_at,
+                        sms_sender_id=wallet.inbound_shortcode[:11],
+                        sms_direction='inbound',
+                        sms_from_phone=from_phone,
+                        sms_to_phone=wallet.inbound_shortcode,
+                        sms_body=inbound_text,
+                        sms_provider='arkesel',
+                        sms_status='received',
+                    )
+                    ws_logged += 1
+            except IntegrityError:
+                continue
+
+        if ws_logged > 0:
+            total_logged += ws_logged
+            invalidate_workspace_cache(ws.id, domains=[DOMAIN_RECORDS])
+
+    return {
+        'ok': True,
+        'handled': 'inbound_sms',
+        'logged_count': total_logged,
+        'from_phone': from_phone,
+    }
+
+
 def handle_arkesel_webhook(raw_body: bytes, signature_header: str) -> dict:
     """Verify and process Arkesel SMS opt-out and Sender ID approval webhook callbacks."""
     verify_arkesel_webhook_signature(raw_body, signature_header)
@@ -1468,6 +1612,9 @@ def handle_arkesel_webhook(raw_body: bytes, signature_header: str) -> dict:
         )
     )
     if not is_opt_out:
+        # 3. Non-opt-out inbound SMS reply onto matched Contacts/open Leads when inbound_shortcode is provisioned
+        if event_name in ('inbound_sms', 'sms.inbound', 'mo_sms', '') and inbound_text:
+            return _handle_inbound_sms_reply(merged, inbound_text)
         return {'ok': True, 'ignored': True, 'event': event_name or status_val or 'unknown'}
 
     raw_phone = _extract_first_str(merged, 'phone', 'msisdn', 'recipient', 'from', 'sender_phone', 'number')
