@@ -59,6 +59,7 @@ class SmsWallet(models.Model):
         default='',
     )
     opt_out_text = models.CharField(max_length=120, blank=True, default='')
+    inbound_shortcode = models.CharField(max_length=32, blank=True, default='', db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

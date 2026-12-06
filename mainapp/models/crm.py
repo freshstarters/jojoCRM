@@ -756,8 +756,9 @@ class Activity(WorkspaceRecordBase):
     TYPE_MEETING = 'meeting'
     TYPE_EMAIL = 'email'
     TYPE_SMS = 'sms'
+    TYPE_WHATSAPP = 'whatsapp'
     VALID_SPRINT2_TYPES = (TYPE_NOTE, TYPE_TASK, TYPE_CALL, TYPE_MEETING)
-    VALID_ALL_TYPES = VALID_SPRINT2_TYPES + (TYPE_EMAIL, TYPE_SMS)
+    VALID_ALL_TYPES = VALID_SPRINT2_TYPES + (TYPE_EMAIL, TYPE_SMS, TYPE_WHATSAPP)
 
     TYPE_CHOICES = [
         (TYPE_NOTE, 'Note'),
@@ -766,6 +767,7 @@ class Activity(WorkspaceRecordBase):
         (TYPE_MEETING, 'Meeting'),
         (TYPE_EMAIL, 'Email'),
         (TYPE_SMS, 'SMS'),
+        (TYPE_WHATSAPP, 'WhatsApp'),
     ]
 
     VALID_TARGET_OBJECTS = (
@@ -829,6 +831,27 @@ class Activity(WorkspaceRecordBase):
         on_delete=models.SET_NULL,
         related_name='activities',
     )
+    sms_direction = models.CharField(max_length=16, blank=True, default='')
+    sms_from_phone = models.CharField(max_length=64, blank=True, default='')
+    whatsapp_direction = models.CharField(max_length=16, blank=True, default='')
+    whatsapp_from_phone = models.CharField(max_length=64, blank=True, default='')
+    whatsapp_to_phone = models.CharField(max_length=64, blank=True, default='')
+    whatsapp_body = models.TextField(blank=True, default='')
+    whatsapp_media_type = models.CharField(max_length=32, blank=True, default='')
+    whatsapp_status = models.CharField(max_length=32, blank=True, default='')
+    whatsapp_template_name = models.CharField(max_length=128, blank=True, default='')
+    whatsapp_is_synced = models.BooleanField(default=False)
+    audio_file = models.ForeignKey(
+        'mainapp.FileAttachment',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='audio_activities',
+    )
+    call_channel = models.CharField(max_length=16, blank=True, default='')
+    call_direction = models.CharField(max_length=16, blank=True, default='')
+    call_status = models.CharField(max_length=32, blank=True, default='')
+    call_duration_seconds = models.PositiveIntegerField(null=True, blank=True)
 
     class Meta:
         ordering = ['-created_at', '-id']
@@ -843,6 +866,42 @@ class Activity(WorkspaceRecordBase):
                 ],
                 condition=models.Q(activity_type='email') & ~models.Q(external_message_id=''),
                 name='unique_email_activity_per_target_msg',
+            ),
+            models.UniqueConstraint(
+                fields=[
+                    'workspace',
+                    'target_object_type',
+                    'target_object_id',
+                    'external_message_id',
+                ],
+                condition=models.Q(activity_type='whatsapp') & ~models.Q(external_message_id=''),
+                name='unique_whatsapp_activity_per_target_msg',
+            ),
+            models.UniqueConstraint(
+                fields=[
+                    'workspace',
+                    'target_object_type',
+                    'target_object_id',
+                    'external_message_id',
+                ],
+                condition=(
+                    models.Q(activity_type='call', call_channel='whatsapp')
+                    & ~models.Q(external_message_id='')
+                ),
+                name='unique_whatsapp_call_activity_per_target_msg',
+            ),
+            models.UniqueConstraint(
+                fields=[
+                    'workspace',
+                    'target_object_type',
+                    'target_object_id',
+                    'external_message_id',
+                ],
+                condition=(
+                    models.Q(activity_type='sms', sms_direction='inbound')
+                    & ~models.Q(external_message_id='')
+                ),
+                name='unique_inbound_sms_activity_per_target_msg',
             ),
         ]
         indexes = [

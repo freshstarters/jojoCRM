@@ -38,6 +38,7 @@ from .models import (
     User,
     Visit,
     Warehouse,
+    WhatsAppConnection,
     Workspace,
     WorkspaceInvite,
     WorkspacePack,
@@ -113,6 +114,7 @@ admin.site.register(Ticket)
 admin.site.register(Campaign)
 admin.site.register(CampaignMember)
 admin.site.register(Activity)
+admin.site.register(WhatsAppConnection)
 admin.site.register(Product)
 admin.site.register(Warehouse)
 admin.site.register(InventoryStock)

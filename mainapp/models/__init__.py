@@ -67,6 +67,7 @@ from .themes import (
     UserAppearancePreference,
     WorkspaceTheme,
 )
+from .whatsapp import WhatsAppConnection
 
 __all__ = [
     'Account',
@@ -124,4 +125,5 @@ __all__ = [
     'WorkspaceRecordBase',
     'WorkspaceTable',
     'WorkspaceTheme',
+    'WhatsAppConnection',
 ]
