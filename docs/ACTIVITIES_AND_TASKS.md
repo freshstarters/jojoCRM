@@ -5,7 +5,8 @@
 The **Activities** pane (`activities`) provides a unified workspace view across all readable parent CRM objects (`account`, `contact`, `lead`, `deal`, `job`, `appointment`, `visit`, `ticket`, `campaign`, `product`, `invoice`, `payment`, `contract`, `customer_subscription`, `policy`).
 
 - **Backend listing (`GET /api/v1/workspaces/<slug>/records/activity/`)**:
-  - Supports filtering by `activity_type` (`note`, `task`, `call`, `meeting`, `email`), `is_completed` (`true`/`false`/`open`/`completed`), `assignee_id`, and search query `q` (matching summary or assignee email).
+  - Supports filtering by `activity_type` (`note`, `task`, `call`, `whatsapp`, `meeting`, `email`, `sms`), `is_completed` (`true`/`false`/`open`/`completed`), `assignee_id`, and search query `q` (matching summary or assignee email).
+  - `whatsapp` activities and structured `call` activities (`call_channel`: `phone` | `whatsapp`) support Meta WhatsApp Cloud API / Calling webhook sync (with audio-only R2 storage and inline playback, see [WHATSAPP_AND_CALLS.md](WHATSAPP_AND_CALLS.md)) as well as manual logging. Synced WhatsApp records are immutable (`PATCH` returns `400`).
   - `email` activities are created by `POST /api/v1/workspaces/<slug>/records/<object_key>/<record_id>/send-email/` or copied onto matching `Contact` and open `Lead` records via two-way mailbox sync (`POST /api/v1/mailbox/sync/` / `sync_mailboxes`, see [MAILBOX_SEND.md](MAILBOX_SEND.md)); they are immutable after creation (deletable with `activity.delete`) and never store email file attachments.
   - Enforces S2.4 object, field, and sharing permissions on both `activity` and parent records.
   - Serializes `target_pane_id` for direct navigation to the parent record's workspace pane.

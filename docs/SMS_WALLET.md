@@ -26,7 +26,7 @@ Workspaces send outbound SMS through jojoCRM's platform **Arkesel SMS API v2** a
 
 ## Data Model (`mainapp/models/sms.py`, `mainapp/models/crm.py`, `mainapp/models/core.py`)
 
-- `SmsWallet`: One-to-one per `Workspace` (`balance_ghs >= 0` check constraint, `approved_sender_id`, `pending_sender_id`, `pending_sender_id_status`, `opt_out_text`).
+- `SmsWallet`: One-to-one per `Workspace` (`balance_ghs >= 0` check constraint, `approved_sender_id`, `pending_sender_id`, `pending_sender_id_status`, `opt_out_text`, `inbound_shortcode`).
 - `SmsWalletTopUp`: Paystack top-up initialization and idempotent settlement tracking (`amount_ghs > 0`, `currency='GHS'`, `channels=['card', 'mobile_money']`, `payment_channel`, `status`).
 - `SmsMessage`: Per-recipient dispatch log (`sender_id`, `recipient_object_type`, `recipient_object_id`, `normalized_phone`, `final_body`, `segment_count`, `rate_per_segment_ghs`, `cost_ghs`, `status`, `provider_message_id`).
 - `SmsWalletTransaction`: Immutable ledger (`top_up`, `sms_debit`, `sms_refund`, `balance_before_ghs`, `balance_after_ghs`).

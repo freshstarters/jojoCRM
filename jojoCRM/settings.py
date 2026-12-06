@@ -267,6 +267,30 @@ MAILBOX_TOKEN_ENCRYPTION_KEY = _clean_env_str(
     decouple.config('MAILBOX_TOKEN_ENCRYPTION_KEY', default='')
 )
 
+# Meta WhatsApp Business Cloud API & Calling (S6.6)
+WHATSAPP_GRAPH_API_VERSION = (
+    _clean_env_str(decouple.config('WHATSAPP_GRAPH_API_VERSION', default='v21.0'))
+    or 'v21.0'
+)
+WHATSAPP_GRAPH_BASE_URL = (
+    _clean_env_str(decouple.config('WHATSAPP_GRAPH_BASE_URL', default='https://graph.facebook.com'))
+    or 'https://graph.facebook.com'
+).rstrip('/')
+WHATSAPP_HTTP_TIMEOUT = decouple.config(
+    'WHATSAPP_HTTP_TIMEOUT',
+    default='15.0',
+    cast=lambda v: float(str(v).strip()) if v and str(v).strip() else 15.0,
+)
+WHATSAPP_TOKEN_ENCRYPTION_KEY = _clean_env_str(
+    decouple.config('WHATSAPP_TOKEN_ENCRYPTION_KEY', default='')
+)
+WHATSAPP_APP_SECRET = _clean_env_str(
+    decouple.config('WHATSAPP_APP_SECRET', default='')
+)
+WHATSAPP_WEBHOOK_VERIFY_TOKEN = _clean_env_str(
+    decouple.config('WHATSAPP_WEBHOOK_VERIFY_TOKEN', default='')
+)
+
 # Passkeys (WebAuthn)
 WEBAUTHN_RP_ID = (
     _clean_env_str(decouple.config('WEBAUTHN_RP_ID', default=''))
