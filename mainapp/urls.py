@@ -113,6 +113,13 @@ from .views.sms_wallet_views import (
     workspace_sms_wallet_topups_view,
     workspace_sms_wallet_view,
 )
+from .views.whatsapp_views import (
+    whatsapp_webhook_view,
+    workspace_record_send_whatsapp_view,
+    workspace_whatsapp_connect_view,
+    workspace_whatsapp_disconnect_view,
+    workspace_whatsapp_view,
+)
 from .views.script_views import (
     workspace_custom_table_scripts_run_view,
     workspace_script_allowlist_detail_view,
@@ -798,4 +805,22 @@ urlpatterns = [
     ),
     path('webhooks/paystack/', paystack_webhook_view, name='paystack_webhook'),
     path('webhooks/arkesel/sms/', arkesel_sms_webhook_view, name='arkesel_sms_webhook'),
+    path('workspaces/<slug:slug>/whatsapp/', workspace_whatsapp_view, name='workspace_whatsapp'),
+    path(
+        'workspaces/<slug:slug>/whatsapp/connect/',
+        workspace_whatsapp_connect_view,
+        name='workspace_whatsapp_connect',
+    ),
+    path(
+        'workspaces/<slug:slug>/whatsapp/disconnect/',
+        workspace_whatsapp_disconnect_view,
+        name='workspace_whatsapp_disconnect',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/<str:object_key>/<int:record_id>/send-whatsapp/',
+        workspace_record_send_whatsapp_view,
+        name='workspace_record_send_whatsapp',
+    ),
+    path('webhooks/whatsapp/', whatsapp_webhook_view, name='whatsapp_webhook'),
+    path('webhooks/whatsapp/<slug:slug>/', whatsapp_webhook_view, name='whatsapp_workspace_webhook'),
 ]

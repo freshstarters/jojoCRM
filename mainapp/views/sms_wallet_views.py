@@ -67,8 +67,12 @@ def workspace_sms_wallet_settings_view(request, slug: str):
         return parse_error
 
     try:
+        kwargs = {}
+        if 'inbound_shortcode' in payload:
+            kwargs['raw_inbound_shortcode'] = payload.get('inbound_shortcode')
+            kwargs['update_inbound_shortcode'] = True
         return JsonResponse(
-            update_wallet_opt_out_text(workspace, user, payload.get('opt_out_text', '')),
+            update_wallet_opt_out_text(workspace, user, payload.get('opt_out_text', ''), **kwargs),
             status=200,
         )
     except CrmDomainError as exc:

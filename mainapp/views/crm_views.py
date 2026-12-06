@@ -7,6 +7,7 @@ from ..helpers.request_helpers import (
     parse_positive_int,
     require_workspace_member,
 )
+from ..integrations.storage import MAX_FILE_SIZE_BYTES
 from ..models import Activity, CustomRecord
 from ..service.audit_service import (
     AuditQueryError,
@@ -31,6 +32,7 @@ from ..service.crm_service import (
     resolve_object_key,
     update_crm_record,
 )
+from ..service.file_service import upload_record_file_bytes
 from ..service.custom_table_service import (
     create_custom_record,
     delete_custom_record,
@@ -270,9 +272,45 @@ def workspace_record_activities_view(request, slug: str, object_key: str, record
             )
             return JsonResponse(result, status=200)
 
-        payload, parse_error = parse_json_object(request)
-        if parse_error is not None:
-            return parse_error
+        content_type = (request.content_type or '').lower()
+        if content_type.startswith('multipart/form-data'):
+            payload = {
+                key: val
+                for key, val in request.POST.items()
+            }
+            uploaded_audio = request.FILES.get('audio_file') or request.FILES.get('file')
+            if uploaded_audio is not None:
+                ensure_object_permission(user, workspace, 'activity', 'create')
+                ensure_object_permission(user, workspace, 'file', 'create')
+                audio_mime = (getattr(uploaded_audio, 'content_type', '') or '').split(';')[0].strip().lower()
+                if not audio_mime.startswith('audio/'):
+                    return JsonResponse(
+                        {'error': 'Only audio files (audio/*) can be attached to activity logs.'},
+                        status=400,
+                    )
+                reported_size = getattr(uploaded_audio, 'size', None)
+                if reported_size is not None and int(reported_size) > MAX_FILE_SIZE_BYTES:
+                    return JsonResponse(
+                        {'error': 'Audio file exceeds the maximum allowed size of 100 MB.'},
+                        status=400,
+                    )
+                audio_bytes = uploaded_audio.read()
+                upload_res = upload_record_file_bytes(
+                    workspace,
+                    user,
+                    target_key,
+                    record_id,
+                    filename=getattr(uploaded_audio, 'name', '') or 'call-recording.ogg',
+                    data=audio_bytes,
+                    content_type=audio_mime,
+                    notes='Manual activity audio recording',
+                )
+                payload['audio_file_id'] = upload_res['file']['id']
+        else:
+            payload, parse_error = parse_json_object(request)
+            if parse_error is not None:
+                return parse_error
+
         merged_payload = {
             **payload,
             'target_object_type': target_key,
