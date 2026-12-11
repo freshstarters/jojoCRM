@@ -1,0 +1,10 @@
+- generic [active] [ref=f15e1]:
+  - generic [ref=f15e5]:
+    - generic [ref=f15e6]:
+      - generic [ref=f15e7]:
+        - generic [ref=f15e8]: J
+        - generic [ref=f15e9]: jojoCRM
+      - button "Switch to light mode" [ref=f15e10] [cursor=pointer]
+    - heading "Checking session..." [level=1] [ref=f15e11]
+    - paragraph [ref=f15e12]: Opening your workspace if you are already signed in.
+  - tooltip

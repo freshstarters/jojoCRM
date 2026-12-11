@@ -1,0 +1,10 @@
+- generic [active] [ref=f3e1]:
+  - generic [ref=f3e5]:
+    - generic [ref=f3e6]:
+      - generic [ref=f3e7]:
+        - generic [ref=f3e8]: J
+        - generic [ref=f3e9]: /demo-general-services
+      - button "Switch to dark mode" [ref=f3e10] [cursor=pointer]
+    - heading "Checking workspace access..." [level=1] [ref=f3e11]
+    - paragraph [ref=f3e12]: Confirming your session and email verification status.
+  - tooltip

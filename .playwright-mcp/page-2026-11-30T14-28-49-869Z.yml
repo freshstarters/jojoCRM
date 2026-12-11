@@ -1,0 +1,118 @@
+- generic [active] [ref=f20e1]:
+  - generic [ref=f20e13]:
+    - complementary [ref=f20e15]:
+      - generic [ref=f20e16]:
+        - generic [ref=f20e18]:
+          - generic [ref=f20e19]: O
+          - generic:
+            - generic: Osu Market & Trading Co.
+            - generic: Retail and trading
+        - generic [ref=f20e20]:
+          - generic: Core Workspace
+          - navigation [ref=f20e21]:
+            - button "Dashboard" [ref=f20e23] [cursor=pointer]
+            - button "Activities" [ref=f20e31] [cursor=pointer]
+            - button "Deals & Pipeline" [ref=f20e37] [cursor=pointer]
+            - button "Invoicing & Stock" [ref=f20e44] [cursor=pointer]
+        - generic [ref=f20e49]:
+          - generic: CRM Records
+          - navigation [ref=f20e50]:
+            - button "Accounts" [ref=f20e52] [cursor=pointer]
+            - button "Contacts" [ref=f20e58] [cursor=pointer]
+            - button "Leads" [ref=f20e66] [cursor=pointer]
+            - button "Products" [ref=f20e71] [cursor=pointer]
+        - generic [ref=f20e75]:
+          - generic: Operations
+          - navigation [ref=f20e76]:
+            - button "Jobs" [ref=f20e78] [cursor=pointer]
+        - generic [ref=f20e83]:
+          - generic: Supply
+          - navigation [ref=f20e84]:
+            - button "Suppliers" [ref=f20e86] [cursor=pointer]
+            - button "Purchases" [ref=f20e91] [cursor=pointer]
+            - button "Shipments" [ref=f20e98] [cursor=pointer]
+        - generic [ref=f20e105]:
+          - generic: Platform
+          - navigation [ref=f20e106]:
+            - button "Campaigns" [ref=f20e108] [cursor=pointer]
+            - button "Automations" [ref=f20e114] [cursor=pointer]
+            - generic [ref=f20e119]:
+              - button "Custom Tables" [ref=f20e120] [cursor=pointer]
+              - generic:
+                - button "Site inpections"
+            - button "Settings" [ref=f20e125] [cursor=pointer]
+      - generic [ref=f20e130]:
+        - generic "owner.retail@demo.jojocrm.gh" [ref=f20e131]: O
+        - generic:
+          - generic: owner.retail@demo.jojocrm.gh
+          - generic: Owner
+    - generic [ref=f20e132]:
+      - banner [ref=f20e133]:
+        - generic [ref=f20e135]:
+          - generic [ref=f20e136]: Osu Market & Trading Co.
+          - generic [ref=f20e137]: /
+          - generic [ref=f20e138]: Custom Tables
+          - generic [ref=f20e139]: /
+          - generic [ref=f20e140]: Site inpections
+        - generic [ref=f20e143]:
+          - combobox "Global workspace search" [ref=f20e144]
+          - generic: Ctrl K
+        - generic [ref=f20e145]:
+          - generic [ref=f20e146]: Retail and trading
+          - generic [ref=f20e147]: /demo-retail-trading
+          - button "Audit Log" [ref=f20e148] [cursor=pointer]
+          - button "Switch to light mode" [ref=f20e149] [cursor=pointer]
+          - button "Sign out" [ref=f20e150] [cursor=pointer]
+      - main [ref=f20e151]:
+        - generic [ref=f20e152]:
+          - generic [ref=f20e153]:
+            - tablist "Custom tables" [ref=f20e154]:
+              - tab "Site inpections" [ref=f20e155] [cursor=pointer]
+            - generic [ref=f20e156]:
+              - button "Manage Fields" [ref=f20e157] [cursor=pointer]
+              - button "Table Settings" [ref=f20e158] [cursor=pointer]
+              - button "+ New Table" [ref=f20e159] [cursor=pointer]
+          - generic [ref=f20e160]:
+            - generic [ref=f20e161]:
+              - generic [ref=f20e162]:
+                - heading "Site inpections" [level=1] [ref=f20e163]
+                - paragraph [ref=f20e164]: The quick brown fox jumps over the lazy dog
+              - generic [ref=f20e165]:
+                - button "Import CSV" [ref=f20e166] [cursor=pointer]
+                - button "Export CSV" [ref=f20e167] [cursor=pointer]
+                - button "New Site inspection" [ref=f20e168] [cursor=pointer]
+            - generic [ref=f20e172]:
+              - generic [ref=f20e173]:
+                - generic [ref=f20e174]: Views
+                - button "All Records" [ref=f20e175] [cursor=pointer]
+              - generic [ref=f20e176]:
+                - button "Columns" [ref=f20e177] [cursor=pointer]
+                - button "Save View" [ref=f20e178] [cursor=pointer]
+            - generic [ref=f20e179]:
+              - generic [ref=f20e181]:
+                - searchbox "Search Site inpections..." [ref=f20e182]
+                - button "Filter tags" [ref=f20e184] [cursor=pointer]
+                - generic [ref=f20e186]: 1 Site inspection
+              - table [ref=f20e188]:
+                - rowgroup [ref=f20e189]:
+                  - row [ref=f20e190]:
+                    - columnheader "Select all rows on page" [ref=f20e191]:
+                      - checkbox "Select all rows on page" [ref=f20e193] [cursor=pointer]
+                    - columnheader "Name" [ref=f20e195]
+                    - columnheader "Sharing" [ref=f20e196]
+                    - columnheader "Tags" [ref=f20e197]
+                - rowgroup [ref=f20e198]:
+                  - row [ref=f20e199] [cursor=pointer]:
+                    - cell [ref=f20e200]:
+                      - checkbox "Select Accra Town" [ref=f20e202]
+                    - cell "Accra Town" [ref=f20e204]
+                    - cell "Inventory Clerk" [ref=f20e205]
+                    - cell "Priority" [ref=f20e207]
+                    - cell [ref=f20e210]:
+                      - button "Open" [ref=f20e211]
+              - generic [ref=f20e212]:
+                - generic [ref=f20e213]: Page 1 of 1 (1 Site inspection)
+                - generic [ref=f20e214]:
+                  - button "Previous page" [disabled] [ref=f20e215]
+                  - button "Next page" [disabled] [ref=f20e216]
+  - tooltip

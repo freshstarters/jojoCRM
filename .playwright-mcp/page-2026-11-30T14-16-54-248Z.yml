@@ -1,0 +1,106 @@
+- generic [active] [ref=f16e1]:
+  - generic [ref=f16e13]:
+    - complementary [ref=f16e15]:
+      - generic [ref=f16e16]:
+        - generic [ref=f16e18]:
+          - generic [ref=f16e19]: O
+          - generic:
+            - generic: Osu Market & Trading Co.
+            - generic: Retail and trading
+        - generic [ref=f16e20]:
+          - generic: Core Workspace
+          - navigation [ref=f16e21]:
+            - button "Dashboard" [ref=f16e22] [cursor=pointer]
+            - button "Activities" [ref=f16e29] [cursor=pointer]
+            - button "Deals & Pipeline" [ref=f16e34] [cursor=pointer]
+            - button "Invoicing & Stock" [ref=f16e40] [cursor=pointer]
+        - generic [ref=f16e45]:
+          - generic: CRM Records
+          - navigation [ref=f16e46]:
+            - button "Accounts" [ref=f16e47] [cursor=pointer]
+            - button "Contacts" [ref=f16e52] [cursor=pointer]
+            - button "Leads" [ref=f16e59] [cursor=pointer]
+            - button "Products" [ref=f16e63] [cursor=pointer]
+        - generic [ref=f16e67]:
+          - generic: Operations
+          - navigation [ref=f16e68]:
+            - button "Jobs" [ref=f16e69] [cursor=pointer]
+        - generic [ref=f16e74]:
+          - generic: Supply
+          - navigation [ref=f16e75]:
+            - button "Suppliers" [ref=f16e76] [cursor=pointer]
+            - button "Purchases" [ref=f16e80] [cursor=pointer]
+            - button "Shipments" [ref=f16e86] [cursor=pointer]
+        - generic [ref=f16e93]:
+          - generic: Platform
+          - navigation [ref=f16e94]:
+            - button "Campaigns" [ref=f16e95] [cursor=pointer]
+            - button "Automations" [ref=f16e100] [cursor=pointer]
+            - button "Custom Tables" [ref=f16e105] [cursor=pointer]
+            - button "Settings" [ref=f16e109] [cursor=pointer]
+      - generic [ref=f16e114]:
+        - generic "owner.retail@demo.jojocrm.gh" [ref=f16e115]: O
+        - generic:
+          - generic: owner.retail@demo.jojocrm.gh
+          - generic: Owner
+    - generic [ref=f16e116]:
+      - banner [ref=f16e117]:
+        - generic [ref=f16e119]:
+          - generic [ref=f16e120]: Osu Market & Trading Co.
+          - generic [ref=f16e121]: /
+          - generic [ref=f16e122]: Settings
+          - generic [ref=f16e123]: /
+          - generic [ref=f16e124]: Scripts
+        - generic [ref=f16e127]:
+          - combobox "Global workspace search" [ref=f16e128]
+          - generic: Ctrl K
+        - generic [ref=f16e129]:
+          - generic [ref=f16e130]: Retail and trading
+          - generic [ref=f16e131]: /demo-retail-trading
+          - button "Audit Log" [ref=f16e132] [cursor=pointer]
+          - button "Switch to light mode" [ref=f16e133] [cursor=pointer]
+          - button "Sign out" [ref=f16e134] [cursor=pointer]
+      - main [ref=f16e135]:
+        - generic [ref=f16e136]:
+          - generic [ref=f16e137]:
+            - heading "Settings" [level=1] [ref=f16e138]
+            - paragraph [ref=f16e139]: Manage your workspace profile, starter packs, members, roles, and account security.
+          - tablist "Settings sections" [ref=f16e140]:
+            - tab "Workspace" [ref=f16e141] [cursor=pointer]
+            - tab "Packs" [ref=f16e142] [cursor=pointer]
+            - tab "People" [ref=f16e143] [cursor=pointer]
+            - tab "Roles" [ref=f16e144] [cursor=pointer]
+            - tab "Pipelines" [ref=f16e145] [cursor=pointer]
+            - tab "Invoice Statuses" [ref=f16e146] [cursor=pointer]
+            - tab "Scripts" [selected] [ref=f16e147] [cursor=pointer]
+            - tab "Account & Security" [ref=f16e148] [cursor=pointer]
+          - generic [ref=f16e149]:
+            - generic [ref=f16e150]:
+              - generic [ref=f16e151]:
+                - heading "Script Sandbox Rules" [level=2] [ref=f16e152]
+                - paragraph [ref=f16e153]: Every custom table script field runs inside a strict 1-second workspace sandbox.
+              - generic [ref=f16e154]:
+                - generic [ref=f16e155]:
+                  - generic [ref=f16e156]: Isolation & Limits
+                  - paragraph [ref=f16e157]: 1-second max runtime, same-workspace records only, no filesystem access, and no script-to-script chaining.
+                - generic [ref=f16e158]:
+                  - generic [ref=f16e159]: Protected Boundaries
+                  - paragraph [ref=f16e160]: Scripts cannot modify billing, roles, users, or other script definitions. Private, loopback, and link-local URLs are always refused at runtime.
+            - generic [ref=f16e161]:
+              - generic [ref=f16e162]:
+                - generic [ref=f16e163]:
+                  - heading "HTTPS URL Allowlist" [level=2] [ref=f16e164]
+                  - paragraph [ref=f16e165]: Only the workspace Owner can edit this allowlist. HTTP calls in scripts are capped in time and response size (64 KB).
+                - generic [ref=f16e166]: Owner Editable
+              - generic [ref=f16e167]:
+                - generic [ref=f16e168]:
+                  - generic [ref=f16e169]: HTTPS URL prefix *
+                  - textbox "HTTPS URL prefix *" [ref=f16e170]:
+                    - /placeholder: https://api.example.com/v1
+                - generic [ref=f16e171]:
+                  - generic [ref=f16e172]: Description
+                  - textbox "Description" [ref=f16e173]:
+                    - /placeholder: e.g. FX rates endpoint
+                - button "Add URL" [disabled] [ref=f16e175]
+              - paragraph [ref=f16e176]: No HTTPS URLs allowlisted yet.
+  - tooltip

@@ -1,0 +1,126 @@
+- generic [ref=f1e1]:
+  - generic [ref=f1e13]:
+    - complementary [ref=f1e15]:
+      - generic [ref=f1e16]:
+        - generic [ref=f1e18]:
+          - img "Kora Industrial Services logo" [ref=f1e19]
+          - generic [ref=f1e667]:
+            - generic [ref=f1e668]: Kora Industrial Services
+            - generic [ref=f1e670]: General services
+        - generic [ref=f1e20]:
+          - generic [ref=f1e672]: Core Workspace
+          - navigation [ref=f1e21]:
+            - button "Dashboard" [ref=f1e23] [cursor=pointer]
+            - button "Activities" [ref=f1e31] [cursor=pointer]
+            - button "Deals & Pipeline" [ref=f1e37] [cursor=pointer]
+            - button "Invoices" [ref=f1e44] [cursor=pointer]
+        - generic [ref=f1e49]:
+          - generic [ref=f1e677]: CRM Records
+          - navigation [ref=f1e50]:
+            - button "Accounts" [ref=f1e52] [cursor=pointer]
+            - button "Contacts" [ref=f1e58] [cursor=pointer]
+            - button "Leads" [ref=f1e66] [cursor=pointer]
+            - button "Contracts" [ref=f1e71] [cursor=pointer]
+            - button "Products" [ref=f1e77] [cursor=pointer]
+        - generic [ref=f1e81]:
+          - generic [ref=f1e683]: Operations
+          - navigation [ref=f1e82]:
+            - button "Support Tickets" [ref=f1e84] [cursor=pointer]
+            - button "Jobs" [ref=f1e89] [cursor=pointer]
+            - button "Appointments" [ref=f1e95] [cursor=pointer]
+        - generic [ref=f1e99]:
+          - generic [ref=f1e687]: Supply
+          - navigation [ref=f1e100]:
+            - button "Suppliers" [ref=f1e102] [cursor=pointer]
+        - generic [ref=f1e106]:
+          - generic [ref=f1e689]: Platform
+          - navigation [ref=f1e107]:
+            - button "Campaigns" [ref=f1e109] [cursor=pointer]
+            - button "Automations" [ref=f1e115] [cursor=pointer]
+            - button "Custom Tables" [ref=f1e121] [cursor=pointer]
+            - button "Equipment Assets" [ref=f1e126] [cursor=pointer]
+            - button "Site Inspections" [ref=f1e131] [cursor=pointer]
+            - button "Settings" [active] [ref=f1e136] [cursor=pointer]
+      - generic [ref=f1e698]:
+        - img "owner.general@demo.jojocrm.gh" [ref=f1e699]
+        - generic [ref=f1e700]:
+          - generic [ref=f1e701]: owner.general@demo.jojocrm.gh
+          - generic [ref=f1e702]: Owner
+    - generic [ref=f1e144]:
+      - banner [ref=f1e145]:
+        - generic [ref=f1e147]:
+          - generic [ref=f1e148]: Kora Industrial Services
+          - generic [ref=f1e149]: /
+          - generic [ref=f1e150]: Settings
+          - generic [ref=f1e703]: /
+          - generic [ref=f1e704]: Workspace
+        - generic [ref=f1e153]:
+          - combobox "Global workspace search" [ref=f1e154]
+          - generic: Ctrl K
+        - generic [ref=f1e155]:
+          - generic [ref=f1e156]: General services
+          - generic [ref=f1e157]: /demo-general-services
+          - button "Audit Log" [ref=f1e158] [cursor=pointer]
+          - button "Switch to dark mode" [ref=f1e159] [cursor=pointer]
+          - button "Appearance" [ref=f1e161] [cursor=pointer]
+          - button "Sign out" [ref=f1e162] [cursor=pointer]
+      - main [ref=f1e163]:
+        - generic [ref=f1e705]:
+          - generic [ref=f1e706]:
+            - heading "Settings" [level=1] [ref=f1e707]
+            - paragraph [ref=f1e708]: Manage your workspace profile, starter packs, members, roles, and account security.
+          - tablist "Settings sections" [ref=f1e709]:
+            - tab "Workspace" [selected] [ref=f1e710] [cursor=pointer]
+            - tab "Packs" [ref=f1e711] [cursor=pointer]
+            - tab "People" [ref=f1e712] [cursor=pointer]
+            - tab "Roles" [ref=f1e713] [cursor=pointer]
+            - tab "Pipelines" [ref=f1e714] [cursor=pointer]
+            - tab "Invoice Statuses" [ref=f1e715] [cursor=pointer]
+            - tab "Ticket Statuses" [ref=f1e716] [cursor=pointer]
+            - tab "Layouts" [ref=f1e717] [cursor=pointer]
+            - tab "Appearance" [ref=f1e718] [cursor=pointer]
+            - tab "Scripts" [ref=f1e719] [cursor=pointer]
+            - tab "Account & Security" [ref=f1e720] [cursor=pointer]
+          - generic [ref=f1e721]:
+            - generic [ref=f1e722]:
+              - generic [ref=f1e723]:
+                - generic [ref=f1e724]:
+                  - heading "Workspace profile" [level=2] [ref=f1e725]
+                  - paragraph [ref=f1e726]: Business type, active tables, and Ghana signup verification for Kora Industrial Services.
+                - generic [ref=f1e727]: Ghana connection verified
+              - generic [ref=f1e728]:
+                - generic [ref=f1e729]:
+                  - generic [ref=f1e730]: Workspace name
+                  - generic [ref=f1e731]: Kora Industrial Services
+                - generic [ref=f1e732]:
+                  - generic [ref=f1e733]: URL slug
+                  - generic [ref=f1e734]: /demo-general-services
+                - generic [ref=f1e735]:
+                  - generic [ref=f1e736]: Active tables
+                  - generic [ref=f1e737]: 17 tables (5 core + 12 pack)
+                - generic [ref=f1e738]:
+                  - generic [ref=f1e739]: Contact label
+                  - generic [ref=f1e740]: Contact (Contacts)
+            - generic [ref=f1e741]:
+              - generic [ref=f1e742]:
+                - generic [ref=f1e743]:
+                  - heading "Business-type & Contact labels" [level=2] [ref=f1e744]
+                  - paragraph [ref=f1e745]: Rename how your workspace labels its business type and Contact records on screen. The stored CRM object remains Contact.
+                - generic [ref=f1e746]: General services
+              - generic [ref=f1e747]:
+                - generic [ref=f1e748]:
+                  - generic [ref=f1e749]:
+                    - generic [ref=f1e750]: Business-type label
+                    - textbox "Business-type label" [ref=f1e751]:
+                      - /placeholder: e.g. Outpatient Clinic or General services
+                      - text: General services
+                    - paragraph [ref=f1e752]: Renaming the label does not alter your active packs or stored records.
+                  - generic [ref=f1e753]:
+                    - generic [ref=f1e754]: Contact screen label
+                    - button "Contact screen label" [ref=f1e755] [cursor=pointer]:
+                      - generic [ref=f1e756]: Contact (Default)
+                    - paragraph [ref=f1e760]: Primary pack default stays intact when adding other packs unless changed here.
+                - generic [ref=f1e761]:
+                  - button "Reset Contact label" [ref=f1e762] [cursor=pointer]
+                  - button "Save labels" [ref=f1e763] [cursor=pointer]
+  - tooltip

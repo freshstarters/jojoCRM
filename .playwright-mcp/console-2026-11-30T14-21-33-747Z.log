@@ -1,0 +1,17 @@
+[     203ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:15802
+[     663ms] ReferenceError: Cannot access 'resolvedPane' before initialization
+    at http://localhost:5173/src/screens/WorkspaceShell.jsx?t=1796048478081:854:101
+    at mountStateImpl (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:4776:20)
+    at mountState (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:4797:19)
+    at Object.useState (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:14321:13)
+    at exports.useState (http://localhost:5173/node_modules/.vite/deps/react-DgVJeC5g.js?v=0a51a8fb:770:31)
+    at WorkspaceShell (http://localhost:5173/src/screens/WorkspaceShell.jsx?t=1796048478081:854:66)
+    at Object.react_stack_bottom_frame (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:14139:12)
+    at renderWithHooks (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:4397:19)
+    at updateFunctionComponent (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5772:16)
+    at beginWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:6364:529)
+[     651ms] [WARNING] %s
+
+%s
+ An error occurred in the <WorkspaceShell> component. Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries. @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5448

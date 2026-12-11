@@ -152,6 +152,20 @@ from .views.invite_views import (
     workspace_invite_revoke_view,
     workspace_people_view,
 )
+from .views.automation_views import (
+    workspace_automation_detail_view,
+    workspace_automation_executions_view,
+    workspace_automation_run_view,
+    workspace_automations_run_scheduled_view,
+    workspace_automations_view,
+)
+from .views.notification_views import (
+    workspace_notification_dismiss_view,
+    workspace_notification_preferences_view,
+    workspace_notification_read_view,
+    workspace_notifications_read_all_view,
+    workspace_notifications_view,
+)
 from .views.oauth_views import (
     auth_provider_unlink_view,
     auth_providers_view,
@@ -823,4 +837,46 @@ urlpatterns = [
     ),
     path('webhooks/whatsapp/', whatsapp_webhook_view, name='whatsapp_webhook'),
     path('webhooks/whatsapp/<slug:slug>/', whatsapp_webhook_view, name='whatsapp_workspace_webhook'),
+    path('workspaces/<slug:slug>/automations/', workspace_automations_view, name='workspace_automations'),
+    path(
+        'workspaces/<slug:slug>/automations/run-scheduled/',
+        workspace_automations_run_scheduled_view,
+        name='workspace_automations_run_scheduled',
+    ),
+    path(
+        'workspaces/<slug:slug>/automations/<int:rule_id>/',
+        workspace_automation_detail_view,
+        name='workspace_automation_detail',
+    ),
+    path(
+        'workspaces/<slug:slug>/automations/<int:rule_id>/executions/',
+        workspace_automation_executions_view,
+        name='workspace_automation_executions',
+    ),
+    path(
+        'workspaces/<slug:slug>/automations/<int:rule_id>/run/',
+        workspace_automation_run_view,
+        name='workspace_automation_run',
+    ),
+    path('workspaces/<slug:slug>/notifications/', workspace_notifications_view, name='workspace_notifications'),
+    path(
+        'workspaces/<slug:slug>/notifications/read-all/',
+        workspace_notifications_read_all_view,
+        name='workspace_notifications_read_all',
+    ),
+    path(
+        'workspaces/<slug:slug>/notifications/preferences/',
+        workspace_notification_preferences_view,
+        name='workspace_notification_preferences',
+    ),
+    path(
+        'workspaces/<slug:slug>/notifications/<int:notification_id>/read/',
+        workspace_notification_read_view,
+        name='workspace_notification_read',
+    ),
+    path(
+        'workspaces/<slug:slug>/notifications/<int:notification_id>/dismiss/',
+        workspace_notification_dismiss_view,
+        name='workspace_notification_dismiss',
+    ),
 ]

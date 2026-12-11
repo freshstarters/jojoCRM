@@ -1,3 +1,9 @@
+from .automations import (
+    AutomationExecution,
+    AutomationRule,
+    InAppNotification,
+    UserNotificationPreference,
+)
 from .core import (
     AuditLog,
     EmailActionToken,
@@ -74,6 +80,8 @@ __all__ = [
     'Activity',
     'Appointment',
     'AuditLog',
+    'AutomationExecution',
+    'AutomationRule',
     'Campaign',
     'CampaignMember',
     'Contact',
@@ -88,6 +96,7 @@ __all__ = [
     'EmailActionToken',
     'ExternalIdentity',
     'FileAttachment',
+    'InAppNotification',
     'InventoryStock',
     'Invoice',
     'InvoiceStatus',
@@ -117,6 +126,7 @@ __all__ = [
     'User',
     'UserAppearancePreference',
     'UserManager',
+    'UserNotificationPreference',
     'Visit',
     'Warehouse',
     'Workspace',

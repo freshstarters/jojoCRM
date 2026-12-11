@@ -833,6 +833,7 @@ def upsert_inventory_stock(workspace, user, payload: dict) -> dict:
                     actor_user=user,
                 )
         else:
+            prev_qty_for_auto = stock.quantity_on_hand
             changes: list[tuple[str, str, str]] = []
             if next_qty is not None and next_qty != stock.quantity_on_hand:
                 changes.append(('quantity_on_hand', f'{stock.quantity_on_hand:.2f}', f'{next_qty:.2f}'))
@@ -854,6 +855,19 @@ def upsert_inventory_stock(workspace, user, payload: dict) -> dict:
                         new_value=new_val,
                         actor_kind=AuditLog.ACTOR_KIND_PERSON,
                         actor_user=user,
+                    )
+                if next_qty is not None and next_qty != prev_qty_for_auto:
+                    from .automation_service import trigger_low_stock_automations
+
+                    new_qty_val = stock.quantity_on_hand
+                    stock_ref = stock
+                    transaction.on_commit(
+                        lambda: trigger_low_stock_automations(
+                            workspace,
+                            stock_ref,
+                            prev_qty=prev_qty_for_auto,
+                            new_qty=new_qty_val,
+                        )
                     )
 
     return {
@@ -963,6 +977,13 @@ def create_stock_transfer(workspace, user, payload: dict) -> dict:
             new_value=f'{src_stock.quantity_on_hand:.2f}',
             actor_kind=AuditLog.ACTOR_KIND_PERSON,
             actor_user=user,
+        )
+        from .automation_service import trigger_low_stock_automations
+
+        transaction.on_commit(
+            lambda s=src_stock, p=src_prev, n=src_stock.quantity_on_hand: trigger_low_stock_automations(
+                workspace, s, prev_qty=p, new_qty=n
+            )
         )
         record_audit_event(
             workspace=workspace,
@@ -1111,6 +1132,13 @@ def deduct_stock_for_invoice(invoice: Invoice, user) -> None:
             actor_kind=AuditLog.ACTOR_KIND_PERSON,
             actor_user=user,
         )
+        from .automation_service import trigger_low_stock_automations
+
+        transaction.on_commit(
+            lambda s=stock, p=prev_qty, n=stock.quantity_on_hand: trigger_low_stock_automations(
+                workspace, s, prev_qty=p, new_qty=n
+            )
+        )
 
     invoice.stock_deducted = True
     invoice.save(update_fields=['stock_deducted', 'updated_at'])
@@ -1170,6 +1198,13 @@ def restore_stock_for_invoice(invoice: Invoice, user) -> None:
             new_value=f'{stock.quantity_on_hand:.2f}',
             actor_kind=AuditLog.ACTOR_KIND_PERSON,
             actor_user=user,
+        )
+        from .automation_service import trigger_low_stock_automations
+
+        transaction.on_commit(
+            lambda s=stock, p=prev_qty, n=stock.quantity_on_hand: trigger_low_stock_automations(
+                workspace, s, prev_qty=p, new_qty=n
+            )
         )
 
     invoice.stock_deducted = False

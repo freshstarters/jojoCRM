@@ -53,6 +53,7 @@ SYSTEM_OBJECT_LABELS: dict[str, str] = {
     'external_identity': 'Sign-in link',
     'passkey': 'Passkey',
     'script_allowed_url': 'Script allowlist',
+    'automation': 'Automation',
     'sms_wallet': 'SMS wallet',
     'sms_sender_id': 'SMS sender ID',
 }

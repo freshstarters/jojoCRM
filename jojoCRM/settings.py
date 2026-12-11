@@ -447,4 +447,22 @@ CACHES = build_cache_settings(
     allow_local_memory_cache=ALLOW_LOCAL_MEMORY_CACHE,
 )
 
+# Celery & Celery Beat (backed by Redis)
+_DEFAULT_REDIS_BROKER = REDIS_URL or 'redis://127.0.0.1:6379/1'
+CELERY_BROKER_URL = _clean_env_str(decouple.config('CELERY_BROKER_URL', default='')) or _DEFAULT_REDIS_BROKER
+CELERY_RESULT_BACKEND = _clean_env_str(decouple.config('CELERY_RESULT_BACKEND', default='')) or CELERY_BROKER_URL
+CELERY_ACCEPT_CONTENT = ['json']
+CELERY_TASK_SERIALIZER = 'json'
+CELERY_RESULT_SERIALIZER = 'json'
+CELERY_TIMEZONE = TIME_ZONE
+CELERY_TASK_ALWAYS_EAGER = RUNNING_TESTS
+CELERY_TASK_EAGER_PROPAGATES = RUNNING_TESTS
+CELERY_BEAT_SCHEDULE = {
+    'run-scheduled-automations': {
+        'task': 'mainapp.tasks.run_scheduled_automations_task',
+        'schedule': 900.0,  # Every 15 minutes; daily deduplication prevents duplicate runs
+    },
+}
+
+
 

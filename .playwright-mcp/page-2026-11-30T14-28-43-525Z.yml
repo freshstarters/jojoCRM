@@ -1,0 +1,10 @@
+- generic [active] [ref=f20e1]:
+  - generic [ref=f20e5]:
+    - generic [ref=f20e6]:
+      - generic [ref=f20e7]:
+        - generic [ref=f20e8]: J
+        - generic [ref=f20e9]: /demo-retail-trading
+      - button "Switch to light mode" [ref=f20e10] [cursor=pointer]
+    - heading "Checking workspace access..." [level=1] [ref=f20e11]
+    - paragraph [ref=f20e12]: Confirming your session and email verification status.
+  - tooltip

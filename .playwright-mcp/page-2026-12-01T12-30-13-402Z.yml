@@ -1,0 +1,446 @@
+- generic [active] [ref=f1e1]:
+  - generic [ref=f1e13]:
+    - complementary [ref=f1e15]:
+      - generic [ref=f1e16]:
+        - generic [ref=f1e18]:
+          - generic [aria-hidden] [ref=f1e19]: O
+          - generic:
+            - generic: Osu Market & Trading Co.
+            - generic: Retail and trading
+        - generic [ref=f1e20]:
+          - generic: Core Workspace
+          - navigation [ref=f1e21]:
+            - button "Dashboard" [ref=f1e23] [cursor=pointer]
+            - button "Activities" [ref=f1e31] [cursor=pointer]
+            - button "Deals & Pipeline" [ref=f1e37] [cursor=pointer]
+            - button "Invoicing & Stock" [ref=f1e44] [cursor=pointer]
+        - generic [ref=f1e49]:
+          - generic: CRM Records
+          - navigation [ref=f1e50]:
+            - button "Accounts" [ref=f1e52] [cursor=pointer]
+            - button "Contacts" [ref=f1e58] [cursor=pointer]
+            - button "Leads" [ref=f1e66] [cursor=pointer]
+            - button "Products" [ref=f1e71] [cursor=pointer]
+        - generic [ref=f1e75]:
+          - generic: Operations
+          - navigation [ref=f1e76]:
+            - button "Jobs" [ref=f1e78] [cursor=pointer]
+        - generic [ref=f1e83]:
+          - generic: Supply
+          - navigation [ref=f1e84]:
+            - button "Suppliers" [ref=f1e86] [cursor=pointer]
+            - button "Purchases" [ref=f1e91] [cursor=pointer]
+            - button "Shipments" [ref=f1e98] [cursor=pointer]
+        - generic [ref=f1e105]:
+          - generic: Platform
+          - navigation [ref=f1e106]:
+            - button "Campaigns" [ref=f1e108] [cursor=pointer]
+            - button "Automations" [ref=f1e114] [cursor=pointer]
+            - button "Custom Tables" [ref=f1e120] [cursor=pointer]
+            - button "Settings" [ref=f1e125] [cursor=pointer]
+      - generic [ref=f1e130]:
+        - generic "owner.retail@demo.jojocrm.gh" [ref=f1e131]: O
+        - generic:
+          - generic: owner.retail@demo.jojocrm.gh
+          - generic: Owner
+    - generic [ref=f1e132]:
+      - banner [ref=f1e133]:
+        - generic [ref=f1e135]:
+          - generic [ref=f1e136]: Osu Market & Trading Co.
+          - generic [ref=f1e137]: /
+          - generic [ref=f1e138]: Dashboard
+        - generic [ref=f1e141]:
+          - combobox "Global workspace search" [ref=f1e142]
+          - generic: Ctrl K
+        - generic [ref=f1e143]:
+          - generic [ref=f1e144]: Retail and trading
+          - generic [ref=f1e145]: /demo-retail-trading
+          - button "Audit Log" [ref=f1e146] [cursor=pointer]
+          - button "Switch to dark mode" [ref=f1e147] [cursor=pointer]
+          - button "Appearance" [ref=f1e149] [cursor=pointer]
+          - button "Sign out" [ref=f1e150] [cursor=pointer]
+      - main [ref=f1e151]:
+        - generic [ref=f1e152]:
+          - generic [ref=f1e153]:
+            - generic [ref=f1e154]:
+              - heading "Good afternoon, owner.retail" [level=1] [ref=f1e155]
+              - paragraph [ref=f1e156]: Retail and trading overview · 51 accessible records
+            - generic [ref=f1e157]:
+              - tablist "Dashboard time period" [ref=f1e158]:
+                - tab "This Month" [ref=f1e159] [cursor=pointer]
+                - tab "Quarter" [ref=f1e160] [cursor=pointer]
+                - tab "YTD" [ref=f1e161] [cursor=pointer]
+                - tab "All Time" [ref=f1e162] [cursor=pointer]
+              - button "Reset Layout" [ref=f1e163] [cursor=pointer]
+              - button "Edit Default Layout" [ref=f1e164] [cursor=pointer]
+              - button "Refresh dashboard summary" [ref=f1e165] [cursor=pointer]
+              - button "Audit Log" [ref=f1e166] [cursor=pointer]
+              - button "Open Pipeline" [ref=f1e167] [cursor=pointer]
+          - generic [ref=f1e168]:
+            - generic [ref=f1e169]:
+              - generic [ref=f1e170]:
+                - generic "Drag to reorder widget" [ref=f1e171]: ":: Primary Pipeline"
+                - generic [ref=f1e172]:
+                  - button "Move Primary Pipeline earlier" [disabled] [ref=f1e173]: Prev
+                  - button "Move Primary Pipeline later" [ref=f1e174] [cursor=pointer]: Next
+              - generic [ref=f1e176] [cursor=pointer]:
+                - generic [ref=f1e177]:
+                  - generic [ref=f1e178]:
+                    - text: Primary Pipeline
+                    - paragraph [ref=f1e179]: GHS 336,350.00
+                  - generic [ref=f1e180]: 8 open
+                - paragraph [ref=f1e181]: "Won: GHS 93,800.00 (2) · Lost: 2"
+            - generic [ref=f1e186]:
+              - generic [ref=f1e187]:
+                - generic "Drag to reorder widget" [ref=f1e188]: ":: Active Queue"
+                - generic [ref=f1e189]:
+                  - button "Move Active Queue earlier" [ref=f1e190] [cursor=pointer]: Prev
+                  - button "Move Active Queue later" [ref=f1e191] [cursor=pointer]: Next
+              - generic [ref=f1e193] [cursor=pointer]:
+                - generic [ref=f1e194]:
+                  - generic [ref=f1e195]:
+                    - text: Active Queue
+                    - paragraph [ref=f1e196]: "3"
+                  - generic [ref=f1e197]: 2 overdue
+                - paragraph [ref=f1e198]: 1 of 4 tasks completed
+            - generic [ref=f1e199]:
+              - generic [ref=f1e200]:
+                - generic "Drag to reorder widget" [ref=f1e201]: ":: Receivables & Directory"
+                - generic [ref=f1e202]:
+                  - button "Move Receivables & Directory earlier" [ref=f1e203] [cursor=pointer]: Prev
+                  - button "Move Receivables & Directory later" [ref=f1e204] [cursor=pointer]: Next
+              - generic [ref=f1e206] [cursor=pointer]:
+                - generic [ref=f1e207]:
+                  - generic [ref=f1e208]:
+                    - text: Receivables & Directory
+                    - paragraph [ref=f1e209]: GHS 18,450.00
+                  - generic [ref=f1e210]: 1 overdue
+                - paragraph [ref=f1e211]: GHS 3,700.00 collected
+            - generic [ref=f1e212]:
+              - generic [ref=f1e213]:
+                - generic "Drag to reorder widget" [ref=f1e214]: ":: Service & Support"
+                - generic [ref=f1e215]:
+                  - button "Move Service & Support earlier" [ref=f1e216] [cursor=pointer]: Prev
+                  - button "Move Service & Support later" [ref=f1e217] [cursor=pointer]: Next
+              - generic [ref=f1e219] [cursor=pointer]:
+                - generic [ref=f1e220]:
+                  - generic [ref=f1e221]:
+                    - text: Service & Support
+                    - paragraph [ref=f1e222]: "0"
+                  - generic [ref=f1e223]: Queue
+                - paragraph [ref=f1e224]: 0 contracts
+            - generic [ref=f1e225]:
+              - generic [ref=f1e226]:
+                - generic "Drag to reorder widget" [ref=f1e227]: ":: Pipeline & Win/Loss Analytics"
+                - generic [ref=f1e228]:
+                  - button "Move Pipeline & Win/Loss Analytics earlier" [ref=f1e229] [cursor=pointer]: Prev
+                  - button "Move Pipeline & Win/Loss Analytics later" [ref=f1e230] [cursor=pointer]: Next
+              - generic [ref=f1e231]:
+                - generic [ref=f1e232]:
+                  - generic [ref=f1e233]:
+                    - generic [ref=f1e234]:
+                      - heading "Stage Conversion Funnel" [level=2] [ref=f1e235]
+                      - paragraph [ref=f1e236]: Cumulative progression across open and won stages
+                    - button "Select pipeline for conversion funnel and analytics" [ref=f1e238] [cursor=pointer]:
+                      - generic [ref=f1e239]: All pipelines
+                  - generic [ref=f1e243]:
+                    - generic [ref=f1e244]:
+                      - generic [ref=f1e245]: 5 open
+                      - generic [ref=f1e246]: 1 won
+                      - generic [ref=f1e247]: 1 lost
+                      - generic [ref=f1e248]: "Win rate: 50%"
+                    - generic [ref=f1e249]:
+                      - generic [ref=f1e251]:
+                        - generic [ref=f1e252]: New
+                        - generic [ref=f1e255]:
+                          - generic [ref=f1e256]: 6 deals
+                          - generic [ref=f1e257]: GHS 219,650.00
+                          - generic [ref=f1e258]: 100%
+                      - generic [ref=f1e262]:
+                        - generic [ref=f1e263]: Qualified
+                        - generic [ref=f1e266]:
+                          - generic [ref=f1e267]: 4 deals
+                          - generic [ref=f1e268]: GHS 199,300.00
+                          - generic [ref=f1e269]: 66.7%
+                      - generic [ref=f1e273]:
+                        - generic [ref=f1e274]: Proposal
+                        - generic [ref=f1e277]:
+                          - generic [ref=f1e278]: 2 deals
+                          - generic [ref=f1e279]: GHS 109,800.00
+                          - generic [ref=f1e280]: 50%
+                      - generic [ref=f1e284]:
+                        - generic [ref=f1e285]:
+                          - generic [ref=f1e287]: Won
+                          - generic [ref=f1e288]: Won
+                        - generic [ref=f1e289]:
+                          - generic [ref=f1e290]: 1 deal
+                          - generic [ref=f1e291]: GHS 47,800.00
+                          - generic [ref=f1e292]: 50%
+                - generic [ref=f1e295]:
+                  - generic [ref=f1e296]:
+                    - heading "Cycle Velocity & Win / Loss Outcomes" [level=2] [ref=f1e297]
+                    - paragraph [ref=f1e298]: All pipelines combined
+                  - generic [ref=f1e299]:
+                    - generic [ref=f1e300]:
+                      - generic [ref=f1e301]: Avg Cycle Duration
+                      - generic [ref=f1e302]: 9.5d
+                      - generic [ref=f1e303]: 4 closed deals
+                    - generic [ref=f1e304]:
+                      - generic [ref=f1e305]: Won vs Lost Revenue
+                      - generic [ref=f1e306]: "Won: GHS 93,800.00"
+                      - generic [ref=f1e307]: "Lost: GHS 37,200.00"
+                  - generic [ref=f1e308]:
+                    - generic [ref=f1e309]:
+                      - generic [ref=f1e310]: Won Reasons
+                      - generic [ref=f1e311]:
+                        - generic [ref=f1e312]:
+                          - generic [ref=f1e313]: Multi-year SLA discount agreed
+                          - generic [ref=f1e314]: "1"
+                        - generic [ref=f1e315]:
+                          - generic [ref=f1e316]: Unspecified
+                          - generic [ref=f1e317]: "1"
+                    - generic [ref=f1e318]:
+                      - generic [ref=f1e319]: Lost Reasons
+                      - generic [ref=f1e320]:
+                        - generic [ref=f1e321]:
+                          - generic [ref=f1e322]: Consolidated into headquarters contract
+                          - generic [ref=f1e323]: "1"
+                        - generic [ref=f1e324]:
+                          - generic [ref=f1e325]: Unspecified
+                          - generic [ref=f1e326]: "1"
+            - generic [ref=f1e327]:
+              - generic [ref=f1e328]:
+                - generic "Drag to reorder widget" [ref=f1e329]: ":: Activity & Revenue Velocity"
+                - generic [ref=f1e330]:
+                  - button "Move Activity & Revenue Velocity earlier" [ref=f1e331] [cursor=pointer]: Prev
+                  - button "Move Activity & Revenue Velocity later" [ref=f1e332] [cursor=pointer]: Next
+              - generic [ref=f1e334]:
+                - generic [ref=f1e335]:
+                  - generic [ref=f1e336]:
+                    - heading "Activity & Revenue Velocity" [level=2] [ref=f1e337]
+                    - paragraph [ref=f1e338]: Momentum across recent time buckets
+                  - button "View" [ref=f1e339] [cursor=pointer]
+                - generic [ref=f1e340]:
+                  - generic [ref=f1e341]: Wk 1
+                  - generic [ref=f1e345]: Wk 2
+                  - generic [ref=f1e349]: Wk 3
+                  - generic [ref=f1e353]: Wk 4
+            - generic [ref=f1e357]:
+              - generic [ref=f1e358]:
+                - generic "Drag to reorder widget" [ref=f1e359]: ":: Action Items"
+                - generic [ref=f1e360]:
+                  - button "Move Action Items earlier" [ref=f1e361] [cursor=pointer]: Prev
+                  - button "Move Action Items later" [ref=f1e362] [cursor=pointer]: Next
+              - generic [ref=f1e364]:
+                - generic [ref=f1e365]:
+                  - generic [ref=f1e366]:
+                    - heading "Action Items" [level=2] [ref=f1e367]
+                    - paragraph [ref=f1e368]: 3 open · 2 overdue
+                  - button "All Activities" [ref=f1e369] [cursor=pointer]
+                - generic [ref=f1e370]:
+                  - generic [ref=f1e371]:
+                    - generic [ref=f1e372]:
+                      - 'checkbox "Toggle Task: Follow up with Daniel Ofori on GHS quotation before end o..." [ref=f1e373]'
+                      - generic [ref=f1e374]:
+                        - generic [ref=f1e375]: "Task: Follow up with Daniel Ofori on GHS quotation before end o..."
+                        - generic [ref=f1e376]: Daniel Ofori (LD-144)
+                    - generic [ref=f1e377]: Nov 22, 2026, 11:59 AM
+                  - generic [ref=f1e378]:
+                    - generic [ref=f1e379]:
+                      - 'checkbox "Toggle Task: Verify sign-off sheet for Spintex to Kumasi pallet dispatch." [ref=f1e380]'
+                      - generic [ref=f1e381]:
+                        - generic [ref=f1e382]: "Task: Verify sign-off sheet for Spintex to Kumasi pallet dispatch."
+                        - generic [ref=f1e383]: Spintex to Kumasi pallet dispatch (JOB-170)
+                    - generic [ref=f1e384]: Nov 26, 2026, 11:59 AM
+                  - generic [ref=f1e385]:
+                    - generic [ref=f1e386]:
+                      - 'checkbox "Toggle Task: Send updated GHS service brochure to Akua Appiah." [ref=f1e387]'
+                      - generic [ref=f1e388]:
+                        - generic [ref=f1e389]: "Task: Send updated GHS service brochure to Akua Appiah."
+                        - generic [ref=f1e390]: Akua Appiah (CON-234)
+                    - generic [ref=f1e391]: Dec 4, 2026, 8:32 PM
+                  - generic [ref=f1e392]:
+                    - generic [ref=f1e393]:
+                      - 'checkbox "Toggle Task: Confirm GHS payment remittance for INV-2026-0001." [checked] [ref=f1e394]'
+                      - generic [ref=f1e395]:
+                        - generic [ref=f1e396]: "Task: Confirm GHS payment remittance for INV-2026-0001."
+                        - generic [ref=f1e397]: INV-2026-0001 (INV-60)
+                    - generic [ref=f1e398]: Nov 30, 2026, 8:32 PM
+            - generic [ref=f1e399]:
+              - generic [ref=f1e400]:
+                - generic "Drag to reorder widget" [ref=f1e401]: ":: Activity Mix"
+                - generic [ref=f1e402]:
+                  - button "Move Activity Mix earlier" [ref=f1e403] [cursor=pointer]: Prev
+                  - button "Move Activity Mix later" [ref=f1e404] [cursor=pointer]: Next
+              - generic [ref=f1e406]:
+                - generic [ref=f1e408]:
+                  - heading "Activity Mix" [level=2] [ref=f1e409]
+                  - paragraph [ref=f1e410]: 12 logged activities
+                - generic [ref=f1e411]:
+                  - generic [ref=f1e413]:
+                    - generic [ref=f1e414]: Tasks
+                    - generic [ref=f1e415]: 4 (33%)
+                  - generic [ref=f1e419]:
+                    - generic [ref=f1e420]: Calls
+                    - generic [ref=f1e421]: 1 (8%)
+                  - generic [ref=f1e425]:
+                    - generic [ref=f1e426]: Meetings
+                    - generic [ref=f1e427]: 1 (8%)
+                  - generic [ref=f1e431]:
+                    - generic [ref=f1e432]: Notes
+                    - generic [ref=f1e433]: 6 (50%)
+            - generic [ref=f1e436]:
+              - generic [ref=f1e437]:
+                - generic "Drag to reorder widget" [ref=f1e438]: ":: Active Deals"
+                - generic [ref=f1e439]:
+                  - button "Move Active Deals earlier" [ref=f1e440] [cursor=pointer]: Prev
+                  - button "Move Active Deals later" [ref=f1e441] [cursor=pointer]: Next
+              - generic [ref=f1e443]:
+                - generic [ref=f1e444]:
+                  - generic [ref=f1e445]:
+                    - heading "Active Deals" [level=2] [ref=f1e446]
+                    - paragraph [ref=f1e447]: Recently updated deals
+                  - button "Open Board" [ref=f1e448] [cursor=pointer]
+                - generic [ref=f1e449]:
+                  - generic [ref=f1e450] [cursor=pointer]:
+                    - generic [ref=f1e451]:
+                      - generic [ref=f1e452]: Kejetia Superstores Ltd — Legacy Branch Add-On
+                      - generic [ref=f1e453]: Kejetia Superstores Ltd
+                    - generic [ref=f1e454]:
+                      - generic [ref=f1e455]: Churned
+                      - generic [ref=f1e456]: GHS 18,000.00
+                  - generic [ref=f1e457] [cursor=pointer]:
+                    - generic [ref=f1e458]:
+                      - generic [ref=f1e459]: Makola Wholesale Mart — Q1 Priority Support Renewal
+                      - generic [ref=f1e460]: Makola Wholesale Mart
+                    - generic [ref=f1e461]:
+                      - generic [ref=f1e462]: Renewed
+                      - generic [ref=f1e463]: GHS 46,000.00
+                  - generic [ref=f1e464] [cursor=pointer]:
+                    - generic [ref=f1e465]:
+                      - generic [ref=f1e466]: East Legon Home & Living — Premium Tier Upgrade Proposal
+                      - generic [ref=f1e467]: East Legon Home & Living
+                    - generic [ref=f1e468]:
+                      - generic [ref=f1e469]: Renewal Proposal
+                      - generic [ref=f1e470]: GHS 72,000.00
+                  - generic [ref=f1e471] [cursor=pointer]:
+                    - generic [ref=f1e472]:
+                      - generic [ref=f1e473]: Kejetia Superstores Ltd — Annual SLA Terms Expansion
+                      - generic [ref=f1e474]: Kejetia Superstores Ltd
+                    - generic [ref=f1e475]:
+                      - generic [ref=f1e476]: Terms Review
+                      - generic [ref=f1e477]: GHS 54,000.00
+                  - generic [ref=f1e478] [cursor=pointer]:
+                    - generic [ref=f1e479]:
+                      - generic [ref=f1e480]: Makola Wholesale Mart — Multi-Site Renewal Uplift
+                      - generic [ref=f1e481]: Makola Wholesale Mart
+                    - generic [ref=f1e482]:
+                      - generic [ref=f1e483]: Upcoming Renewal
+                      - generic [ref=f1e484]: GHS 38,500.00
+                  - generic [ref=f1e485] [cursor=pointer]:
+                    - generic [ref=f1e486]:
+                      - generic [ref=f1e487]: AC Fixing
+                      - generic [ref=f1e488]: East Legon Home & Living
+                    - generic [ref=f1e489]:
+                      - generic [ref=f1e490]: New
+                      - generic [ref=f1e491]: GHS 1,800.00
+            - generic [ref=f1e492]:
+              - generic [ref=f1e493]:
+                - generic "Drag to reorder widget" [ref=f1e494]: ":: Low-Stock Reorder"
+                - generic [ref=f1e495]:
+                  - button "Move Low-Stock Reorder earlier" [ref=f1e496] [cursor=pointer]: Prev
+                  - button "Move Low-Stock Reorder later" [ref=f1e497] [cursor=pointer]: Next
+              - generic [ref=f1e499]:
+                - generic [ref=f1e500]:
+                  - generic [ref=f1e501]:
+                    - heading "Low-Stock Reorder" [level=2] [ref=f1e502]
+                    - paragraph [ref=f1e503]: 2 low-stock SKUs across 4 tracked products
+                  - button "Open Stock" [ref=f1e504] [cursor=pointer]
+                - generic [ref=f1e505]:
+                  - generic [ref=f1e506] [cursor=pointer]:
+                    - generic [ref=f1e507]:
+                      - generic [ref=f1e508]: CCTV 8-Channel Kit
+                      - generic [ref=f1e509]: Kumasi Hub · CCTV-8CH
+                    - generic [ref=f1e510]:
+                      - generic [ref=f1e511]: "On hand: 4.00"
+                      - generic [ref=f1e512]: "Min: 6.00"
+                  - generic [ref=f1e513] [cursor=pointer]:
+                    - generic [ref=f1e514]:
+                      - generic [ref=f1e515]: Smart POS Terminal
+                      - generic [ref=f1e516]: Accra Central · POS-GH01
+                    - generic [ref=f1e517]:
+                      - generic [ref=f1e518]: "On hand: 14.00"
+                      - generic [ref=f1e519]: "Min: 15.00"
+            - generic [ref=f1e520]:
+              - generic [ref=f1e521]:
+                - generic "Drag to reorder widget" [ref=f1e522]: ":: Receivables Overview"
+                - generic [ref=f1e523]:
+                  - button "Move Receivables Overview earlier" [ref=f1e524] [cursor=pointer]: Prev
+                  - button "Move Receivables Overview later" [ref=f1e525] [cursor=pointer]: Next
+              - generic [ref=f1e527]:
+                - generic [ref=f1e528]:
+                  - generic [ref=f1e529]:
+                    - heading "Receivables Overview" [level=2] [ref=f1e530]
+                    - paragraph [ref=f1e531]: 1 overdue · GHS 18,450.00 open
+                  - button "Open Invoices" [ref=f1e532] [cursor=pointer]
+                - generic [ref=f1e533]:
+                  - generic [ref=f1e534]:
+                    - generic [ref=f1e535]: Billed (Period)
+                    - generic [ref=f1e536]: GHS 22,150.00
+                  - generic [ref=f1e537]:
+                    - generic [ref=f1e538]: Collected (Period)
+                    - generic [ref=f1e539]: GHS 3,700.00
+                  - generic [ref=f1e540]:
+                    - generic [ref=f1e541]: Live Open
+                    - generic [ref=f1e542]: GHS 18,450.00
+                - generic [ref=f1e543]:
+                  - generic [ref=f1e544] [cursor=pointer]:
+                    - generic [ref=f1e545]:
+                      - generic [ref=f1e546]: INV-2026-0003
+                      - generic [ref=f1e547]: East Legon Home & Living · Due Nov 19, 2026
+                    - generic [ref=f1e548]:
+                      - generic [ref=f1e549]: Overdue
+                      - generic [ref=f1e550]: GHS 13,750.00
+                  - generic [ref=f1e551] [cursor=pointer]:
+                    - generic [ref=f1e552]:
+                      - generic [ref=f1e553]: INV-2026-0002
+                      - generic [ref=f1e554]: Kejetia Superstores Ltd · Due Dec 2, 2026
+                    - generic [ref=f1e555]: GHS 4,700.00
+            - generic [ref=f1e557]:
+              - generic [ref=f1e558]:
+                - generic "Drag to reorder widget" [ref=f1e559]: ":: Ghana Regional Hubs"
+                - generic [ref=f1e560]:
+                  - button "Move Ghana Regional Hubs earlier" [ref=f1e561] [cursor=pointer]: Prev
+                  - button "Move Ghana Regional Hubs later" [disabled] [ref=f1e562]: Next
+              - generic [ref=f1e564]:
+                - generic [ref=f1e565]:
+                  - heading "Ghana Regional Hubs" [level=2] [ref=f1e566]
+                  - paragraph [ref=f1e567]: Regional presence across Ghana
+                - generic [ref=f1e568]:
+                  - generic [ref=f1e569]:
+                    - generic [ref=f1e570]: Greater Accra
+                    - generic [ref=f1e571]: "2"
+                  - generic [ref=f1e572]:
+                    - generic [ref=f1e573]: Ashanti
+                    - generic [ref=f1e574]: "1"
+                  - generic [ref=f1e575]:
+                    - generic [ref=f1e576]: Western
+                    - generic [ref=f1e577]: "1"
+          - generic [ref=f1e578]:
+            - generic [ref=f1e579]: Workspace Modules
+            - generic [ref=f1e580]:
+              - button "Lead" [ref=f1e581] [cursor=pointer]
+              - button "Deal" [ref=f1e582] [cursor=pointer]
+              - button "Product" [ref=f1e583] [cursor=pointer]
+              - button "Invoice" [ref=f1e584] [cursor=pointer]
+              - button "Payment" [ref=f1e585] [cursor=pointer]
+              - button "Inventory" [ref=f1e586] [cursor=pointer]
+              - button "Campaign" [ref=f1e587] [cursor=pointer]
+              - button "Job" [ref=f1e588] [cursor=pointer]
+              - button "Supplier" [ref=f1e589] [cursor=pointer]
+              - button "Purchase" [ref=f1e590] [cursor=pointer]
+              - button "Shipment" [ref=f1e591] [cursor=pointer]
+              - button "Account" [ref=f1e592] [cursor=pointer]
+              - button "Contact" [ref=f1e593] [cursor=pointer]
+              - button "Activity" [ref=f1e594] [cursor=pointer]
+  - tooltip

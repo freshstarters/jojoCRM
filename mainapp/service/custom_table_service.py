@@ -1305,6 +1305,11 @@ def create_custom_record(workspace, user, table_key: str, payload: dict) -> dict
         user=user,
     )
     invalidate_workspace_cache(workspace.id, domains=(DOMAIN_RECORDS, DOMAIN_LOOKUP_RECORDS))
+    from .automation_service import trigger_record_automations
+
+    transaction.on_commit(
+        lambda: trigger_record_automations(workspace, table.object_key, record, 'created')
+    )
     return {
         'object_key': table.object_key,
         'record': serialize_custom_record(
@@ -1404,6 +1409,21 @@ def update_custom_record(workspace, user, table_key: str, record_id: int, payloa
     )
 
     invalidate_workspace_cache(workspace.id, domains=(DOMAIN_RECORDS, DOMAIN_LOOKUP_RECORDS))
+    if changes:
+        from .automation_service import trigger_record_automations
+
+        changed_fields = {c[0] for c in changes}
+        previous_values = {c[0]: c[1] for c in changes}
+        transaction.on_commit(
+            lambda: trigger_record_automations(
+                workspace,
+                table.object_key,
+                record,
+                'updated',
+                changed_fields=changed_fields,
+                previous_values=previous_values,
+            )
+        )
     tags_map = get_record_tags_map(workspace, table.object_key, [record.id])
     return {
         'object_key': table.object_key,
@@ -1490,6 +1510,11 @@ def delete_custom_record(workspace, user, table_key: str, record_id: int) -> dic
         actor_user=user,
     )
     invalidate_workspace_cache(workspace.id, domains=(DOMAIN_RECORDS, DOMAIN_LOOKUP_RECORDS))
+    from .automation_service import trigger_record_automations
+
+    transaction.on_commit(
+        lambda: trigger_record_automations(workspace, table.object_key, record, 'created')
+    )
     return {'deleted': True, 'id': rec_id, 'message': f'Deleted {table.name}.'}
 
 
@@ -1542,6 +1567,21 @@ def run_custom_table_script_action(workspace, user, table_key: str, payload: dic
     _ensure_record_right(user, workspace, table, 'update')
     run_record_script_fields(workspace, table, record, fields=fields, user=user)
     invalidate_workspace_cache(workspace.id, domains=(DOMAIN_RECORDS, DOMAIN_LOOKUP_RECORDS))
+    if changes:
+        from .automation_service import trigger_record_automations
+
+        changed_fields = {c[0] for c in changes}
+        previous_values = {c[0]: c[1] for c in changes}
+        transaction.on_commit(
+            lambda: trigger_record_automations(
+                workspace,
+                table.object_key,
+                record,
+                'updated',
+                changed_fields=changed_fields,
+                previous_values=previous_values,
+            )
+        )
     tags_map = get_record_tags_map(workspace, table.object_key, [record.id])
     return {
         'ok': True,

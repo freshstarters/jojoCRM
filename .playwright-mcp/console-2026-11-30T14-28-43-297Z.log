@@ -1,0 +1,21 @@
+[     157ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:15802
+[ 1980242ms] [ERROR] Failed to load resource: the server responded with a status of 502 (Bad Gateway) @ http://localhost:5173/api/v1/auth/session/:1
+[ 2052230ms] [ERROR] Failed to load resource: the server responded with a status of 502 (Bad Gateway) @ http://localhost:5173/api/v1/auth/session/:1
+[ 2064230ms] [ERROR] Failed to load resource: the server responded with a status of 502 (Bad Gateway) @ http://localhost:5173/api/v1/auth/session/:1
+[ 2076237ms] [ERROR] Failed to load resource: the server responded with a status of 502 (Bad Gateway) @ http://localhost:5173/api/v1/auth/session/:1
+[ 2088233ms] [ERROR] Failed to load resource: the server responded with a status of 502 (Bad Gateway) @ http://localhost:5173/api/v1/auth/session/:1
+[ 2284476ms] [ERROR] [vite] SyntaxError: The requested module '/src/utils/clientCache.js' does not provide an export named 'invalidateWorkspaceCache' @ http://localhost:5173/@vite/client:1023
+[ 2284496ms] [ERROR] [vite] Failed to reload /src/components/crm/RecordInspectorDrawer.jsx. This could be due to syntax errors or importing non-existent modules. (see errors above) @ http://localhost:5173/@vite/client:1023
+[ 2286020ms] [ERROR] [vite] SyntaxError: The requested module '/src/utils/clientCache.js' does not provide an export named 'invalidateWorkspaceCache' @ http://localhost:5173/@vite/client:1023
+[ 2286025ms] [ERROR] [vite] Failed to reload /src/components/crm/RecordInspectorDrawer.jsx. This could be due to syntax errors or importing non-existent modules. (see errors above) @ http://localhost:5173/@vite/client:1023
+[ 2287359ms] [ERROR] [vite] SyntaxError: The requested module '/src/utils/clientCache.js' does not provide an export named 'invalidateWorkspaceCache' @ http://localhost:5173/@vite/client:1023
+[ 2287359ms] [ERROR] [vite] Failed to reload /src/components/crm/RecordInspectorDrawer.jsx. This could be due to syntax errors or importing non-existent modules. (see errors above) @ http://localhost:5173/@vite/client:1023
+[ 2289115ms] [ERROR] [vite] SyntaxError: The requested module '/src/utils/clientCache.js' does not provide an export named 'invalidateWorkspaceCache' @ http://localhost:5173/@vite/client:1023
+[ 2289118ms] [ERROR] [vite] Failed to reload /src/components/crm/RecordInspectorDrawer.jsx. This could be due to syntax errors or importing non-existent modules. (see errors above) @ http://localhost:5173/@vite/client:1023
+[ 2302025ms] [ERROR] [vite] SyntaxError: The requested module '/src/utils/clientCache.js' does not provide an export named 'invalidateWorkspaceCache' @ http://localhost:5173/@vite/client:1023
+[ 2302026ms] [ERROR] [vite] Failed to reload /src/components/crm/RecordInspectorDrawer.jsx. This could be due to syntax errors or importing non-existent modules. (see errors above) @ http://localhost:5173/@vite/client:1023
+[ 2929641ms] [ERROR] Failed to load resource: the server responded with a status of 502 (Bad Gateway) @ http://localhost:5173/api/v1/auth/session/:1
+[ 3928488ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:15802
+[ 3969587ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:15802
+[ 3971094ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:15802
+[ 3973245ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:15802

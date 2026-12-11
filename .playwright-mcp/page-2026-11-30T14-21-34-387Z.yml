@@ -1,0 +1,10 @@
+- generic [active] [ref=f18e1]:
+  - generic [ref=f18e5]:
+    - generic [ref=f18e6]:
+      - generic [ref=f18e7]:
+        - generic [ref=f18e8]: J
+        - generic [ref=f18e9]: jojoCRM
+      - button "Switch to light mode" [ref=f18e10] [cursor=pointer]
+    - heading "Loading view..." [level=1] [ref=f18e11]
+    - paragraph [ref=f18e12]: Preparing the requested screen.
+  - tooltip

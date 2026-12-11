@@ -1,0 +1,10 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e5]:
+    - generic [ref=e6]:
+      - generic [ref=e7]:
+        - generic [ref=e8]: J
+        - generic [ref=e9]: /demo-retail-trading
+      - button "Switch to dark mode" [ref=e10] [cursor=pointer]
+    - heading "Checking workspace access..." [level=1] [ref=e11]
+    - paragraph [ref=e12]: Confirming your session and email verification status.
+  - tooltip

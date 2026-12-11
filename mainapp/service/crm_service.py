@@ -4386,6 +4386,9 @@ def create_crm_record(workspace, user, object_key: str, payload: dict) -> dict:
         )
 
     fresh = _build_base_queryset(workspace, object_key, user=user).get(pk=record.pk)
+    from .automation_service import trigger_record_automations
+
+    trigger_record_automations(workspace, object_key, fresh, 'created')
     return {
         'record': serialize_crm_record(
             fresh,
@@ -5784,6 +5787,19 @@ def update_crm_record(workspace, user, object_key: str, record_id: int, payload:
             )
 
     fresh = _build_base_queryset(workspace, object_key).get(pk=record.pk)
+    if changes:
+        from .automation_service import trigger_record_automations
+
+        changed_fields = {c[0] for c in changes}
+        previous_values = {c[0]: c[1] for c in changes}
+        trigger_record_automations(
+            workspace,
+            object_key,
+            fresh,
+            'updated',
+            changed_fields=changed_fields,
+            previous_values=previous_values,
+        )
     return {
         'record': serialize_crm_record(
             fresh,

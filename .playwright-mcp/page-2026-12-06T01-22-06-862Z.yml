@@ -1,0 +1,10 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e5]:
+    - generic [ref=e6]:
+      - generic [ref=e7]:
+        - generic [ref=e8]: J
+        - generic [ref=e9]: jojoCRM
+      - button "Switch to dark mode" [ref=e10] [cursor=pointer]
+    - heading "Checking session..." [level=1] [ref=e11]
+    - paragraph [ref=e12]: Opening your workspace if you are already signed in.
+  - tooltip

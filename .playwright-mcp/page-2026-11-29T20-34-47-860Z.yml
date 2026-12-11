@@ -1,0 +1,34 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e14]:
+    - generic [ref=e15]:
+      - generic [ref=e16]:
+        - generic [ref=e17]:
+          - generic [ref=e18]: J
+          - generic [ref=e19]: jojoCRM Workspace
+        - button "Switch to dark mode" [ref=e20] [cursor=pointer]
+      - heading "Sign in to your workspace" [level=1] [ref=e21]
+      - paragraph [ref=e22]: Sign in with your verified email and password, Google, Microsoft, or a registered passkey.
+    - generic [ref=e23]:
+      - generic [ref=e24]:
+        - generic [ref=e25]: Email address
+        - textbox "Email address" [ref=e26]:
+          - /placeholder: name@company.com
+          - text: owner.retail@demo.jojocrm.gh
+      - generic [ref=e27]:
+        - generic [ref=e28]:
+          - generic [ref=e29]: Password
+          - button "Forgot password?" [ref=e30] [cursor=pointer]
+        - textbox "Password" [ref=e31]:
+          - /placeholder: Enter your password
+          - text: DemoPass123!
+      - button "Sign in with email" [ref=e33] [cursor=pointer]
+    - generic [ref=e34]:
+      - generic [ref=e35]: Or continue with
+      - generic [ref=e39]:
+        - button "Google" [ref=e40] [cursor=pointer]
+        - button "Microsoft" [ref=e42] [cursor=pointer]
+      - button "Sign in with passkey" [ref=e44] [cursor=pointer]
+    - generic [ref=e46]:
+      - generic [ref=e47]: New to jojoCRM?
+      - button "Create workspace" [ref=e48] [cursor=pointer]
+  - tooltip

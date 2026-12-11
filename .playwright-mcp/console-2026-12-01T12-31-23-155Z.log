@@ -1,0 +1,607 @@
+[     224ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:15802
+[  447617ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  447617ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  447617ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  447617ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  447618ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448006ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448006ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448007ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448007ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448007ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448277ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448277ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448277ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448278ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448278ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448315ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448315ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448316ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448317ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448317ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448402ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448403ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448403ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448403ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448404ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448775ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448775ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448775ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448775ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448775ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448806ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448807ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448807ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448807ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448807ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448836ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448836ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448836ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448837ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448837ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448871ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448871ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448872ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448872ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448872ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448906ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448906ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448906ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448906ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448906ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448944ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448944ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448944ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448944ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448945ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448975ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448975ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448976ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448976ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  448976ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449003ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449003ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449003ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449004ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449004ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449030ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449030ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449030ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449031ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449031ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449058ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449059ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449059ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449059ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449059ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449127ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449127ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449127ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449128ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449128ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449162ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449162ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449163ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449163ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449163ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449202ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449203ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449204ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449204ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449205ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449235ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449236ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449236ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449236ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449237ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449274ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449274ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449275ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449275ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449275ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449309ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449309ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449310ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449310ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  449310ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  450544ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  450545ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  450545ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  450545ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  450545ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  450776ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  450777ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  450777ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  450777ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  450777ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  450826ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  450826ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_site_inspection-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  450827ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  450827ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[  450828ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. custom_equipment_asset-undefined @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:3889
+[ 2412431ms] [ERROR] Failed to load resource: the server responded with a status of 500 (Internal Server Error) @ http://localhost:5173/api/v1/auth/session/:1
+[ 2532371ms] [ERROR] Failed to load resource: the server responded with a status of 502 (Bad Gateway) @ http://localhost:5173/api/v1/auth/session/:1
+[ 2544434ms] [ERROR] Failed to load resource: the server responded with a status of 500 (Internal Server Error) @ http://localhost:5173/api/v1/auth/session/:1
+[ 2556415ms] [ERROR] Failed to load resource: the server responded with a status of 500 (Internal Server Error) @ http://localhost:5173/api/v1/auth/session/:1
+[ 2568412ms] [ERROR] Failed to load resource: the server responded with a status of 500 (Internal Server Error) @ http://localhost:5173/api/v1/auth/session/:1
+[ 2580415ms] [ERROR] Failed to load resource: the server responded with a status of 500 (Internal Server Error) @ http://localhost:5173/api/v1/auth/session/:1
+[ 2858701ms] ReferenceError: userInitial is not defined
+    at WorkspaceShell (http://localhost:5173/src/screens/WorkspaceShell.jsx?t=1796131141665:1153:17)
+    at Object.react_stack_bottom_frame (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:14139:12)
+    at renderWithHooks (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:4397:19)
+    at updateFunctionComponent (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5772:16)
+    at beginWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:6388:20)
+    at runWithFiberInDEV (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:941:66)
+    at performUnitOfWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9145:92)
+    at workLoopSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9041:37)
+    at renderRootSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9025:6)
+    at performWorkOnRoot (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:8712:27)
+[ 2858692ms] [WARNING] %s
+
+%s
+ An error occurred in the <WorkspaceShell> component. Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries. @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5448
+[ 2942011ms] ReferenceError: targetTypeOptions is not defined
+    at renderWidgetBody (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131224959:587:33)
+    at DashboardWidgetCard (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131224959:1969:14)
+    at Object.react_stack_bottom_frame (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:14139:12)
+    at renderWithHooks (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:4397:19)
+    at updateFunctionComponent (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5772:16)
+    at beginWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:6388:20)
+    at runWithFiberInDEV (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:941:66)
+    at performUnitOfWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9145:92)
+    at workLoopSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9041:37)
+    at renderRootSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9025:6)
+[ 2942010ms] [WARNING] %s
+
+%s
+ An error occurred in the <DashboardWidgetCard> component. Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries. @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5448
+[ 2944238ms] ReferenceError: targetTypeOptions is not defined
+    at renderWidgetBody (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131226700:587:33)
+    at DashboardWidgetCard (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131226700:1979:14)
+    at Object.react_stack_bottom_frame (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:14139:12)
+    at renderWithHooks (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:4397:19)
+    at updateFunctionComponent (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5772:16)
+    at beginWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:6388:20)
+    at runWithFiberInDEV (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:941:66)
+    at performUnitOfWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9145:92)
+    at workLoopSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9041:37)
+    at renderRootSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9025:6)
+[ 2944237ms] [WARNING] %s
+
+%s
+ An error occurred in the <DashboardWidgetCard> component. Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries. @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5448
+[ 3047185ms] ReferenceError: targetTypeOptions is not defined
+    at renderWidgetBody (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131329812:587:33)
+    at DashboardWidgetCard (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131329812:1905:14)
+    at Object.react_stack_bottom_frame (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:14139:12)
+    at renderWithHooks (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:4397:19)
+    at updateFunctionComponent (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5772:16)
+    at beginWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:6388:20)
+    at runWithFiberInDEV (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:941:66)
+    at performUnitOfWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9145:92)
+    at workLoopSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9041:37)
+    at renderRootSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9025:6)
+[ 3047184ms] [WARNING] %s
+
+%s
+ An error occurred in the <DashboardWidgetCard> component. Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries. @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5448
+[ 3056369ms] ReferenceError: targetTypeOptions is not defined
+    at renderWidgetBody (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131339024:587:33)
+    at DashboardWidgetCard (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131339024:1831:14)
+    at Object.react_stack_bottom_frame (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:14139:12)
+    at renderWithHooks (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:4397:19)
+    at updateFunctionComponent (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5772:16)
+    at beginWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:6388:20)
+    at runWithFiberInDEV (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:941:66)
+    at performUnitOfWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9145:92)
+    at workLoopSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9041:37)
+    at renderRootSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9025:6)
+[ 3056368ms] [WARNING] %s
+
+%s
+ An error occurred in the <DashboardWidgetCard> component. Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries. @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5448
+[ 3064122ms] ReferenceError: targetTypeOptions is not defined
+    at renderWidgetBody (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131346843:587:33)
+    at DashboardWidgetCard (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131346843:1760:14)
+    at Object.react_stack_bottom_frame (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:14139:12)
+    at renderWithHooks (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:4397:19)
+    at updateFunctionComponent (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5772:16)
+    at beginWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:6388:20)
+    at runWithFiberInDEV (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:941:66)
+    at performUnitOfWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9145:92)
+    at workLoopSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9041:37)
+    at renderRootSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9025:6)
+[ 3064122ms] [WARNING] %s
+
+%s
+ An error occurred in the <DashboardWidgetCard> component. Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries. @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5448
+[ 3072700ms] ReferenceError: targetTypeOptions is not defined
+    at renderWidgetBody (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131355511:587:33)
+    at DashboardWidgetCard (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131355511:1686:14)
+    at Object.react_stack_bottom_frame (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:14139:12)
+    at renderWithHooks (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:4397:19)
+    at updateFunctionComponent (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5772:16)
+    at beginWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:6388:20)
+    at runWithFiberInDEV (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:941:66)
+    at performUnitOfWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9145:92)
+    at workLoopSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9041:37)
+    at renderRootSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9025:6)
+[ 3072699ms] [WARNING] %s
+
+%s
+ An error occurred in the <DashboardWidgetCard> component. Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries. @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5448
+[ 3092611ms] ReferenceError: targetTypeOptions is not defined
+    at renderWidgetBody (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131374987:587:33)
+    at DashboardWidgetCard (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131374987:1612:14)
+    at Object.react_stack_bottom_frame (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:14139:12)
+    at renderWithHooks (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:4397:19)
+    at updateFunctionComponent (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5772:16)
+    at beginWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:6388:20)
+    at runWithFiberInDEV (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:941:66)
+    at performUnitOfWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9145:92)
+    at workLoopSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9041:37)
+    at renderRootSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9025:6)
+[ 3092610ms] [WARNING] %s
+
+%s
+ An error occurred in the <DashboardWidgetCard> component. Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries. @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5448
+[ 3100425ms] ReferenceError: targetTypeOptions is not defined
+    at renderWidgetBody (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:587:33)
+    at DashboardWidgetCard (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:1538:14)
+    at Object.react_stack_bottom_frame (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:14139:12)
+    at renderWithHooks (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:4397:19)
+    at updateFunctionComponent (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5772:16)
+    at beginWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:6388:20)
+    at runWithFiberInDEV (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:941:66)
+    at performUnitOfWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9145:92)
+    at workLoopSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9041:37)
+    at renderRootSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9025:6)
+[ 3100424ms] [WARNING] %s
+
+%s
+ An error occurred in the <DashboardWidgetCard> component. Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries. @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5448
+[ 3115221ms] ReferenceError: targetTypeOptions is not defined
+    at renderWidgetBody (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:587:33)
+    at DashboardWidgetCard (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:1538:14)
+    at Object.react_stack_bottom_frame (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:14139:12)
+    at renderWithHooks (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:4397:19)
+    at updateFunctionComponent (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5772:16)
+    at beginWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:6388:20)
+    at runWithFiberInDEV (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:941:66)
+    at performUnitOfWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9145:92)
+    at workLoopSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9041:37)
+    at renderRootSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9025:6)
+[ 3115219ms] [WARNING] %s
+
+%s
+ An error occurred in the <DashboardWidgetCard> component. Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries. @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5448
+[ 3117119ms] ReferenceError: targetTypeOptions is not defined
+    at renderWidgetBody (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:587:33)
+    at DashboardWidgetCard (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:1538:14)
+    at Object.react_stack_bottom_frame (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:14139:12)
+    at renderWithHooks (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:4397:19)
+    at updateFunctionComponent (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5772:16)
+    at beginWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:6388:20)
+    at runWithFiberInDEV (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:941:66)
+    at performUnitOfWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9145:92)
+    at workLoopSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9041:37)
+    at renderRootSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9025:6)
+[ 3117117ms] [WARNING] %s
+
+%s
+ An error occurred in the <DashboardWidgetCard> component. Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries. @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5448
+[ 3122777ms] ReferenceError: targetTypeOptions is not defined
+    at renderWidgetBody (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:587:33)
+    at DashboardWidgetCard (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:1538:14)
+    at Object.react_stack_bottom_frame (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:14139:12)
+    at renderWithHooks (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:4397:19)
+    at updateFunctionComponent (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5772:16)
+    at beginWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:6388:20)
+    at runWithFiberInDEV (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:941:66)
+    at performUnitOfWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9145:92)
+    at workLoopSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9041:37)
+    at renderRootSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9025:6)
+[ 3122777ms] [WARNING] %s
+
+%s
+ An error occurred in the <DashboardWidgetCard> component. Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries. @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5448
+[ 3140139ms] ReferenceError: targetTypeOptions is not defined
+    at renderWidgetBody (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:587:33)
+    at DashboardWidgetCard (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:1538:14)
+    at Object.react_stack_bottom_frame (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:14139:12)
+    at renderWithHooks (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:4397:19)
+    at updateFunctionComponent (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5772:16)
+    at beginWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:6388:20)
+    at runWithFiberInDEV (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:941:66)
+    at performUnitOfWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9145:92)
+    at workLoopSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9041:37)
+    at renderRootSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9025:6)
+[ 3140137ms] [WARNING] %s
+
+%s
+ An error occurred in the <DashboardWidgetCard> component. Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries. @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5448
+[ 3141722ms] ReferenceError: targetTypeOptions is not defined
+    at renderWidgetBody (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:587:33)
+    at DashboardWidgetCard (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:1538:14)
+    at Object.react_stack_bottom_frame (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:14139:12)
+    at renderWithHooks (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:4397:19)
+    at updateFunctionComponent (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5772:16)
+    at beginWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:6388:20)
+    at runWithFiberInDEV (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:941:66)
+    at performUnitOfWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9145:92)
+    at workLoopSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9041:37)
+    at renderRootSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9025:6)
+[ 3141721ms] [WARNING] %s
+
+%s
+ An error occurred in the <DashboardWidgetCard> component. Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries. @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5448
+[ 3152865ms] ReferenceError: targetTypeOptions is not defined
+    at renderWidgetBody (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:587:33)
+    at DashboardWidgetCard (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:1538:14)
+    at Object.react_stack_bottom_frame (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:14139:12)
+    at renderWithHooks (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:4397:19)
+    at updateFunctionComponent (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5772:16)
+    at beginWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:6388:20)
+    at runWithFiberInDEV (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:941:66)
+    at performUnitOfWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9145:92)
+    at workLoopSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9041:37)
+    at renderRootSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9025:6)
+[ 3152866ms] [WARNING] %s
+
+%s
+ An error occurred in the <DashboardWidgetCard> component. Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries. @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5448
+[ 3208400ms] ReferenceError: targetTypeOptions is not defined
+    at renderWidgetBody (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:587:33)
+    at DashboardWidgetCard (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:1538:14)
+    at Object.react_stack_bottom_frame (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:14139:12)
+    at renderWithHooks (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:4397:19)
+    at updateFunctionComponent (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5772:16)
+    at beginWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:6388:20)
+    at runWithFiberInDEV (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:941:66)
+    at performUnitOfWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9145:92)
+    at workLoopSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9041:37)
+    at renderRootSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9025:6)
+[ 3208398ms] [WARNING] %s
+
+%s
+ An error occurred in the <DashboardWidgetCard> component. Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries. @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5448
+[ 3306630ms] ReferenceError: targetTypeOptions is not defined
+    at renderWidgetBody (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:587:33)
+    at DashboardWidgetCard (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:1538:14)
+    at Object.react_stack_bottom_frame (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:14139:12)
+    at renderWithHooks (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:4397:19)
+    at updateFunctionComponent (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5772:16)
+    at beginWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:6388:20)
+    at runWithFiberInDEV (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:941:66)
+    at performUnitOfWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9145:92)
+    at workLoopSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9041:37)
+    at renderRootSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9025:6)
+[ 3306630ms] [WARNING] %s
+
+%s
+ An error occurred in the <DashboardWidgetCard> component. Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries. @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5448
+[ 3319437ms] ReferenceError: targetTypeOptions is not defined
+    at renderWidgetBody (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:587:33)
+    at DashboardWidgetCard (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:1538:14)
+    at Object.react_stack_bottom_frame (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:14139:12)
+    at renderWithHooks (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:4397:19)
+    at updateFunctionComponent (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5772:16)
+    at beginWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:6388:20)
+    at runWithFiberInDEV (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:941:66)
+    at performUnitOfWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9145:92)
+    at workLoopSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9041:37)
+    at renderRootSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9025:6)
+[ 3319436ms] [WARNING] %s
+
+%s
+ An error occurred in the <DashboardWidgetCard> component. Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries. @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5448
+[ 3367687ms] ReferenceError: targetTypeOptions is not defined
+    at renderWidgetBody (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:587:33)
+    at DashboardWidgetCard (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:1538:14)
+    at Object.react_stack_bottom_frame (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:14139:12)
+    at renderWithHooks (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:4397:19)
+    at updateFunctionComponent (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5772:16)
+    at beginWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:6388:20)
+    at runWithFiberInDEV (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:941:66)
+    at performUnitOfWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9145:92)
+    at workLoopSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9041:37)
+    at renderRootSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9025:6)
+[ 3367686ms] [WARNING] %s
+
+%s
+ An error occurred in the <DashboardWidgetCard> component. Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries. @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5448
+[ 3369568ms] ReferenceError: targetTypeOptions is not defined
+    at renderWidgetBody (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:587:33)
+    at DashboardWidgetCard (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:1538:14)
+    at Object.react_stack_bottom_frame (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:14139:12)
+    at renderWithHooks (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:4397:19)
+    at updateFunctionComponent (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5772:16)
+    at beginWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:6388:20)
+    at runWithFiberInDEV (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:941:66)
+    at performUnitOfWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9145:92)
+    at workLoopSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9041:37)
+    at renderRootSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9025:6)
+[ 3369567ms] [WARNING] %s
+
+%s
+ An error occurred in the <DashboardWidgetCard> component. Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries. @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5448
+[ 3403849ms] ReferenceError: targetTypeOptions is not defined
+    at renderWidgetBody (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:587:33)
+    at DashboardWidgetCard (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:1538:14)
+    at Object.react_stack_bottom_frame (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:14139:12)
+    at renderWithHooks (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:4397:19)
+    at updateFunctionComponent (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5772:16)
+    at beginWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:6388:20)
+    at runWithFiberInDEV (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:941:66)
+    at performUnitOfWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9145:92)
+    at workLoopSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9041:37)
+    at renderRootSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9025:6)
+[ 3403847ms] [WARNING] %s
+
+%s
+ An error occurred in the <DashboardWidgetCard> component. Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries. @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5448
+[ 3407011ms] ReferenceError: targetTypeOptions is not defined
+    at renderWidgetBody (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:587:33)
+    at DashboardWidgetCard (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:1538:14)
+    at Object.react_stack_bottom_frame (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:14139:12)
+    at renderWithHooks (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:4397:19)
+    at updateFunctionComponent (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5772:16)
+    at beginWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:6388:20)
+    at runWithFiberInDEV (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:941:66)
+    at performUnitOfWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9145:92)
+    at workLoopSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9041:37)
+    at renderRootSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9025:6)
+[ 3407007ms] [WARNING] %s
+
+%s
+ An error occurred in the <DashboardWidgetCard> component. Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries. @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5448
+[ 3409465ms] ReferenceError: targetTypeOptions is not defined
+    at renderWidgetBody (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:587:33)
+    at DashboardWidgetCard (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:1538:14)
+    at Object.react_stack_bottom_frame (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:14139:12)
+    at renderWithHooks (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:4397:19)
+    at updateFunctionComponent (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5772:16)
+    at beginWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:6388:20)
+    at runWithFiberInDEV (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:941:66)
+    at performUnitOfWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9145:92)
+    at workLoopSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9041:37)
+    at renderRootSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9025:6)
+[ 3409466ms] [WARNING] %s
+
+%s
+ An error occurred in the <DashboardWidgetCard> component. Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries. @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5448
+[ 3421291ms] ReferenceError: targetTypeOptions is not defined
+    at renderWidgetBody (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:587:33)
+    at DashboardWidgetCard (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:1538:14)
+    at Object.react_stack_bottom_frame (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:14139:12)
+    at renderWithHooks (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:4397:19)
+    at updateFunctionComponent (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5772:16)
+    at beginWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:6388:20)
+    at runWithFiberInDEV (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:941:66)
+    at performUnitOfWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9145:92)
+    at workLoopSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9041:37)
+    at renderRootSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9025:6)
+[ 3421290ms] [WARNING] %s
+
+%s
+ An error occurred in the <DashboardWidgetCard> component. Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries. @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5448
+[ 3422890ms] ReferenceError: targetTypeOptions is not defined
+    at renderWidgetBody (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:587:33)
+    at DashboardWidgetCard (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:1538:14)
+    at Object.react_stack_bottom_frame (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:14139:12)
+    at renderWithHooks (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:4397:19)
+    at updateFunctionComponent (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5772:16)
+    at beginWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:6388:20)
+    at runWithFiberInDEV (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:941:66)
+    at performUnitOfWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9145:92)
+    at workLoopSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9041:37)
+    at renderRootSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9025:6)
+[ 3422887ms] [WARNING] %s
+
+%s
+ An error occurred in the <DashboardWidgetCard> component. Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries. @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5448
+[ 3431929ms] ReferenceError: targetTypeOptions is not defined
+    at renderWidgetBody (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:587:33)
+    at DashboardWidgetCard (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:1538:14)
+    at Object.react_stack_bottom_frame (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:14139:12)
+    at renderWithHooks (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:4397:19)
+    at updateFunctionComponent (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5772:16)
+    at beginWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:6388:20)
+    at runWithFiberInDEV (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:941:66)
+    at performUnitOfWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9145:92)
+    at workLoopSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9041:37)
+    at renderRootSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9025:6)
+[ 3431928ms] [WARNING] %s
+
+%s
+ An error occurred in the <DashboardWidgetCard> component. Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries. @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5448
+[ 3433559ms] ReferenceError: targetTypeOptions is not defined
+    at renderWidgetBody (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:587:33)
+    at DashboardWidgetCard (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:1538:14)
+    at Object.react_stack_bottom_frame (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:14139:12)
+    at renderWithHooks (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:4397:19)
+    at updateFunctionComponent (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5772:16)
+    at beginWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:6388:20)
+    at runWithFiberInDEV (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:941:66)
+    at performUnitOfWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9145:92)
+    at workLoopSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9041:37)
+    at renderRootSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9025:6)
+[ 3433558ms] [WARNING] %s
+
+%s
+ An error occurred in the <DashboardWidgetCard> component. Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries. @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5448
+[ 3441452ms] ReferenceError: targetTypeOptions is not defined
+    at renderWidgetBody (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:587:33)
+    at DashboardWidgetCard (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:1538:14)
+    at Object.react_stack_bottom_frame (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:14139:12)
+    at renderWithHooks (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:4397:19)
+    at updateFunctionComponent (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5772:16)
+    at beginWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:6388:20)
+    at runWithFiberInDEV (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:941:66)
+    at performUnitOfWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9145:92)
+    at workLoopSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9041:37)
+    at renderRootSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9025:6)
+[ 3441449ms] [WARNING] %s
+
+%s
+ An error occurred in the <DashboardWidgetCard> component. Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries. @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5448
+[ 3443055ms] ReferenceError: targetTypeOptions is not defined
+    at renderWidgetBody (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:587:33)
+    at DashboardWidgetCard (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:1538:14)
+    at Object.react_stack_bottom_frame (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:14139:12)
+    at renderWithHooks (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:4397:19)
+    at updateFunctionComponent (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5772:16)
+    at beginWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:6388:20)
+    at runWithFiberInDEV (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:941:66)
+    at performUnitOfWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9145:92)
+    at workLoopSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9041:37)
+    at renderRootSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9025:6)
+[ 3443054ms] [WARNING] %s
+
+%s
+ An error occurred in the <DashboardWidgetCard> component. Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries. @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5448
+[ 3512401ms] ReferenceError: targetTypeOptions is not defined
+    at renderWidgetBody (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:587:33)
+    at DashboardWidgetCard (http://localhost:5173/src/components/dashboard/DashboardWidgetCard.jsx?t=1796131383051:1538:14)
+    at Object.react_stack_bottom_frame (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:14139:12)
+    at renderWithHooks (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:4397:19)
+    at updateFunctionComponent (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5772:16)
+    at beginWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:6388:20)
+    at runWithFiberInDEV (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:941:66)
+    at performUnitOfWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9145:92)
+    at workLoopSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9041:37)
+    at renderRootSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:9025:6)
+[ 3512400ms] [WARNING] %s
+
+%s
+ An error occurred in the <DashboardWidgetCard> component. Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries. @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=0a51a8fb:5448

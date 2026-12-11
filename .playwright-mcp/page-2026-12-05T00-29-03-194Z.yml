@@ -1,0 +1,242 @@
+- generic [ref=f1e1]:
+  - generic [ref=f1e13]:
+    - complementary [ref=f1e15]:
+      - generic [ref=f1e16]:
+        - generic [ref=f1e18]:
+          - img "Kora Industrial Services logo" [ref=f1e19]
+          - generic:
+            - generic: Kora Industrial Services
+            - generic: General services
+        - generic [ref=f1e20]:
+          - generic: Core Workspace
+          - navigation [ref=f1e21]:
+            - button "Dashboard" [ref=f1e23] [cursor=pointer]
+            - button "Activities" [ref=f1e31] [cursor=pointer]
+            - button "Deals & Pipeline" [ref=f1e37] [cursor=pointer]
+            - button "Invoices" [ref=f1e44] [cursor=pointer]
+        - generic [ref=f1e49]:
+          - generic: CRM Records
+          - navigation [ref=f1e50]:
+            - button "Accounts" [ref=f1e52] [cursor=pointer]
+            - button "Contacts" [ref=f1e58] [cursor=pointer]
+            - button "Leads" [ref=f1e66] [cursor=pointer]
+            - button "Contracts" [ref=f1e71] [cursor=pointer]
+            - button "Products" [ref=f1e77] [cursor=pointer]
+        - generic [ref=f1e81]:
+          - generic: Operations
+          - navigation [ref=f1e82]:
+            - button "Support Tickets" [ref=f1e84] [cursor=pointer]
+            - button "Jobs" [ref=f1e89] [cursor=pointer]
+            - button "Appointments" [ref=f1e95] [cursor=pointer]
+        - generic [ref=f1e99]:
+          - generic: Supply
+          - navigation [ref=f1e100]:
+            - button "Suppliers" [ref=f1e102] [cursor=pointer]
+        - generic [ref=f1e106]:
+          - generic: Platform
+          - navigation [ref=f1e107]:
+            - button "Campaigns" [ref=f1e109] [cursor=pointer]
+            - button "Automations" [ref=f1e115] [cursor=pointer]
+            - button "Custom Tables" [ref=f1e121] [cursor=pointer]
+            - button "Equipment Assets" [ref=f1e126] [cursor=pointer]
+            - button "Site Inspections" [ref=f1e131] [cursor=pointer]
+            - button "Settings" [ref=f1e136] [cursor=pointer]
+      - generic [ref=f1e141]:
+        - generic [ref=f1e142]:
+          - button "Open SMS Wallet" [ref=f1e143] [cursor=pointer]: GHS
+          - generic "owner.general@demo.jojocrm.gh" [ref=f1e144]:
+            - img "owner.general@demo.jojocrm.gh" [ref=f1e145]
+        - generic:
+          - generic:
+            - generic:
+              - generic: SMS Wallet
+              - generic: No ID
+            - generic:
+              - generic: GHS 0.00
+              - button "+ Top up"
+            - generic: Paystack Mobile Money / Card · Arkesel
+          - generic:
+            - img "owner.general@demo.jojocrm.gh"
+            - generic:
+              - generic: owner.general@demo.jojocrm.gh
+              - generic: Owner
+    - generic [ref=f1e146]:
+      - banner [ref=f1e147]:
+        - generic [ref=f1e149]:
+          - generic [ref=f1e150]: Kora Industrial Services
+          - generic [ref=f1e151]: /
+          - generic [ref=f1e152]: Contacts
+        - generic [ref=f1e155]:
+          - combobox "Global workspace search" [ref=f1e156]
+          - generic: Ctrl K
+        - generic [ref=f1e157]:
+          - generic [ref=f1e158]: General services
+          - generic [ref=f1e159]: /demo-general-services
+          - button "Audit Log" [ref=f1e160] [cursor=pointer]
+          - button "Switch to dark mode" [ref=f1e161] [cursor=pointer]
+          - button "Appearance" [ref=f1e163] [cursor=pointer]
+          - button "Sign out" [ref=f1e164] [cursor=pointer]
+      - main [ref=f1e165]:
+        - generic [ref=f1e714]:
+          - generic [ref=f1e715]:
+            - generic [ref=f1e716]:
+              - heading "Contacts" [level=1] [ref=f1e717]
+              - paragraph [ref=f1e718]: People in Kora Industrial Services. A contact can sit on an Account or remain standalone.
+            - generic [ref=f1e719]:
+              - button "Import CSV" [ref=f1e720] [cursor=pointer]
+              - button "Export CSV" [ref=f1e721] [cursor=pointer]
+              - button "New Contact" [ref=f1e722] [cursor=pointer]
+          - generic [ref=f1e725]:
+            - generic [ref=f1e726]:
+              - text: Visible contacts
+              - generic [ref=f1e727]: "5"
+              - text: Matching current filter
+            - generic [ref=f1e728]:
+              - text: SMS consent on
+              - generic [ref=f1e729]: "3"
+              - text: Opted-in preference flag
+            - generic [ref=f1e730]:
+              - generic [ref=f1e731]:
+                - heading "SMS consent" [level=3] [ref=f1e732]
+                - paragraph [ref=f1e733]: Marketing opt-in status
+              - generic [ref=f1e735]:
+                - generic [ref=f1e736]:
+                  - generic:
+                    - generic: "5"
+                    - generic: total
+                - generic [ref=f1e741]:
+                  - generic [ref=f1e742]:
+                    - generic [ref=f1e743]: Opted in
+                    - generic [ref=f1e746]:
+                      - text: "3"
+                      - generic [ref=f1e747]: (60%)
+                  - generic [ref=f1e748]:
+                    - generic [ref=f1e749]: Not opted
+                    - generic [ref=f1e752]:
+                      - text: "2"
+                      - generic [ref=f1e753]: (40%)
+          - generic [ref=f1e755]:
+            - generic [ref=f1e756]:
+              - generic [ref=f1e757]: Views
+              - button "All Records" [ref=f1e758] [cursor=pointer]
+            - generic [ref=f1e759]:
+              - button "Columns" [ref=f1e760] [cursor=pointer]
+              - button "Save View" [ref=f1e761] [cursor=pointer]
+          - generic [ref=f1e914]:
+            - generic [ref=f1e915]:
+              - generic [ref=f1e916]: 1 selected
+              - button "Clear" [ref=f1e917] [cursor=pointer]
+            - generic [ref=f1e918]:
+              - button "Set Owner" [ref=f1e919] [cursor=pointer]
+              - button "Add Tag" [ref=f1e920] [cursor=pointer]
+              - button "Remove Tag" [ref=f1e921] [cursor=pointer]
+              - button "Add to Campaign" [ref=f1e922] [cursor=pointer]
+              - button "Delete Selected" [ref=f1e923] [cursor=pointer]
+          - generic [ref=f1e762]:
+            - generic [ref=f1e763]:
+              - generic [ref=f1e764]: Open a contact to edit details, inspect linked records, or log activities.
+              - generic [ref=f1e765]:
+                - searchbox "Search contacts..." [ref=f1e766]
+                - button "Filter contacts by account" [ref=f1e768] [cursor=pointer]:
+                  - generic [ref=f1e769]: All accounts
+                - button "Filter by SMS consent" [ref=f1e773] [cursor=pointer]:
+                  - generic [ref=f1e774]: All consent
+                - button "Filter contacts by sharing" [ref=f1e779] [cursor=pointer]:
+                  - generic [ref=f1e780]: All sharing
+                - button "Filter tags" [ref=f1e785] [cursor=pointer]
+                - generic [ref=f1e787]: 5 contacts
+            - table [ref=f1e789]:
+              - rowgroup [ref=f1e790]:
+                - row [ref=f1e791]:
+                  - columnheader "Select all rows on page" [ref=f1e792]:
+                    - checkbox "Select all rows on page" [ref=f1e794] [cursor=pointer]
+                  - columnheader "Name" [ref=f1e796]:
+                    - button "Name" [ref=f1e797] [cursor=pointer]
+                  - columnheader "Account" [ref=f1e799]:
+                    - button "Account" [ref=f1e800] [cursor=pointer]
+                  - columnheader "Title" [ref=f1e802]:
+                    - button "Title" [ref=f1e803] [cursor=pointer]
+                  - columnheader "Email" [ref=f1e805]:
+                    - button "Email" [ref=f1e806] [cursor=pointer]
+                  - columnheader "Phone" [ref=f1e808]:
+                    - button "Phone" [ref=f1e809] [cursor=pointer]
+                  - columnheader "SMS consent" [ref=f1e811]
+                  - columnheader "Sharing" [ref=f1e812]
+                  - columnheader "Action" [ref=f1e813]
+              - rowgroup [ref=f1e814]:
+                - row [ref=f1e815] [cursor=pointer]:
+                  - cell [ref=f1e816]:
+                    - checkbox "Select Abena Osei" [checked] [active] [ref=f1e818]
+                  - cell "Abena Osei From LD-126" [ref=f1e820]:
+                    - generic [ref=f1e821]: Abena Osei
+                    - generic [ref=f1e822]: From LD-126
+                  - cell "Tema ColdChain Warehousing" [ref=f1e823]
+                  - cell "Procurement Officer" [ref=f1e824]
+                  - cell "abena.osei@temacoldchain.gh" [ref=f1e825]
+                  - cell "+233 50 644 2104" [ref=f1e826]
+                  - cell "On" [ref=f1e827]
+                  - cell "Workspace" [ref=f1e829]
+                  - cell [ref=f1e831]:
+                    - button "Inspect" [ref=f1e832]
+                - row [ref=f1e833] [cursor=pointer]:
+                  - cell [ref=f1e834]:
+                    - checkbox "Select Selorm Adjei" [ref=f1e836]
+                  - cell "Selorm Adjei" [ref=f1e838]
+                  - cell "Volta Meridian Engineering Ltd" [ref=f1e840]
+                  - cell "Plant Engineer" [ref=f1e841]
+                  - cell "selorm.adjei@voltameridian.gh" [ref=f1e842]
+                  - cell "+233 24 778 9905" [ref=f1e843]
+                  - cell "Off" [ref=f1e844]
+                  - cell "Owner only" [ref=f1e846]
+                  - cell [ref=f1e848]:
+                    - button "Inspect" [ref=f1e849]
+                - row [ref=f1e850] [cursor=pointer]:
+                  - cell [ref=f1e851]:
+                    - checkbox "Select Fiifi Quansah" [ref=f1e853]
+                  - cell "Fiifi Quansah Follow-up" [ref=f1e855]:
+                    - generic [ref=f1e856]: Fiifi Quansah
+                    - generic [ref=f1e857]: Follow-up
+                  - cell "Sekondi Marine Support Services" [ref=f1e859]
+                  - cell "Port Logistics Lead" [ref=f1e860]
+                  - cell "fiifi.quansah@sekondimarine.gh" [ref=f1e861]
+                  - cell "+233 55 319 8803" [ref=f1e862]
+                  - cell "On" [ref=f1e863]
+                  - cell "Workspace" [ref=f1e865]
+                  - cell [ref=f1e867]:
+                    - button "Inspect" [ref=f1e868]
+                - row [ref=f1e869] [cursor=pointer]:
+                  - cell [ref=f1e870]:
+                    - checkbox "Select Ama Boateng" [ref=f1e872]
+                  - cell "Ama Boateng Enterprise" [ref=f1e874]:
+                    - generic [ref=f1e875]: Ama Boateng
+                    - generic [ref=f1e876]: Enterprise
+                  - cell "Ashanti Timber & Fabrication Co." [ref=f1e878]
+                  - cell "Operations Manager" [ref=f1e879]
+                  - cell "ama.boateng@ashantitimber.gh" [ref=f1e880]
+                  - cell "+233 20 812 3402" [ref=f1e881]
+                  - cell "Off" [ref=f1e882]
+                  - cell "Workspace" [ref=f1e884]
+                  - cell [ref=f1e886]:
+                    - button "Inspect" [ref=f1e887]
+                - row [ref=f1e888] [cursor=pointer]:
+                  - cell [ref=f1e889]:
+                    - checkbox "Select Kwame Mensah" [ref=f1e891]
+                  - cell "Kwame Mensah Enterprise Priority" [ref=f1e893]:
+                    - generic [ref=f1e894]: Kwame Mensah
+                    - generic [ref=f1e895]:
+                      - generic [ref=f1e896]: Enterprise
+                      - generic [ref=f1e897]: Priority
+                  - cell "Volta Meridian Engineering Ltd" [ref=f1e898]
+                  - cell "Head of Facilities" [ref=f1e899]
+                  - cell "kwame.mensah@voltameridian.gh" [ref=f1e900]
+                  - cell "+233 24 456 7101" [ref=f1e901]
+                  - cell "On" [ref=f1e902]
+                  - cell "Workspace" [ref=f1e904]
+                  - cell [ref=f1e906]:
+                    - button "Inspect" [ref=f1e907]
+            - generic [ref=f1e908]:
+              - generic [ref=f1e909]: Page 1 of 1 (5 contacts)
+              - generic [ref=f1e910]:
+                - button "Previous page" [disabled] [ref=f1e911]
+                - button "Next page" [disabled] [ref=f1e912]
+  - tooltip "Accounts"

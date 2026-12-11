@@ -1,0 +1,482 @@
+- generic [active] [ref=f2e1]:
+  - generic [ref=f2e13]:
+    - complementary [ref=f2e15]:
+      - generic [ref=f2e16]:
+        - generic [ref=f2e18]:
+          - img "Kora Industrial Services logo" [ref=f2e19]
+          - generic:
+            - generic: Kora Industrial Services
+            - generic: General services
+        - generic [ref=f2e20]:
+          - generic: Core Workspace
+          - navigation [ref=f2e21]:
+            - button "Dashboard" [ref=f2e23] [cursor=pointer]
+            - button "Activities" [ref=f2e31] [cursor=pointer]
+            - button "Deals & Pipeline" [ref=f2e37] [cursor=pointer]
+            - button "Invoices" [ref=f2e44] [cursor=pointer]
+        - generic [ref=f2e49]:
+          - generic: CRM Records
+          - navigation [ref=f2e50]:
+            - button "Accounts" [ref=f2e52] [cursor=pointer]
+            - button "Contacts" [ref=f2e58] [cursor=pointer]
+            - button "Leads" [ref=f2e66] [cursor=pointer]
+            - button "Contracts" [ref=f2e71] [cursor=pointer]
+            - button "Products" [ref=f2e77] [cursor=pointer]
+        - generic [ref=f2e81]:
+          - generic: Operations
+          - navigation [ref=f2e82]:
+            - button "Support Tickets" [ref=f2e84] [cursor=pointer]
+            - button "Jobs" [ref=f2e89] [cursor=pointer]
+            - button "Appointments" [ref=f2e95] [cursor=pointer]
+        - generic [ref=f2e99]:
+          - generic: Supply
+          - navigation [ref=f2e100]:
+            - button "Suppliers" [ref=f2e102] [cursor=pointer]
+        - generic [ref=f2e106]:
+          - generic: Platform
+          - navigation [ref=f2e107]:
+            - button "Campaigns" [ref=f2e109] [cursor=pointer]
+            - button "Automations" [ref=f2e115] [cursor=pointer]
+            - button "Custom Tables" [ref=f2e121] [cursor=pointer]
+            - button "Settings" [ref=f2e126] [cursor=pointer]
+      - generic [ref=f2e131]:
+        - generic "owner.general@demo.jojocrm.gh" [ref=f2e132]: O
+        - generic:
+          - generic: owner.general@demo.jojocrm.gh
+          - generic: Owner
+    - generic [ref=f2e133]:
+      - banner [ref=f2e134]:
+        - generic [ref=f2e136]:
+          - generic [ref=f2e137]: Kora Industrial Services
+          - generic [ref=f2e138]: /
+          - generic [ref=f2e139]: Dashboard
+        - generic [ref=f2e142]:
+          - combobox "Global workspace search" [ref=f2e143]
+          - generic: Ctrl K
+        - generic [ref=f2e144]:
+          - generic [ref=f2e145]: General services
+          - generic [ref=f2e146]: /demo-general-services
+          - button "Audit Log" [ref=f2e147] [cursor=pointer]
+          - button "Switch to dark mode" [ref=f2e148] [cursor=pointer]
+          - button "Appearance" [ref=f2e150] [cursor=pointer]
+          - button "Sign out" [ref=f2e151] [cursor=pointer]
+      - main [ref=f2e152]:
+        - generic [ref=f2e153]:
+          - generic [ref=f2e154]:
+            - generic [ref=f2e155]:
+              - heading "Good afternoon, owner.general" [level=1] [ref=f2e156]
+              - paragraph [ref=f2e157]: General services overview · 64 accessible records
+            - generic [ref=f2e158]:
+              - tablist "Dashboard time period" [ref=f2e159]:
+                - tab "This Month" [ref=f2e160] [cursor=pointer]
+                - tab "Quarter" [ref=f2e161] [cursor=pointer]
+                - tab "YTD" [ref=f2e162] [cursor=pointer]
+                - tab "All Time" [ref=f2e163] [cursor=pointer]
+              - button "Edit Default Layout" [ref=f2e164] [cursor=pointer]
+              - button "Refresh dashboard summary" [ref=f2e165] [cursor=pointer]
+              - button "Audit Log" [ref=f2e166] [cursor=pointer]
+              - button "Open Pipeline" [ref=f2e167] [cursor=pointer]
+          - generic [ref=f2e168]:
+            - generic [ref=f2e169]:
+              - generic [ref=f2e170]:
+                - generic "Drag to reorder widget" [ref=f2e171]: ":: Primary Pipeline"
+                - generic [ref=f2e172]:
+                  - button "Move Primary Pipeline earlier" [disabled] [ref=f2e173]: Prev
+                  - button "Move Primary Pipeline later" [ref=f2e174] [cursor=pointer]: Next
+              - generic [ref=f2e176] [cursor=pointer]:
+                - generic [ref=f2e177]:
+                  - generic [ref=f2e178]:
+                    - text: Primary Pipeline
+                    - paragraph [ref=f2e179]: GHS 423,900.00
+                  - generic [ref=f2e180]: 7 open
+                - paragraph [ref=f2e181]: "Won: GHS 142,000.00 (2) · Lost: 2"
+            - generic [ref=f2e186]:
+              - generic [ref=f2e187]:
+                - generic "Drag to reorder widget" [ref=f2e188]: ":: Active Queue"
+                - generic [ref=f2e189]:
+                  - button "Move Active Queue earlier" [ref=f2e190] [cursor=pointer]: Prev
+                  - button "Move Active Queue later" [ref=f2e191] [cursor=pointer]: Next
+              - generic [ref=f2e193] [cursor=pointer]:
+                - generic [ref=f2e194]:
+                  - generic [ref=f2e195]:
+                    - text: Active Queue
+                    - paragraph [ref=f2e196]: "5"
+                  - generic [ref=f2e197]: 4 overdue
+                - paragraph [ref=f2e198]: 0 of 5 tasks completed
+            - generic [ref=f2e199]:
+              - generic [ref=f2e200]:
+                - generic "Drag to reorder widget" [ref=f2e201]: ":: Service & Support"
+                - generic [ref=f2e202]:
+                  - button "Move Service & Support earlier" [ref=f2e203] [cursor=pointer]: Prev
+                  - button "Move Service & Support later" [ref=f2e204] [cursor=pointer]: Next
+              - generic [ref=f2e206] [cursor=pointer]:
+                - generic [ref=f2e207]:
+                  - generic [ref=f2e208]:
+                    - text: Service & Support
+                    - paragraph [ref=f2e209]: "5"
+                  - generic [ref=f2e210]: Queue
+                - paragraph [ref=f2e211]: 7 total tickets
+            - generic [ref=f2e212]:
+              - generic [ref=f2e213]:
+                - generic "Drag to reorder widget" [ref=f2e214]: ":: Receivables & Directory"
+                - generic [ref=f2e215]:
+                  - button "Move Receivables & Directory earlier" [ref=f2e216] [cursor=pointer]: Prev
+                  - button "Move Receivables & Directory later" [ref=f2e217] [cursor=pointer]: Next
+              - generic [ref=f2e219] [cursor=pointer]:
+                - generic [ref=f2e220]:
+                  - generic [ref=f2e221]:
+                    - text: Receivables & Directory
+                    - paragraph [ref=f2e222]: GHS 5,975.00
+                  - generic [ref=f2e223]: 2 overdue
+                - paragraph [ref=f2e224]: GHS 9,675.00 collected
+            - generic [ref=f2e225]:
+              - generic [ref=f2e226]:
+                - generic "Drag to reorder widget" [ref=f2e227]: ":: Pipeline & Win/Loss Analytics"
+                - generic [ref=f2e228]:
+                  - button "Move Pipeline & Win/Loss Analytics earlier" [ref=f2e229] [cursor=pointer]: Prev
+                  - button "Move Pipeline & Win/Loss Analytics later" [ref=f2e230] [cursor=pointer]: Next
+              - generic [ref=f2e231]:
+                - generic [ref=f2e232]:
+                  - generic [ref=f2e233]:
+                    - generic [ref=f2e234]:
+                      - heading "Stage Conversion Funnel" [level=2] [ref=f2e235]
+                      - paragraph [ref=f2e236]: Cumulative progression across open and won stages
+                    - button "Select pipeline for conversion funnel and analytics" [ref=f2e238] [cursor=pointer]:
+                      - generic [ref=f2e239]: All pipelines
+                  - generic [ref=f2e243]:
+                    - generic [ref=f2e244]:
+                      - generic [ref=f2e245]: 4 open
+                      - generic [ref=f2e246]: 1 won
+                      - generic [ref=f2e247]: 1 lost
+                      - generic [ref=f2e248]: "Win rate: 50%"
+                    - generic [ref=f2e249]:
+                      - generic [ref=f2e251]:
+                        - generic [ref=f2e252]: New
+                        - generic [ref=f2e255]:
+                          - generic [ref=f2e256]: 5 deals
+                          - generic [ref=f2e257]: GHS 355,400.00
+                          - generic [ref=f2e258]: 100%
+                      - generic [ref=f2e262]:
+                        - generic [ref=f2e263]: Qualified
+                        - generic [ref=f2e266]:
+                          - generic [ref=f2e267]: 4 deals
+                          - generic [ref=f2e268]: GHS 340,500.00
+                          - generic [ref=f2e269]: 80%
+                      - generic [ref=f2e273]:
+                        - generic [ref=f2e274]: Proposal
+                        - generic [ref=f2e277]:
+                          - generic [ref=f2e278]: 3 deals
+                          - generic [ref=f2e279]: GHS 266,500.00
+                          - generic [ref=f2e280]: 75%
+                      - generic [ref=f2e284]:
+                        - generic [ref=f2e285]:
+                          - generic [ref=f2e287]: Won
+                          - generic [ref=f2e288]: Won
+                        - generic [ref=f2e289]:
+                          - generic [ref=f2e290]: 1 deal
+                          - generic [ref=f2e291]: GHS 96,000.00
+                          - generic [ref=f2e292]: 33.3%
+                - generic [ref=f2e295]:
+                  - generic [ref=f2e296]:
+                    - heading "Cycle Velocity & Win / Loss Outcomes" [level=2] [ref=f2e297]
+                    - paragraph [ref=f2e298]: All pipelines combined
+                  - generic [ref=f2e299]:
+                    - generic [ref=f2e300]:
+                      - generic [ref=f2e301]: Avg Cycle Duration
+                      - generic [ref=f2e302]: 9.5d
+                      - generic [ref=f2e303]: 4 closed deals
+                    - generic [ref=f2e304]:
+                      - generic [ref=f2e305]: Won vs Lost Revenue
+                      - generic [ref=f2e306]: "Won: GHS 142,000.00"
+                      - generic [ref=f2e307]: "Lost: GHS 59,000.00"
+                  - generic [ref=f2e308]:
+                    - generic [ref=f2e309]:
+                      - generic [ref=f2e310]: Won Reasons
+                      - generic [ref=f2e311]:
+                        - generic [ref=f2e312]:
+                          - generic [ref=f2e313]: Multi-year SLA discount agreed
+                          - generic [ref=f2e314]: "1"
+                        - generic [ref=f2e315]:
+                          - generic [ref=f2e316]: Unspecified
+                          - generic [ref=f2e317]: "1"
+                    - generic [ref=f2e318]:
+                      - generic [ref=f2e319]: Lost Reasons
+                      - generic [ref=f2e320]:
+                        - generic [ref=f2e321]:
+                          - generic [ref=f2e322]: Consolidated into headquarters contract
+                          - generic [ref=f2e323]: "1"
+                        - generic [ref=f2e324]:
+                          - generic [ref=f2e325]: Unspecified
+                          - generic [ref=f2e326]: "1"
+            - generic [ref=f2e327]:
+              - generic [ref=f2e328]:
+                - generic "Drag to reorder widget" [ref=f2e329]: ":: Activity & Revenue Velocity"
+                - generic [ref=f2e330]:
+                  - button "Move Activity & Revenue Velocity earlier" [ref=f2e331] [cursor=pointer]: Prev
+                  - button "Move Activity & Revenue Velocity later" [ref=f2e332] [cursor=pointer]: Next
+              - generic [ref=f2e334]:
+                - generic [ref=f2e335]:
+                  - generic [ref=f2e336]:
+                    - heading "Activity & Revenue Velocity" [level=2] [ref=f2e337]
+                    - paragraph [ref=f2e338]: Momentum across recent time buckets
+                  - button "View" [ref=f2e339] [cursor=pointer]
+                - generic [ref=f2e340]:
+                  - generic [ref=f2e341]: Wk 1
+                  - generic [ref=f2e345]: Wk 2
+                  - generic [ref=f2e349]: Wk 3
+                  - generic [ref=f2e353]: Wk 4
+            - generic [ref=f2e357]:
+              - generic [ref=f2e358]:
+                - generic "Drag to reorder widget" [ref=f2e359]: ":: Action Items"
+                - generic [ref=f2e360]:
+                  - button "Move Action Items earlier" [ref=f2e361] [cursor=pointer]: Prev
+                  - button "Move Action Items later" [ref=f2e362] [cursor=pointer]: Next
+              - generic [ref=f2e364]:
+                - generic [ref=f2e365]:
+                  - generic [ref=f2e366]:
+                    - heading "Action Items" [level=2] [ref=f2e367]
+                    - paragraph [ref=f2e368]: 5 open · 4 overdue
+                  - button "All Activities" [ref=f2e369] [cursor=pointer]
+                - generic [ref=f2e370]:
+                  - generic [ref=f2e371]:
+                    - generic [ref=f2e372]:
+                      - 'checkbox "Toggle Task: Follow up with Yaw Darko on GHS quotation before end of w..." [ref=f2e373]'
+                      - generic [ref=f2e374]:
+                        - generic [ref=f2e375]: "Task: Follow up with Yaw Darko on GHS quotation before end of w..."
+                        - generic [ref=f2e376]: Yaw Darko (LD-123)
+                    - generic [ref=f2e377]: Nov 20, 2026, 2:29 PM
+                  - generic [ref=f2e378]:
+                    - generic [ref=f2e379]:
+                      - 'checkbox "Toggle Task: Verify sign-off sheet for Preventive HVAC servicing — Air..." [ref=f2e380]'
+                      - generic [ref=f2e381]:
+                        - generic [ref=f2e382]: "Task: Verify sign-off sheet for Preventive HVAC servicing — Air..."
+                        - generic [ref=f2e383]: Preventive HVAC servicing — Airport Annex (JOB-144)
+                    - generic [ref=f2e384]: Nov 24, 2026, 2:29 PM
+                  - generic [ref=f2e385]:
+                    - generic [ref=f2e386]:
+                      - 'checkbox "Toggle Task: Confirm final resolution with customer for: Closed quarte..." [ref=f2e387]'
+                      - generic [ref=f2e388]:
+                        - generic [ref=f2e389]: "Task: Confirm final resolution with customer for: Closed quarte..."
+                        - generic [ref=f2e390]: Closed quarterly billing query — Volta Meridian Engineering Ltd (TCK-154)
+                    - generic [ref=f2e391]: Nov 29, 2026, 2:32 PM
+                  - generic [ref=f2e392]:
+                    - generic [ref=f2e393]:
+                      - 'checkbox "Toggle Task: Confirm GHS payment remittance for INV-2026-0001." [ref=f2e394]'
+                      - generic [ref=f2e395]:
+                        - generic [ref=f2e396]: "Task: Confirm GHS payment remittance for INV-2026-0001."
+                        - generic [ref=f2e397]: INV-2026-0001 (INV-22)
+                    - generic [ref=f2e398]: Nov 30, 2026, 8:32 PM
+                  - generic [ref=f2e399]:
+                    - generic [ref=f2e400]:
+                      - 'checkbox "Toggle Task: Send updated GHS service brochure to Kwame Mensah." [ref=f2e401]'
+                      - generic [ref=f2e402]:
+                        - generic [ref=f2e403]: "Task: Send updated GHS service brochure to Kwame Mensah."
+                        - generic [ref=f2e404]: Kwame Mensah (CON-198)
+                    - generic [ref=f2e405]: Dec 4, 2026, 8:32 PM
+            - generic [ref=f2e406]:
+              - generic [ref=f2e407]:
+                - generic "Drag to reorder widget" [ref=f2e408]: ":: Activity Mix"
+                - generic [ref=f2e409]:
+                  - button "Move Activity Mix earlier" [ref=f2e410] [cursor=pointer]: Prev
+                  - button "Move Activity Mix later" [ref=f2e411] [cursor=pointer]: Next
+              - generic [ref=f2e413]:
+                - generic [ref=f2e415]:
+                  - heading "Activity Mix" [level=2] [ref=f2e416]
+                  - paragraph [ref=f2e417]: 11 logged activities
+                - generic [ref=f2e418]:
+                  - generic [ref=f2e420]:
+                    - generic [ref=f2e421]: Tasks
+                    - generic [ref=f2e422]: 5 (45%)
+                  - generic [ref=f2e426]:
+                    - generic [ref=f2e427]: Calls
+                    - generic [ref=f2e428]: 2 (18%)
+                  - generic [ref=f2e432]:
+                    - generic [ref=f2e433]: Meetings
+                    - generic [ref=f2e434]: 1 (9%)
+                  - generic [ref=f2e438]:
+                    - generic [ref=f2e439]: Notes
+                    - generic [ref=f2e440]: 3 (27%)
+            - generic [ref=f2e443]:
+              - generic [ref=f2e444]:
+                - generic "Drag to reorder widget" [ref=f2e445]: ":: Active Deals"
+                - generic [ref=f2e446]:
+                  - button "Move Active Deals earlier" [ref=f2e447] [cursor=pointer]: Prev
+                  - button "Move Active Deals later" [ref=f2e448] [cursor=pointer]: Next
+              - generic [ref=f2e450]:
+                - generic [ref=f2e451]:
+                  - generic [ref=f2e452]:
+                    - heading "Active Deals" [level=2] [ref=f2e453]
+                    - paragraph [ref=f2e454]: Recently updated deals
+                  - button "Open Board" [ref=f2e455] [cursor=pointer]
+                - generic [ref=f2e456]:
+                  - generic [ref=f2e457] [cursor=pointer]:
+                    - generic [ref=f2e458]:
+                      - generic [ref=f2e459]: Ashanti Timber & Fabrication Co. — Legacy Branch Add-On
+                      - generic [ref=f2e460]: Ashanti Timber & Fabrication Co.
+                    - generic [ref=f2e461]:
+                      - generic [ref=f2e462]: Churned
+                      - generic [ref=f2e463]: GHS 18,000.00
+                  - generic [ref=f2e464] [cursor=pointer]:
+                    - generic [ref=f2e465]:
+                      - generic [ref=f2e466]: Volta Meridian Engineering Ltd — Q1 Priority Support Renewal
+                      - generic [ref=f2e467]: Volta Meridian Engineering Ltd
+                    - generic [ref=f2e468]:
+                      - generic [ref=f2e469]: Renewed
+                      - generic [ref=f2e470]: GHS 46,000.00
+                  - generic [ref=f2e471] [cursor=pointer]:
+                    - generic [ref=f2e472]:
+                      - generic [ref=f2e473]: Sekondi Marine Support Services — Premium Tier Upgrade Proposal
+                      - generic [ref=f2e474]: Sekondi Marine Support Services
+                    - generic [ref=f2e475]:
+                      - generic [ref=f2e476]: Renewal Proposal
+                      - generic [ref=f2e477]: GHS 72,000.00
+                  - generic [ref=f2e478] [cursor=pointer]:
+                    - generic [ref=f2e479]:
+                      - generic [ref=f2e480]: Ashanti Timber & Fabrication Co. — Annual SLA Terms Expansion
+                      - generic [ref=f2e481]: Ashanti Timber & Fabrication Co.
+                    - generic [ref=f2e482]:
+                      - generic [ref=f2e483]: Terms Review
+                      - generic [ref=f2e484]: GHS 54,000.00
+                  - generic [ref=f2e485] [cursor=pointer]:
+                    - generic [ref=f2e486]:
+                      - generic [ref=f2e487]: Volta Meridian Engineering Ltd — Multi-Site Renewal Uplift
+                      - generic [ref=f2e488]: Volta Meridian Engineering Ltd
+                    - generic [ref=f2e489]:
+                      - generic [ref=f2e490]: Upcoming Renewal
+                      - generic [ref=f2e491]: GHS 38,500.00
+                  - generic [ref=f2e492] [cursor=pointer]:
+                    - generic [ref=f2e493]:
+                      - generic [ref=f2e494]: Tema ColdChain — Compressor Upgrade
+                      - generic [ref=f2e495]: Tema ColdChain Warehousing
+                    - generic [ref=f2e496]:
+                      - generic [ref=f2e497]: New
+                      - generic [ref=f2e498]: GHS 14,900.00
+            - generic [ref=f2e499]:
+              - generic [ref=f2e500]:
+                - generic "Drag to reorder widget" [ref=f2e501]: ":: Low-Stock Reorder"
+                - generic [ref=f2e502]:
+                  - button "Move Low-Stock Reorder earlier" [ref=f2e503] [cursor=pointer]: Prev
+                  - button "Move Low-Stock Reorder later" [ref=f2e504] [cursor=pointer]: Next
+              - generic [ref=f2e506]:
+                - generic [ref=f2e507]:
+                  - generic [ref=f2e508]:
+                    - heading "Low-Stock Reorder" [level=2] [ref=f2e509]
+                    - paragraph [ref=f2e510]: 0 low-stock SKUs across 4 tracked products
+                  - button "Open Stock" [ref=f2e511] [cursor=pointer]
+                - paragraph [ref=f2e512]: All tracked inventory levels are healthy.
+            - generic [ref=f2e513]:
+              - generic [ref=f2e514]:
+                - generic "Drag to reorder widget" [ref=f2e515]: ":: Receivables Overview"
+                - generic [ref=f2e516]:
+                  - button "Move Receivables Overview earlier" [ref=f2e517] [cursor=pointer]: Prev
+                  - button "Move Receivables Overview later" [ref=f2e518] [cursor=pointer]: Next
+              - generic [ref=f2e520]:
+                - generic [ref=f2e521]:
+                  - generic [ref=f2e522]:
+                    - heading "Receivables Overview" [level=2] [ref=f2e523]
+                    - paragraph [ref=f2e524]: 2 overdue · GHS 5,975.00 open
+                  - button "Open Invoices" [ref=f2e525] [cursor=pointer]
+                - generic [ref=f2e526]:
+                  - generic [ref=f2e527]:
+                    - generic [ref=f2e528]: Billed (Period)
+                    - generic [ref=f2e529]: GHS 15,650.00
+                  - generic [ref=f2e530]:
+                    - generic [ref=f2e531]: Collected (Period)
+                    - generic [ref=f2e532]: GHS 9,675.00
+                  - generic [ref=f2e533]:
+                    - generic [ref=f2e534]: Live Open
+                    - generic [ref=f2e535]: GHS 5,975.00
+                - generic [ref=f2e536]:
+                  - generic [ref=f2e537] [cursor=pointer]:
+                    - generic [ref=f2e538]:
+                      - generic [ref=f2e539]: INV-2026-0003
+                      - generic [ref=f2e540]: Sekondi Marine Support Services · Due Nov 17, 2026
+                    - generic [ref=f2e541]:
+                      - generic [ref=f2e542]: Overdue
+                      - generic [ref=f2e543]: GHS 2,675.00
+                  - generic [ref=f2e544] [cursor=pointer]:
+                    - generic [ref=f2e545]:
+                      - generic [ref=f2e546]: INV-2026-0002
+                      - generic [ref=f2e547]: Ashanti Timber & Fabrication Co. · Due Nov 30, 2026
+                    - generic [ref=f2e548]:
+                      - generic [ref=f2e549]: Overdue
+                      - generic [ref=f2e550]: GHS 3,300.00
+            - generic [ref=f2e551]:
+              - generic [ref=f2e552]:
+                - generic "Drag to reorder widget" [ref=f2e553]: ":: Ghana Regional Hubs"
+                - generic [ref=f2e554]:
+                  - button "Move Ghana Regional Hubs earlier" [ref=f2e555] [cursor=pointer]: Prev
+                  - button "Move Ghana Regional Hubs later" [ref=f2e556] [cursor=pointer]: Next
+              - generic [ref=f2e558]:
+                - generic [ref=f2e559]:
+                  - heading "Ghana Regional Hubs" [level=2] [ref=f2e560]
+                  - paragraph [ref=f2e561]: Regional presence across Ghana
+                - generic [ref=f2e562]:
+                  - generic [ref=f2e563]:
+                    - generic [ref=f2e564]: Greater Accra
+                    - generic [ref=f2e565]: "2"
+                  - generic [ref=f2e566]:
+                    - generic [ref=f2e567]: Ashanti
+                    - generic [ref=f2e568]: "1"
+                  - generic [ref=f2e569]:
+                    - generic [ref=f2e570]: Western
+                    - generic [ref=f2e571]: "1"
+            - generic [ref=f2e572]:
+              - generic [ref=f2e573]:
+                - generic "Drag to reorder widget" [ref=f2e574]: ":: Support SLA Queue"
+                - generic [ref=f2e575]:
+                  - button "Move Support SLA Queue earlier" [ref=f2e576] [cursor=pointer]: Prev
+                  - button "Move Support SLA Queue later" [disabled] [ref=f2e577]: Next
+              - generic [ref=f2e579]:
+                - generic [ref=f2e580]:
+                  - generic [ref=f2e581]:
+                    - heading "Support SLA Queue" [level=2] [ref=f2e582]
+                    - paragraph [ref=f2e583]: Support SLA queue
+                  - button "Open Tickets" [ref=f2e584] [cursor=pointer]
+                - generic [ref=f2e585]:
+                  - generic [ref=f2e586] [cursor=pointer]:
+                    - generic [ref=f2e587]:
+                      - generic [ref=f2e588]: "Escalated: Priority SLA review for Ashanti Timber & Fabrication Co."
+                      - generic [ref=f2e589]: Ashanti Timber & Fabrication Co.
+                    - generic [ref=f2e590]:
+                      - generic [ref=f2e591]: Escalated
+                      - generic [ref=f2e592]: High
+                  - generic [ref=f2e593] [cursor=pointer]:
+                    - generic [ref=f2e594]:
+                      - generic [ref=f2e595]: New onboarding access request — Volta Meridian Engineering Ltd
+                      - generic [ref=f2e596]: Volta Meridian Engineering Ltd
+                    - generic [ref=f2e597]:
+                      - generic [ref=f2e598]: New
+                      - generic [ref=f2e599]: Normal
+                  - generic [ref=f2e600] [cursor=pointer]:
+                    - generic [ref=f2e601]:
+                      - generic [ref=f2e602]: Add secondary emergency phone contact
+                      - generic [ref=f2e603]: Tema ColdChain Warehousing
+                    - generic [ref=f2e604]:
+                      - generic [ref=f2e605]: New
+                      - generic [ref=f2e606]: Low
+                  - generic [ref=f2e607] [cursor=pointer]:
+                    - generic [ref=f2e608]:
+                      - generic [ref=f2e609]: Invoice copy needed for Q1 maintenance visit
+                      - generic [ref=f2e610]: Ashanti Timber & Fabrication Co.
+                    - generic [ref=f2e611]:
+                      - generic [ref=f2e612]: Pending
+                      - generic [ref=f2e613]: Normal
+          - generic [ref=f2e614]:
+            - generic [ref=f2e615]: Workspace Modules
+            - generic [ref=f2e616]:
+              - button "Lead" [ref=f2e617] [cursor=pointer]
+              - button "Deal" [ref=f2e618] [cursor=pointer]
+              - button "Product" [ref=f2e619] [cursor=pointer]
+              - button "Invoice" [ref=f2e620] [cursor=pointer]
+              - button "Payment" [ref=f2e621] [cursor=pointer]
+              - button "Campaign" [ref=f2e622] [cursor=pointer]
+              - button "Contract" [ref=f2e623] [cursor=pointer]
+              - button "Ticket" [ref=f2e624] [cursor=pointer]
+              - button "Job" [ref=f2e625] [cursor=pointer]
+              - button "Appointment" [ref=f2e626] [cursor=pointer]
+              - button "Supplier" [ref=f2e627] [cursor=pointer]
+              - button "Account" [ref=f2e628] [cursor=pointer]
+              - button "Contact" [ref=f2e629] [cursor=pointer]
+              - button "Activity" [ref=f2e630] [cursor=pointer]
+  - tooltip
