@@ -25,8 +25,8 @@ python manage.py seed_demo_data --only general_services --reset
 # Override the dev password for newly created accounts
 python manage.py seed_demo_data --password "CustomQaPass123!"
 
-# Staging / non-debug override (requires --force AND explicit --password or DEMO_SEED_PASSWORD)
-python manage.py seed_demo_data --force --password "StagingQaPass99!"
+# Staging / non-debug override (requires --force AND explicit --password + --dev-password or env vars)
+python manage.py seed_demo_data --force --password "StagingQaPass99!" --dev-password "StagingDevAdmin99!"
 ```
 
 ## Safety Guardrails
@@ -68,7 +68,12 @@ The remaining 16 business types follow the same `demo-<pack-key-hyphenated>` slu
 - **Roles, field permissions & sharing**: Headline workspaces include starter roles plus a cloned QA role with hidden/read-only fields (e.g., `estimated_margin` hidden on `Deal`, `notes` hidden on `Visit`) and records spanning `workspace`, `role`, and `owner` visibility.
 - **Activities & Audit history**: Core `Activity` entries (`note`, `task` including overdue & upcoming, `call`, `meeting`) and `AuditLog` entries (`field_name='record'` / `'role'`, including Deal stage progressions) populate timelines and the Audit Log drawer immediately.
 
-### Sprint 3, Sprint 4 & Sprint 5 Extensions (`mainapp/apps.py`)
+- **Platform Developer (`dev`) Superuser & Workspace**:
+ - Dedicated 21st workspace `demo-platform-dev` (`jojoCRM Platform Operations`, `business_type='ict_digital_services'`, `business_type_label='Platform Administration'`) is always ensured on every run, never deleted by `--only <pack> --reset`, and cleanly recreated on full `--reset`.
+ - Seeded superuser `dev@demo.jojocrm.gh` (`is_superuser=True`, `is_staff=True`, `email_verified=True`) plus staff `ops.platform@demo.jojocrm.gh`.
+ - Uses a separate, stronger password (`--dev-password` or `DEMO_DEV_PASSWORD`, min 12 chars; `DEBUG=True` dev fallback `DevPlatformPass123!`; strictly required when `DEBUG=False --force`).
+
+### Sprint 3–6 Extensions (`mainapp/apps.py`)
 
 Extensions run automatically in deterministic order during `seed_demo_data`:
 
@@ -88,7 +93,13 @@ Extensions run automatically in deterministic order during `seed_demo_data`:
  - **Custom Tables, Relations & Saved Views**: Seeds pack-tailored `CustomTable` definitions and `CustomRecord` rows across all 20 business types (`Equipment Asset` + `Site Inspection` with a custom-to-custom relation on `general_services`; `Supplier Shipment` on `retail_trading`; non-diagnostic `Wellness Care Plan` linked to `Patient` on `healthcare_wellness`; `Compliance Filing` on `financial_services`; and `Service Deliverable` on the remaining 16 packs), covering all 8 field types (`text`, `long_text`, `number`, `date`, `single_select`, `checkbox`, `relation`, `script`), `CustomRecordRelation` links, and a shared default `SavedView`.
  - **Sandbox Scripts & Allowlist**: Evaluates both read-only computed script fields (`CONCAT`, `UPPER`, `ROUND`, `MAX_VAL`, `LOOKUP`, `IF_EMPTY`) and field-writing `SET(...)` scripts on newly created `CustomRecord` rows (recorded under `AuditLog.ACTOR_KIND_SCRIPT`), plus one safe public `ScriptAllowedUrl` entry (`https://api.exchangerate.host/`).
  - **Dashboard & Record Layouts**: Ensures workspace-default `DashboardLayout` (`user=None`), seeds a personal `DashboardLayout` override on headline `staff` accounts, and seeds baseline `RecordLayout` configurations for `account`, `deal` (when enabled), `contact` (healthcare), and `visit` (when enabled).
- - **Theme Tokens, Demo Logos & Personal Appearance**: Seeds `WorkspaceTheme` with distinct `THEME_PRESETS` and a lightweight generated PNG brand logo across all 20 workspaces, plus dark-mode `UserAppearancePreference` overrides on headline `staff` accounts.
+8. **`sprint6_messaging_automations`** ([`mainapp/service/sprint6_seed_service.py`](../mainapp/service/sprint6_seed_service.py)):
+ - **Email & SMS Timeline Logs**: Seeds outbound and synced inbound email `Activity` logs (text/metadata only with `email_attachment_count`, zero stored attachments and zero fabricated `MailboxConnection` OAuth tokens), plus outbound/inbound SMS `Activity` logs and an SMS opt-out `AuditLog` entry on an unconsented `Contact`.
+ - **Prepaid SMS Wallet & Sender IDs**: Seeds `SmsWallet` (`approved_sender_id`), succeeded Paystack `SmsWalletTopUp`, `SmsMessage` dispatches, and reconciled `SmsWalletTransaction` ledger entries (`GHS 150.00` funded baseline; `GHS 0.02` intentionally low-balance wallet on `demo-financial-services` for insufficient-balance refusal QA; dual-track `pending_sender_id` on `general_services` and `healthcare_wellness`).
+ - **Campaign Send Logs**: Preserves the 3 Sprint 4 `Draft`/`Planned` campaigns and adds 3 `Sent` campaigns (`Email`, `SMS` with sent + skipped no-consent members, and `Call` with generated Contact call activities) on Campaign-enabled workspaces.
+ - **Automations & In-App Notifications**: Seeds an active if/else CRM `AutomationRule` (`send_email` + `in_app_notification`) with both `if` and `else` `AutomationExecution` logs, an active `CustomTable` `record_created` -> `run_script` rule with a `success` run log, a paused private-network webhook rule (`http://127.0.0.1:8080/hook`) with a historical `refused` SSRF execution log on headline packs and `demo-platform-dev`, and unread/read `InAppNotification` records.
+ - **WhatsApp & Call Timeline Logs**: Seeds outbound/inbound WhatsApp text chats, a WhatsApp non-audio image notice (`"Image received via WhatsApp — not stored in CRM"`), a WhatsApp call `Activity`, and a manual phone call `Activity` (zero fabricated `WhatsAppConnection` credentials or R2 `FileAttachment` rows).
+ - **User PNG Avatars**: Ensures deterministic PNG avatars (`build_demo_user_avatar_png`) for all seeded users across every workspace, including `dev@demo.jojocrm.gh`.
 
 ## Sprint 3–5 Extension Hook
 
