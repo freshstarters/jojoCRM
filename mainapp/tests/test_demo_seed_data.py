@@ -13,6 +13,8 @@ from mainapp.models import (
     Activity,
     Appointment,
     AuditLog,
+    AutomationExecution,
+    AutomationRule,
     Campaign,
     CampaignMember,
     Contact,
@@ -24,11 +26,14 @@ from mainapp.models import (
     CustomerSubscription,
     DashboardLayout,
     Deal,
+    FileAttachment,
+    InAppNotification,
     InventoryStock,
     Invoice,
     Job,
     Lead,
     LineItem,
+    MailboxConnection,
     Payment,
     Pipeline,
     PipelineStage,
@@ -39,6 +44,10 @@ from mainapp.models import (
     Role,
     SavedView,
     ScriptAllowedUrl,
+    SmsMessage,
+    SmsWallet,
+    SmsWalletTopUp,
+    SmsWalletTransaction,
     StockTransfer,
     Tag,
     Ticket,
@@ -47,6 +56,7 @@ from mainapp.models import (
     UserAppearancePreference,
     Visit,
     Warehouse,
+    WhatsAppConnection,
     Workspace,
     WorkspaceRecordBase,
     WorkspaceTable,
@@ -55,9 +65,14 @@ from mainapp.models import (
 from mainapp.service.catalog_service import initialize_workspace_catalog
 from mainapp.service.demo_seed_service import (
     DEFAULT_DEV_DEMO_PASSWORD,
+    DEFAULT_DEV_SUPERUSER_PASSWORD,
+    DEMO_DEV_PASSWORD_ENV_VAR,
     DEMO_EMAIL_DOMAIN,
     DEMO_PASSWORD_ENV_VAR,
     DEMO_PROFILES_BY_KEY,
+    DEV_PLATFORM_STAFF_EMAIL,
+    DEV_SUPERUSER_EMAIL,
+    DEV_WORKSPACE_SLUG,
     register_demo_seed_extension,
     unregister_demo_seed_extension,
 )
@@ -93,10 +108,28 @@ class DemoSeedCommandTests(TestCase):
     def test_debug_false_with_force_requires_explicit_password(self):
         with patch.dict(os.environ, {}, clear=False):
             os.environ.pop(DEMO_PASSWORD_ENV_VAR, None)
+            os.environ.pop(DEMO_DEV_PASSWORD_ENV_VAR, None)
             with self.assertRaises(CommandError) as ctx:
                 self._run_seed('--force', '--only', 'general_services')
 
         self.assertIn('password is required', str(ctx.exception).lower())
+        self.assertEqual(Workspace.objects.count(), 0)
+
+    @override_settings(DEBUG=False)
+    def test_debug_false_with_force_requires_explicit_dev_password(self):
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop(DEMO_PASSWORD_ENV_VAR, None)
+            os.environ.pop(DEMO_DEV_PASSWORD_ENV_VAR, None)
+            with self.assertRaises(CommandError) as ctx:
+                self._run_seed(
+                    '--force',
+                    '--only',
+                    'general_services',
+                    '--password',
+                    'StagingQaPass99!',
+                )
+
+        self.assertIn('dev superuser password is required', str(ctx.exception).lower())
         self.assertEqual(Workspace.objects.count(), 0)
 
     @override_settings(DEBUG=False)
@@ -107,16 +140,23 @@ class DemoSeedCommandTests(TestCase):
             'general_services',
             '--password',
             'StagingQaPass99!',
+            '--dev-password',
+            'StagingDevAdmin99!',
         )
         self.assertIn('demo-general-services', output)
+        self.assertIn(DEV_WORKSPACE_SLUG, output)
         owner = User.objects.get(email=f'owner.general{DEMO_EMAIL_DOMAIN}')
         self.assertTrue(owner.check_password('StagingQaPass99!'))
         self.assertFalse(owner.check_password(DEFAULT_DEV_DEMO_PASSWORD))
+        dev_user = User.objects.get(email=DEV_SUPERUSER_EMAIL)
+        self.assertTrue(dev_user.is_superuser)
+        self.assertTrue(dev_user.check_password('StagingDevAdmin99!'))
+        self.assertFalse(dev_user.check_password(DEFAULT_DEV_SUPERUSER_PASSWORD))
 
     def test_seed_all_20_business_types_and_idempotency(self):
         output1, _ = self._run_seed()
-        self.assertIn('Seeded 20 demo workspace(s):', output1)
-        self.assertEqual(Workspace.objects.count(), len(BUSINESS_TYPES))
+        self.assertIn('Seeded 21 demo workspace(s):', output1)
+        self.assertEqual(Workspace.objects.count(), len(BUSINESS_TYPES) + 1)
 
         # Verify every business type has a workspace, verified Owner & Staff, enabled tables only,
         # and Deals across all 5 starter stages whenever Deal is enabled.
@@ -195,7 +235,7 @@ class DemoSeedCommandTests(TestCase):
                 self.assertEqual(TicketStatus.objects.filter(workspace=ws).count(), 0)
 
             if 'campaign' in enabled_keys:
-                self.assertEqual(Campaign.objects.filter(workspace=ws).count(), 3)
+                self.assertEqual(Campaign.objects.filter(workspace=ws).count(), 6)
                 self.assertGreater(CampaignMember.objects.filter(workspace=ws).count(), 0)
                 self.assertFalse(
                     Activity.objects.filter(workspace=ws, target_object_type='campaign').exists()
@@ -266,7 +306,7 @@ class DemoSeedCommandTests(TestCase):
 
     def test_headline_qa_edge_cases_and_healthcare_patients(self):
         self._run_seed('--only', 'general_services,healthcare_wellness')
-        self.assertEqual(Workspace.objects.count(), 2)
+        self.assertEqual(Workspace.objects.count(), 3)
 
         # General services: cloned custom role with hidden margin + visibility diversity + duplicate-match lead
         gen_ws = Workspace.objects.get(slug='demo-general-services')
@@ -302,7 +342,7 @@ class DemoSeedCommandTests(TestCase):
     def test_only_flag_accepts_repeatable_and_rejects_unknown(self):
         self._run_seed('--only', 'retail_trading', '--only', 'financial_services')
         slugs = set(Workspace.objects.values_list('slug', flat=True))
-        self.assertEqual(slugs, {'demo-retail-trading', 'demo-financial-services'})
+        self.assertEqual(slugs, {'demo-retail-trading', 'demo-financial-services', DEV_WORKSPACE_SLUG})
 
         with self.assertRaises(CommandError) as ctx:
             self._run_seed('--only', 'not_a_real_pack')
@@ -502,7 +542,7 @@ class DemoSeedCommandTests(TestCase):
         finally:
             unregister_demo_seed_extension('test_s3_invoices')
 
-        self.assertEqual(called_packs, ['retail_trading', 'healthcare_wellness'])
+        self.assertEqual(called_packs, ['retail_trading', 'healthcare_wellness', 'ict_digital_services'])
 
     def test_sprint4_seed_coverage_saved_views_analytics_agenda_and_custom_ticket_statuses(self):
         self._run_seed('--only', 'general_services,healthcare_wellness,retail_trading,financial_services')
@@ -701,6 +741,197 @@ class DemoSeedCommandTests(TestCase):
         gen_theme.refresh_from_db()
         self.assertEqual(gen_theme.primary_color, '#112233')
 
+    def test_sprint6_seed_coverage_messaging_wallet_automations_avatars_and_dev_superuser(self):
+        from decimal import Decimal
+
+        self._run_seed('--only', 'general_services,retail_trading,healthcare_wellness,financial_services')
+
+        gen_ws = Workspace.objects.get(slug='demo-general-services')
+        ret_ws = Workspace.objects.get(slug='demo-retail-trading')
+        hc_ws = Workspace.objects.get(slug='demo-healthcare-wellness')
+        fin_ws = Workspace.objects.get(slug='demo-financial-services')
+        dev_ws = Workspace.objects.get(slug=DEV_WORKSPACE_SLUG)
+
+        # 1. Platform dev superuser & dedicated workspace
+        dev_user = User.objects.get(email=DEV_SUPERUSER_EMAIL)
+        self.assertEqual(dev_user.workspace_id, dev_ws.id)
+        self.assertTrue(dev_user.is_superuser)
+        self.assertTrue(dev_user.is_staff)
+        self.assertTrue(dev_user.email_verified)
+        self.assertTrue(dev_user.role.is_owner)
+        self.assertTrue(User.objects.filter(email=DEV_PLATFORM_STAFF_EMAIL, workspace=dev_ws).exists())
+
+        dev_client = Client()
+        dev_login = dev_client.post(
+            '/api/v1/login/',
+            data=json.dumps({
+                'email': DEV_SUPERUSER_EMAIL,
+                'password': DEFAULT_DEV_SUPERUSER_PASSWORD,
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(dev_login.status_code, 200)
+
+        # 2. PNG avatars on all seeded users (including dev@demo.jojocrm.gh)
+        for seeded_user in User.objects.all():
+            self.assertTrue(bool(seeded_user.avatar_bytes), f'{seeded_user.email} missing avatar_bytes')
+            self.assertEqual(seeded_user.avatar_content_type, 'image/png')
+            self.assertTrue(bytes(seeded_user.avatar_bytes).startswith(b'\x89PNG\r\n\x1a\n'))
+
+        avatar_resp = dev_client.get('/api/v1/account/avatar/')
+        self.assertEqual(avatar_resp.status_code, 200)
+        self.assertEqual(avatar_resp['Content-Type'], 'image/png')
+
+        # 3. Email activities (outbound + synced inbound with attachment count metadata, zero stored attachments)
+        self.assertTrue(
+            Activity.objects.filter(
+                workspace=ret_ws,
+                activity_type=Activity.TYPE_EMAIL,
+                email_direction='outbound',
+            ).exists()
+        )
+        self.assertTrue(
+            Activity.objects.filter(
+                workspace=ret_ws,
+                activity_type=Activity.TYPE_EMAIL,
+                email_direction='inbound',
+                email_attachment_count=1,
+            ).exists()
+        )
+        # Zero fabricated OAuth MailboxConnection or WhatsAppConnection credentials
+        self.assertEqual(MailboxConnection.objects.count(), 0)
+        self.assertEqual(WhatsAppConnection.objects.count(), 0)
+        self.assertEqual(FileAttachment.objects.count(), 0)
+
+        # 4. SMS Wallet, Top-ups, Ledger reconciliation, Sender IDs, and Low-balance QA pack
+        ret_wallet = SmsWallet.objects.get(workspace=ret_ws)
+        self.assertTrue(bool(ret_wallet.approved_sender_id))
+        self.assertGreater(ret_wallet.balance_ghs, Decimal('100.00'))
+        ret_ledger_sum = sum(
+            t.amount_ghs for t in SmsWalletTransaction.objects.filter(workspace=ret_ws)
+        )
+        self.assertEqual(ret_wallet.balance_ghs, ret_ledger_sum)
+
+        fin_wallet = SmsWallet.objects.get(workspace=fin_ws)
+        self.assertEqual(fin_wallet.balance_ghs, Decimal('0.02'))
+        fin_ledger_sum = sum(
+            t.amount_ghs for t in SmsWalletTransaction.objects.filter(workspace=fin_ws)
+        )
+        self.assertEqual(fin_wallet.balance_ghs, fin_ledger_sum)
+
+        self.assertEqual(SmsWallet.objects.get(workspace=gen_ws).pending_sender_id_status, SmsWallet.PENDING_STATUS_PENDING)
+        self.assertEqual(SmsWallet.objects.get(workspace=hc_ws).pending_sender_id_status, SmsWallet.PENDING_STATUS_PENDING)
+        self.assertGreaterEqual(SmsMessage.objects.filter(workspace=ret_ws, status=SmsMessage.STATUS_SENT).count(), 2)
+        self.assertTrue(
+            Activity.objects.filter(
+                workspace=ret_ws,
+                activity_type=Activity.TYPE_SMS,
+                sms_direction='inbound',
+            ).exists()
+        )
+        self.assertTrue(
+            AuditLog.objects.filter(
+                workspace=ret_ws,
+                object_type='contact',
+                field_name='sms_consent',
+            ).exists()
+        )
+
+        # 5. Sent Campaigns (Email, SMS with sent+skipped, Call) + preserved Draft/Planned
+        self.assertEqual(Campaign.objects.filter(workspace=ret_ws).count(), 6)
+        self.assertEqual(Campaign.objects.filter(workspace=ret_ws, status=Campaign.STATUS_SENT).count(), 3)
+        sent_sms_cmp = Campaign.objects.get(
+            workspace=ret_ws,
+            channel=Campaign.CHANNEL_SMS,
+            status=Campaign.STATUS_SENT,
+        )
+        self.assertGreaterEqual(sent_sms_cmp.send_summary.get('sent_count', 0), 1)
+        self.assertGreaterEqual(sent_sms_cmp.send_summary.get('skipped_count', 0), 1)
+        self.assertTrue(
+            CampaignMember.objects.filter(
+                campaign=sent_sms_cmp,
+                delivery_status=CampaignMember.DELIVERY_SKIPPED,
+            ).exists()
+        )
+        sent_call_cmp = Campaign.objects.get(
+            workspace=ret_ws,
+            channel=Campaign.CHANNEL_CALL,
+            status=Campaign.STATUS_SENT,
+        )
+        self.assertTrue(
+            CampaignMember.objects.filter(
+                campaign=sent_call_cmp,
+                delivery_status=CampaignMember.DELIVERY_ACTIVITY_CREATED,
+                activity__isnull=False,
+            ).exists()
+        )
+
+        # 6. Automations (if/else + CustomTable run_script + paused SSRF refused) + InAppNotifications
+        self.assertEqual(AutomationRule.objects.filter(workspace=ret_ws).count(), 3)
+        self.assertTrue(
+            AutomationExecution.objects.filter(
+                workspace=ret_ws,
+                matched_branch=AutomationExecution.BRANCH_IF,
+                status=AutomationExecution.STATUS_SUCCESS,
+            ).exists()
+        )
+        self.assertTrue(
+            AutomationExecution.objects.filter(
+                workspace=ret_ws,
+                matched_branch=AutomationExecution.BRANCH_ELSE,
+                status=AutomationExecution.STATUS_SUCCESS,
+            ).exists()
+        )
+        self.assertTrue(
+            AutomationExecution.objects.filter(
+                workspace=ret_ws,
+                status=AutomationExecution.STATUS_REFUSED,
+            ).exists()
+        )
+        self.assertGreaterEqual(InAppNotification.objects.filter(workspace=ret_ws).count(), 2)
+
+        # 7. WhatsApp & Call timeline logs
+        self.assertTrue(
+            Activity.objects.filter(
+                workspace=ret_ws,
+                activity_type=Activity.TYPE_WHATSAPP,
+                whatsapp_direction='outbound',
+                whatsapp_media_type='text',
+            ).exists()
+        )
+        self.assertTrue(
+            Activity.objects.filter(
+                workspace=ret_ws,
+                activity_type=Activity.TYPE_WHATSAPP,
+                whatsapp_direction='inbound',
+                whatsapp_media_type='image',
+            ).exists()
+        )
+        self.assertTrue(
+            Activity.objects.filter(
+                workspace=ret_ws,
+                activity_type=Activity.TYPE_CALL,
+                call_channel='whatsapp',
+            ).exists()
+        )
+        self.assertTrue(
+            Activity.objects.filter(
+                workspace=ret_ws,
+                activity_type=Activity.TYPE_CALL,
+                call_channel='phone',
+            ).exists()
+        )
+
+        # 8. --only ... --reset does NOT reset demo-platform-dev; plain re-run is idempotent
+        dev_ws_id_before = dev_ws.id
+        snap_before = self._db_counts_snapshot()
+        self._run_seed('--only', 'general_services,retail_trading,healthcare_wellness,financial_services')
+        snap_after = self._db_counts_snapshot()
+        self.assertEqual(snap_before, snap_after)
+
+        self._run_seed('--only', 'retail_trading', '--reset')
+        self.assertEqual(Workspace.objects.get(slug=DEV_WORKSPACE_SLUG).id, dev_ws_id_before)
+
     def _db_counts_snapshot(self) -> dict[str, int]:
         return {
             'workspaces': Workspace.objects.count(),
@@ -743,4 +974,11 @@ class DemoSeedCommandTests(TestCase):
             'policies': Policy.objects.count(),
             'activities': Activity.objects.count(),
             'audit_logs': AuditLog.objects.count(),
+            'sms_wallets': SmsWallet.objects.count(),
+            'sms_top_ups': SmsWalletTopUp.objects.count(),
+            'sms_messages': SmsMessage.objects.count(),
+            'sms_wallet_transactions': SmsWalletTransaction.objects.count(),
+            'automation_rules': AutomationRule.objects.count(),
+            'automation_executions': AutomationExecution.objects.count(),
+            'in_app_notifications': InAppNotification.objects.count(),
         }
