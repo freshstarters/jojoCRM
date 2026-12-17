@@ -13,6 +13,7 @@ class MainappConfig(AppConfig):
             register_sprint4_pre_tag_extensions,
         )
         from .service.sprint5_seed_service import register_sprint5_seed_extension
+        from .service.sprint6_seed_service import register_sprint6_seed_extension
         from .service.tag_seed_service import register_tag_seed_extension
 
         register_commercial_seed_extension()
@@ -21,3 +22,4 @@ class MainappConfig(AppConfig):
         register_tag_seed_extension()
         register_sprint4_post_tag_extensions()
         register_sprint5_seed_extension()
+        register_sprint6_seed_extension()

@@ -18,12 +18,15 @@ from ..models import (
     Activity,
     Appointment,
     AuditLog,
+    AutomationExecution,
+    AutomationRule,
     Campaign,
     Contact,
     CustomRecord,
     CustomTable,
     DashboardLayout,
     Deal,
+    InAppNotification,
     Job,
     Lead,
     Pipeline,
@@ -31,6 +34,8 @@ from ..models import (
     RecordTag,
     Role,
     SavedView,
+    SmsMessage,
+    SmsWalletTransaction,
     Tag,
     Ticket,
     User,
@@ -57,6 +62,12 @@ from .role_service import (
 DEMO_EMAIL_DOMAIN = '@demo.jojocrm.gh'
 DEFAULT_DEV_DEMO_PASSWORD = 'DemoPass123!'
 DEMO_PASSWORD_ENV_VAR = 'DEMO_SEED_PASSWORD'
+
+DEV_WORKSPACE_SLUG = 'demo-platform-dev'
+DEV_SUPERUSER_EMAIL = f'dev{DEMO_EMAIL_DOMAIN}'
+DEV_PLATFORM_STAFF_EMAIL = f'ops.platform{DEMO_EMAIL_DOMAIN}'
+DEFAULT_DEV_SUPERUSER_PASSWORD = 'DevPlatformPass123!'
+DEMO_DEV_PASSWORD_ENV_VAR = 'DEMO_DEV_PASSWORD'
 
 HEADLINE_QA_PACK_KEYS: tuple[str, ...] = (
     'general_services',
@@ -869,8 +880,84 @@ def _build_all_profiles() -> dict[str, DemoTenantProfile]:
 
 
 DEMO_PROFILES_BY_KEY: dict[str, DemoTenantProfile] = _build_all_profiles()
+
+PLATFORM_DEV_PROFILE = DemoTenantProfile(
+    pack_key='ict_digital_services',
+    slug=DEV_WORKSPACE_SLUG,
+    workspace_name='jojoCRM Platform Operations',
+    short_code='platform',
+    city='Accra',
+    accounts=(
+        (
+            'Kora Industrial Tenant Account',
+            'Accra',
+            '+233 30 278 4410',
+            'ops@voltameridian.gh',
+            'Managed enterprise tenant onboarding & SLA monitoring account.',
+        ),
+        (
+            'Osu Market & Trading Tenant',
+            'Accra',
+            '+233 30 266 5412',
+            'admin@makolamart.gh',
+            'High-volume retail tenant using Arkesel SMS campaigns.',
+        ),
+        (
+            'Cantonments Care Tenant',
+            'Accra',
+            '+233 30 276 3100',
+            'desk@ridgecorp.gh',
+            'Healthcare & wellness tenant monitored for appointment & visit sync.',
+        ),
+    ),
+    contacts=(
+        ('Kwame Osei-Bonsu', 'Platform Reliability Lead', 'kwame.bonsu@platform.demo.gh', '+233 24 410 8801', True, 0),
+        ('Abena Darkoa', 'Tenant Success Engineer', 'abena.darkoa@platform.demo.gh', '+233 20 520 8802', True, 1),
+        ('Kofi Boateng', 'Compliance & Audit Analyst', 'kofi.boateng@platform.demo.gh', '+233 55 630 8803', False, 2),
+    ),
+    open_leads=(
+        (
+            'Takoradi Port Logistics Onboarding',
+            'Takoradi Maritime Group',
+            'onboarding.tk@platform.demo.gh',
+            '+233 24 811 9101',
+            True,
+            'Enterprise tenant trial requesting Sender ID verification & custom tables.',
+        ),
+    ),
+    converted_lead=(
+        'Abena Darkoa',
+        'Osu Market & Trading Tenant',
+        'abena.lead@platform.demo.gh',
+        '+233 20 520 8802',
+        True,
+        'Converted from enterprise onboarding queue to active platform tenant.',
+    ),
+    deals=(
+        ('Enterprise Seat Expansion — Kora', 'New', '24000.00', 25, 20, '18000.00', 0, 0),
+        ('Annual Platform SLA — Osu Trading', 'Qualified', '48000.00', 55, 14, '36000.00', 1, 1),
+        ('Dedicated Shortcode Provisioning', 'Won', '15000.00', 100, -5, '11000.00', 2, 2),
+    ),
+    jobs=(
+        ('Verify Arkesel Sender ID KYC queue', 'In Progress', 2, 0, 0, 'Review pending tenant Sender ID submissions.'),
+        ('Audit Paystack webhook settlement logs', 'Pending', 5, 1, 1, 'Cross-check GHS wallet top-ups against ledger entries.'),
+        ('Rotate staging webhook signing keys', 'Completed', -2, 2, 2, 'Completed scheduled platform security rotation.'),
+    ),
+    appointments=(
+        ('Weekly tenant reliability & audit review', 'Confirmed', 1, 0, 'Accra HQ Ops Room, 09:30 GMT.'),
+        ('Sender ID compliance sync', 'Scheduled', 4, 1, 'Review Arkesel & Meta WhatsApp onboarding status.'),
+        ('Quarterly platform security & backup drill', 'Completed', -3, 2, 'Verified R2 storage and audit log retention.'),
+    ),
+    visits=(),
+    tickets=(
+        ('Tenant mailbox OAuth reconnect alert check', 'Open', 'High', 0, 0, 'Verify needs_reconnect notifications clear after OAuth refresh.'),
+        ('SMS wallet low-balance alert threshold', 'Pending', 'Normal', 1, 1, 'Confirm low-balance refusal messaging for financial_services.'),
+        ('Audit log export verification', 'Resolved', 'Low', 2, 2, 'Verified tenant audit trail export formatting.'),
+    ),
+)
+
 DEMO_WORKSPACE_SLUGS: frozenset[str] = frozenset(
-    profile.slug for profile in DEMO_PROFILES_BY_KEY.values()
+    {*(profile.slug for profile in DEMO_PROFILES_BY_KEY.values()), DEV_WORKSPACE_SLUG}
 )
 
 
@@ -928,6 +1015,31 @@ def resolve_demo_password(
     return chosen
 
 
+def resolve_dev_superuser_password(
+    *,
+    dev_password: str | None = None,
+    debug: bool | None = None,
+) -> str:
+    """Resolve platform developer (dev) superuser password, requiring >= 12 chars and explicit secret when DEBUG=False."""
+    is_debug = settings.DEBUG if debug is None else bool(debug)
+    explicit = (dev_password or '').strip() if isinstance(dev_password, str) else ''
+    env_pw = os.environ.get(DEMO_DEV_PASSWORD_ENV_VAR, '').strip()
+
+    chosen = explicit or env_pw
+    if not chosen:
+        if is_debug:
+            chosen = DEFAULT_DEV_SUPERUSER_PASSWORD
+        else:
+            raise DemoSeedError(
+                'A platform dev superuser password is required when running seed_demo_data with DEBUG=False and --force. '
+                f'Pass --dev-password or set {DEMO_DEV_PASSWORD_ENV_VAR}.'
+            )
+
+    if len(chosen) < 12:
+        raise DemoSeedError('Platform dev superuser password must be at least 12 characters long.')
+    return chosen
+
+
 def _is_demo_email(email: str | None) -> bool:
     return bool(email) and str(email).strip().lower().endswith(DEMO_EMAIL_DOMAIN)
 
@@ -961,6 +1073,8 @@ def _ensure_demo_user(
     role: Role,
     password: str,
     verified_at,
+    is_superuser: bool = False,
+    is_staff: bool = False,
 ) -> User:
     """Get or create a verified demo user inside the target workspace."""
     existing = User.objects.select_related('workspace').filter(email=email).first()
@@ -969,6 +1083,19 @@ def _ensure_demo_user(
             raise DemoSeedError(
                 f"Demo email '{email}' already belongs to workspace '{existing.workspace.slug}'."
             )
+        updates: list[str] = []
+        if is_superuser and not existing.is_superuser:
+            existing.is_superuser = True
+            updates.append('is_superuser')
+        if is_staff and not existing.is_staff:
+            existing.is_staff = True
+            updates.append('is_staff')
+        if not existing.email_verified:
+            existing.email_verified = True
+            existing.email_verified_at = verified_at
+            updates.extend(['email_verified', 'email_verified_at'])
+        if updates:
+            existing.save(update_fields=updates)
         return existing
 
     return User.objects.create_user(
@@ -980,6 +1107,8 @@ def _ensure_demo_user(
         email_verified=True,
         email_verified_at=verified_at,
         is_active=True,
+        is_staff=is_staff,
+        is_superuser=is_superuser,
     )
 
 
@@ -1090,19 +1219,26 @@ def _seed_one_workspace(
     pack_key: str,
     password: str,
     reset: bool,
+    profile_override: DemoTenantProfile | None = None,
+    owner_email_override: str | None = None,
+    staff_email_override: str | None = None,
+    owner_password_override: str | None = None,
+    owner_is_superuser: bool = False,
+    business_type_label_override: str | None = None,
 ) -> SeededTenantSummary:
     bt = BUSINESS_TYPES_BY_KEY[pack_key]
-    profile = DEMO_PROFILES_BY_KEY[pack_key]
+    profile = profile_override or DEMO_PROFILES_BY_KEY[pack_key]
     now = timezone.now()
     today = timezone.localdate()
 
-    owner_email = f'owner.{profile.short_code}{DEMO_EMAIL_DOMAIN}'
-    staff_email = f'staff.{profile.short_code}{DEMO_EMAIL_DOMAIN}'
+    owner_email = owner_email_override or f'owner.{profile.short_code}{DEMO_EMAIL_DOMAIN}'
+    staff_email = staff_email_override or f'staff.{profile.short_code}{DEMO_EMAIL_DOMAIN}'
     coord_email = (
         f'coord.{profile.short_code}{DEMO_EMAIL_DOMAIN}'
         if profile.custom_role_name
         else None
     )
+    owner_pw = owner_password_override or password
 
     reset_performed = False
     created_workspace = False
@@ -1136,7 +1272,7 @@ def _seed_one_workspace(
                 name=profile.workspace_name,
                 slug=profile.slug,
                 business_type=bt.key,
-                business_type_label=bt.label,
+                business_type_label=business_type_label_override or bt.label,
                 contact_label=bt.default_contact_label,
             )
             created_workspace = True
@@ -1150,8 +1286,10 @@ def _seed_one_workspace(
             workspace=workspace,
             email=owner_email,
             role=owner_role,
-            password=password,
+            password=owner_pw,
             verified_at=now - timedelta(days=30),
+            is_superuser=owner_is_superuser,
+            is_staff=owner_is_superuser,
         )
         if workspace.created_by_id is None:
             workspace.created_by = owner
@@ -1744,11 +1882,16 @@ def _seed_one_workspace(
             'workspace_themes': WorkspaceTheme.objects.filter(workspace=workspace).count(),
             'activities': Activity.objects.filter(workspace=workspace).count(),
             'audit_logs': AuditLog.objects.filter(workspace=workspace).count(),
+            'sms_messages': SmsMessage.objects.filter(workspace=workspace).count(),
+            'sms_transactions': SmsWalletTransaction.objects.filter(workspace=workspace).count(),
+            'automation_rules': AutomationRule.objects.filter(workspace=workspace).count(),
+            'automation_executions': AutomationExecution.objects.filter(workspace=workspace).count(),
+            'in_app_notifications': InAppNotification.objects.filter(workspace=workspace).count(),
         }
 
     return SeededTenantSummary(
         pack_key=bt.key,
-        business_type_label=bt.label,
+        business_type_label=workspace.business_type_label or bt.label,
         workspace_name=workspace.name,
         workspace_slug=workspace.slug,
         contact_label=workspace.contact_label,
@@ -1768,6 +1911,7 @@ def seed_demo_workspaces(
     only_packs: Iterable[str] | None = None,
     force: bool = False,
     password: str | None = None,
+    dev_password: str | None = None,
 ) -> list[SeededTenantSummary]:
     """Idempotently seed demo workspaces for manual QA across all or selected business types."""
     if not settings.DEBUG and not force:
@@ -1777,14 +1921,19 @@ def seed_demo_workspaces(
         )
 
     resolved_password = resolve_demo_password(password=password, debug=settings.DEBUG)
+    resolved_dev_password = resolve_dev_superuser_password(dev_password=dev_password, debug=settings.DEBUG)
     pack_keys = resolve_demo_pack_keys(only_packs)
 
-    # Pre-flight safety check across all targeted slugs before mutating any workspace.
+    # Pre-flight safety check across all targeted slugs (plus demo-platform-dev) before mutating any workspace.
     for pack_key in pack_keys:
         profile = DEMO_PROFILES_BY_KEY[pack_key]
         existing_ws = Workspace.objects.select_related('created_by').filter(slug=profile.slug).first()
         if existing_ws is not None:
             _assert_safe_demo_workspace(existing_ws, expected_slug=profile.slug)
+
+    existing_dev_ws = Workspace.objects.select_related('created_by').filter(slug=DEV_WORKSPACE_SLUG).first()
+    if existing_dev_ws is not None:
+        _assert_safe_demo_workspace(existing_dev_ws, expected_slug=DEV_WORKSPACE_SLUG)
 
     summaries: list[SeededTenantSummary] = []
     for pack_key in pack_keys:
@@ -1795,4 +1944,21 @@ def seed_demo_workspaces(
                 reset=reset,
             )
         )
+
+    # Always ensure dedicated demo-platform-dev workspace + dev@demo.jojocrm.gh superuser.
+    # Reset it only on a full --reset (never when --only <pack> --reset is used).
+    reset_platform_dev = bool(reset and not only_packs)
+    summaries.append(
+        _seed_one_workspace(
+            pack_key=PLATFORM_DEV_PROFILE.pack_key,
+            password=resolved_password,
+            reset=reset_platform_dev,
+            profile_override=PLATFORM_DEV_PROFILE,
+            owner_email_override=DEV_SUPERUSER_EMAIL,
+            staff_email_override=DEV_PLATFORM_STAFF_EMAIL,
+            owner_password_override=resolved_dev_password,
+            owner_is_superuser=True,
+            business_type_label_override='Platform Administration',
+        )
+    )
     return summaries
