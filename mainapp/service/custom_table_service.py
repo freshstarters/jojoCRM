@@ -1018,6 +1018,8 @@ def serialize_custom_record(
             else:
                 relation_summaries[field.key] = None
 
+    from .theme_service import build_user_avatar_url
+
     owner = record.owner
     shared_role = record.shared_role
     data = {
@@ -1031,6 +1033,7 @@ def serialize_custom_record(
         **serialized_values,
         'owner_id': owner.id if owner else None,
         'owner_name': owner.email if owner else '',
+        'owner_avatar_url': build_user_avatar_url(owner, workspace=workspace) if owner else None,
         'visibility': record.visibility,
         'shared_role_id': shared_role.id if shared_role else None,
         'shared_role_name': shared_role.name if shared_role else '',
@@ -1215,6 +1218,58 @@ def list_custom_records(
     }
 
 
+def get_incoming_custom_record_links(
+    workspace,
+    user,
+    target_object_type: str,
+    target_object_id: int,
+) -> list[dict]:
+    """Return RBAC- and visibility-filtered custom table rows linking to a target record."""
+    if not workspace or not target_object_type or not target_object_id:
+        return []
+    links = list(
+        CustomRecordRelation.objects.select_related('source_table', 'source_record', 'field')
+        .filter(
+            workspace=workspace,
+            target_object_type=target_object_type,
+            target_object_id=target_object_id,
+        )
+        .order_by('source_table__name', '-source_record__updated_at', '-source_record_id')[:50]
+    )
+    if not links:
+        return []
+
+    readable_by_table: dict[int, bool] = {}
+    items: list[dict] = []
+    seen: set[tuple[str, int, str]] = set()
+    for link in links:
+        tbl = link.source_table
+        rec = link.source_record
+        if tbl.id not in readable_by_table:
+            readable_by_table[tbl.id] = user_has_object_right(user, workspace, tbl.object_key, 'read')
+        if not readable_by_table[tbl.id]:
+            continue
+        if not user_can_see_record(user, workspace, rec):
+            continue
+        dedupe_key = (tbl.object_key, rec.id, link.field.key)
+        if dedupe_key in seen:
+            continue
+        seen.add(dedupe_key)
+        code = f'{tbl.code_prefix}-{rec.id}'
+        items.append(
+            {
+                'id': rec.id,
+                'object_key': tbl.object_key,
+                'table_name': tbl.name,
+                'table_plural_name': tbl.plural_name,
+                'code': code,
+                'label': rec.primary_label or f'{tbl.name} #{rec.id}',
+                'field_label': link.field.label,
+            }
+        )
+    return items
+
+
 def get_custom_record_detail(workspace, user, table_key: str, record_id: int) -> dict:
     table = _get_table_or_404(workspace, table_key)
     _ensure_record_right(user, workspace, table, 'read')
@@ -1229,19 +1284,23 @@ def get_custom_record_detail(workspace, user, table_key: str, record_id: int) ->
     fields = list(table.fields.all())
     field_rights = get_user_field_rights(user, workspace, table.object_key)
     tags_map = get_record_tags_map(workspace, table.object_key, [record.id])
+    record_payload = serialize_custom_record(
+        record,
+        table=table,
+        fields=fields,
+        field_rights=field_rights,
+        user=user,
+        workspace=workspace,
+        tags_map=tags_map,
+        include_files=True,
+    )
+    incoming_custom = get_incoming_custom_record_links(workspace, user, table.object_key, record.id)
+    if incoming_custom:
+        record_payload['linked_records'] = {'custom_records': incoming_custom}
     return {
         'object_key': table.object_key,
         'custom_table': serialize_custom_table(table),
-        'record': serialize_custom_record(
-            record,
-            table=table,
-            fields=fields,
-            field_rights=field_rights,
-            user=user,
-            workspace=workspace,
-            tags_map=tags_map,
-            include_files=True,
-        ),
+        'record': record_payload,
         'field_rights': field_rights,
     }
 

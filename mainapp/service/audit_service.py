@@ -227,11 +227,21 @@ def record_audit_event(
 
 def serialize_audit_entry(entry: AuditLog) -> dict:
     """Serialize an AuditLog record for JSON API consumers."""
+    from .theme_service import build_user_avatar_url
+
+    actor_avatar_url = None
+    if entry.actor_kind == AuditLog.ACTOR_KIND_PERSON and entry.actor_user_id:
+        actor_avatar_url = build_user_avatar_url(
+            entry.actor_user,
+            workspace=entry.workspace,
+        )
+
     return {
         'id': entry.id,
         'actor': entry.actor_label,
         'actor_kind': entry.actor_kind,
         'actor_user_id': entry.actor_user_id,
+        'actor_avatar_url': actor_avatar_url,
         'object_type': entry.object_type,
         'object_id': entry.object_id,
         'record_label': entry.record_label,
@@ -332,7 +342,7 @@ def _build_scoped_audit_queryset(workspace, user):
     can_manage_users = user_can_manage_users_and_roles(user, workspace)
     crm_models = _get_crm_models_by_key()
 
-    qs = AuditLog.objects.filter(workspace=workspace)
+    qs = AuditLog.objects.filter(workspace=workspace).select_related('actor_user', 'workspace')
     redacted_label_objects: set[str] = set()
     hidden_fields_by_obj: dict[str, set[str]] = {}
     readable_crm_keys: set[str] = set()

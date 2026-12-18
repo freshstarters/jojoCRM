@@ -1075,10 +1075,16 @@ def _resolve_activity_target(workspace, user, target_type_raw, target_id_raw):
     return normalized_type, target_id, target_record
 
 
-def _serialize_user_ref(user_obj: User | None) -> dict | None:
+def _serialize_user_ref(user_obj: User | None, *, workspace=None) -> dict | None:
     if user_obj is None:
         return None
-    return {'id': user_obj.id, 'email': user_obj.email}
+    from .theme_service import build_user_avatar_url
+
+    return {
+        'id': user_obj.id,
+        'email': user_obj.email,
+        'avatar_url': build_user_avatar_url(user_obj, workspace=workspace),
+    }
 
 
 def _serialize_role_ref(role_obj: Role | None) -> dict | None:
@@ -1455,8 +1461,8 @@ def serialize_crm_record(
             if user is not None and ws is not None
             else False
         ),
-        'owner': _serialize_user_ref(record.owner),
-        'created_by': _serialize_user_ref(record.created_by),
+        'owner': _serialize_user_ref(record.owner, workspace=ws),
+        'created_by': _serialize_user_ref(record.created_by, workspace=ws),
         'created_at': record.created_at.isoformat(),
         'updated_at': record.updated_at.isoformat(),
     }
@@ -1576,7 +1582,7 @@ def serialize_crm_record(
                 'title': record.title,
                 'status': record.status,
                 'assignee_id': record.assignee_id,
-                'assignee': _serialize_user_ref(record.assignee),
+                'assignee': _serialize_user_ref(record.assignee, workspace=ws),
                 'due_date': record.due_date.isoformat() if record.due_date else None,
                 'account_id': account_ref['id'] if account_ref else None,
                 'account': account_ref,
@@ -1595,7 +1601,7 @@ def serialize_crm_record(
                 'time': iso_time,
                 'status': record.status,
                 'assignee_id': record.assignee_id,
-                'assignee': _serialize_user_ref(record.assignee),
+                'assignee': _serialize_user_ref(record.assignee, workspace=ws),
                 'contact_id': contact_ref['id'] if contact_ref else None,
                 'contact': contact_ref,
                 'notes': record.notes,
@@ -1612,7 +1618,7 @@ def serialize_crm_record(
                 'notes': record.notes,
                 'follow_up': record.follow_up,
                 'assignee_id': record.assignee_id,
-                'assignee': _serialize_user_ref(record.assignee),
+                'assignee': _serialize_user_ref(record.assignee, workspace=ws),
                 'contact_id': contact_ref['id'] if contact_ref else None,
                 'contact': contact_ref,
             }
@@ -1633,7 +1639,7 @@ def serialize_crm_record(
                 'contact_id': contact_ref['id'] if contact_ref else None,
                 'contact': contact_ref,
                 'assignee_id': record.assignee_id,
-                'assignee': _serialize_user_ref(record.assignee),
+                'assignee': _serialize_user_ref(record.assignee, workspace=ws),
                 'description': record.description,
             }
         )
@@ -1939,7 +1945,7 @@ def serialize_crm_record(
                 'due_at': record.due_at.isoformat() if record.due_at else None,
                 'is_completed': bool(record.is_completed),
                 'assignee_id': record.assignee_id,
-                'assignee': _serialize_user_ref(record.assignee),
+                'assignee': _serialize_user_ref(record.assignee, workspace=ws),
                 **email_payload,
                 **sms_payload,
                 **whatsapp_payload,
@@ -2450,6 +2456,12 @@ def _serialize_linked_records(record, object_key: str, *, user, workspace) -> di
             prod_ref = _serialize_product_ref(record.product, user=user, workspace=workspace)
             if prod_ref is not None:
                 linked['product'] = prod_ref
+
+    from .custom_table_service import get_incoming_custom_record_links
+
+    incoming_custom = get_incoming_custom_record_links(workspace, user, object_key, record.id)
+    if incoming_custom:
+        linked['custom_records'] = incoming_custom
 
     return linked
 
@@ -5973,11 +5985,14 @@ def _compute_crm_options(workspace, user) -> dict:
     ensure_workspace_default_roles(workspace)
     vis_q = build_record_visibility_q(user, workspace)
 
+    from .theme_service import build_user_avatar_url
+
     assignees = [
         {
             'id': member.id,
             'email': member.email,
             'role_name': member.role.name if member.role else 'Staff',
+            'avatar_url': build_user_avatar_url(member, workspace=workspace),
         }
         for member in workspace.users.select_related('role')
         .filter(is_active=True, email_verified=True)

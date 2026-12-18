@@ -590,8 +590,16 @@ def upload_user_avatar(user, *, data: bytes) -> dict:
         user.avatar_updated_at = locked.avatar_updated_at
 
     invalidate_workspace_cache(user.workspace_id, domains=(DOMAIN_MEMBERS,))
+    avatar_url = build_user_avatar_url(user, is_self=True)
     return {
-        'avatar_url': build_user_avatar_url(user, is_self=True),
+        'avatar_url': avatar_url,
+        'user': {
+            'id': user.id,
+            'email': user.email,
+            'timezone': user.timezone,
+            'email_verified': bool(user.email_verified),
+            'avatar_url': avatar_url,
+        },
         'message': 'Profile photo updated.',
     }
 
@@ -623,6 +631,13 @@ def delete_user_avatar(user) -> dict:
     invalidate_workspace_cache(user.workspace_id, domains=(DOMAIN_MEMBERS,))
     return {
         'avatar_url': None,
+        'user': {
+            'id': user.id,
+            'email': user.email,
+            'timezone': user.timezone,
+            'email_verified': bool(user.email_verified),
+            'avatar_url': None,
+        },
         'message': 'Profile photo removed.',
     }
 

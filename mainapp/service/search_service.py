@@ -949,6 +949,8 @@ def _serialize_custom_search_hit(record: CustomRecord, table: CustomTable) -> di
         'pane_id': 'custom-tables',
         'subtab': table.object_key,
         'inspect_object_type': table.object_key,
+        'inspect_pane_id': 'custom-tables',
+        'inspect_subtab_id': table.object_key,
         'inspect_record_id': record.id,
         'updated_at': record.updated_at.isoformat() if record.updated_at else None,
     }
