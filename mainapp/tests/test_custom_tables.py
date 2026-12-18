@@ -239,13 +239,17 @@ class CustomTablesTests(TestCase):
         self.assertEqual(exp_res.status_code, 200)
         self.assertIn('Generator A', exp_res.content.decode('utf-8'))
 
-        # Global Search finds the custom table record
+        # Global Search finds the custom table record with deep-link targets
         search_res = self.client.get(
             f'/api/v1/workspaces/{self.workspace.slug}/search/?q=Generator'
         )
         self.assertEqual(search_res.status_code, 200)
         hits = search_res.json()['results']
-        self.assertTrue(any(h['object_type'] == table_key and h['title'] == 'Generator A' for h in hits))
+        gen_hit = next((h for h in hits if h['object_type'] == table_key and h['title'] == 'Generator A'), None)
+        self.assertIsNotNone(gen_hit)
+        self.assertEqual(gen_hit['inspect_pane_id'], 'custom-tables')
+        self.assertEqual(gen_hit['inspect_subtab_id'], table_key)
+        self.assertEqual(gen_hit['inspect_record_id'], created_ids[0])
 
         # Saved View
         sv_res = self.client.post(
@@ -292,3 +296,58 @@ class CustomTablesTests(TestCase):
         )
         self.assertEqual(bulk_del_ok.status_code, 200)
         self.assertEqual(CustomRecord.objects.filter(table__object_key=table_key).count(), 1)
+
+    def test_incoming_custom_record_links_respect_visibility(self):
+        self._login(self.owner)
+        table_res = self.client.post(
+            f'/api/v1/workspaces/{self.workspace.slug}/custom-tables/',
+            data=json.dumps({
+                'name': 'Service Order',
+                'plural_name': 'Service Orders',
+                'code_prefix': 'SRV',
+                'default_staff_access': 'crud',
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(table_res.status_code, 201)
+        table_key = table_res.json()['custom_table']['object_key']
+
+        self.client.post(
+            f'/api/v1/workspaces/{self.workspace.slug}/custom-tables/{table_key}/fields/',
+            data=json.dumps({
+                'label': 'Account',
+                'field_type': 'relation',
+                'relation_target_object_key': 'account',
+                'relation_on_delete': 'set_null',
+            }),
+            content_type='application/json',
+        )
+
+        acc = Account.objects.create(workspace=self.workspace, name='Volta Grid', owner=self.owner)
+        public_row = self.client.post(
+            f'/api/v1/workspaces/{self.workspace.slug}/records/{table_key}/',
+            data=json.dumps({'values': {'name': 'Public Order', 'account': acc.id}, 'visibility': 'workspace'}),
+            content_type='application/json',
+        )
+        self.assertEqual(public_row.status_code, 201)
+        private_row = self.client.post(
+            f'/api/v1/workspaces/{self.workspace.slug}/records/{table_key}/',
+            data=json.dumps({'values': {'name': 'Owner Secret Order', 'account': acc.id}, 'visibility': 'owner'}),
+            content_type='application/json',
+        )
+        self.assertEqual(private_row.status_code, 201)
+
+        owner_detail = self.client.get(
+            f'/api/v1/workspaces/{self.workspace.slug}/records/account/{acc.id}/'
+        )
+        self.assertEqual(owner_detail.status_code, 200)
+        owner_custom_links = owner_detail.json()['record']['linked_records']['custom_records']
+        self.assertEqual(len(owner_custom_links), 2)
+
+        self._login(self.staff)
+        staff_detail = self.client.get(
+            f'/api/v1/workspaces/{self.workspace.slug}/records/account/{acc.id}/'
+        )
+        self.assertEqual(staff_detail.status_code, 200)
+        staff_custom_links = staff_detail.json()['record']['linked_records']['custom_records']
+        self.assertEqual([item['label'] for item in staff_custom_links], ['Public Order'])

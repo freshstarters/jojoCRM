@@ -252,11 +252,16 @@ class ThemeTokensTests(TestCase):
         bad = self.client.post('/api/v1/account/avatar/', {'avatar': svg})
         self.assertEqual(bad.status_code, 400)
 
+        too_big = SimpleUploadedFile('huge.png', b'\x89PNG\r\n\x1a\n' + (b'\x00' * (2 * 1024 * 1024 + 1)), content_type='image/png')
+        oversize_res = self.client.post('/api/v1/account/avatar/', {'avatar': too_big})
+        self.assertEqual(oversize_res.status_code, 400)
+
         png_bytes = b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15c4'
         good = SimpleUploadedFile('me.png', png_bytes, content_type='image/png')
         up = self.client.post('/api/v1/account/avatar/', {'avatar': good})
         self.assertEqual(up.status_code, 200)
         self.assertTrue(up.json()['avatar_url'].startswith('/api/v1/account/avatar/'))
+        self.assertEqual(up.json()['user']['avatar_url'], up.json()['avatar_url'])
 
         got = self.client.get('/api/v1/account/avatar/')
         self.assertEqual(got.status_code, 200)
@@ -270,4 +275,5 @@ class ThemeTokensTests(TestCase):
         deleted = self.client.delete('/api/v1/account/avatar/')
         self.assertEqual(deleted.status_code, 200)
         self.assertIsNone(deleted.json()['avatar_url'])
+        self.assertIsNone(deleted.json()['user']['avatar_url'])
         self.assertEqual(self.client.get('/api/v1/account/avatar/').status_code, 404)
