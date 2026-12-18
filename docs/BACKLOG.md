@@ -645,6 +645,19 @@ The reviewer confirms:
 
 - Running `manage.py seed_demo_data` populates non-empty Sprint 7 AI assist, duplicate suggestion, and agent run records on demo workspaces without duplicating records on re-run.
 
+### S7.6 Workspace UX, custom table icons, and appearance expansion
+
+Supports workspace usability and customization (acceptance 9 and 10).
+
+Custom tables support selecting a distinct SVG icon from a curated preset library (`icon_key` on `CustomTable`) so sidebar entries, panes, and search results are visually distinguishable. Appearance controls expand to 15 curated typography presets and ~20 circular accent color orbs with hover tooltips (`data-tooltip`, without inline labels) across the frosted Appearance popover, `Settings -> Appearance`, and `UI-template/jojocrm_workspace_ui.html`. The Settings tab switcher renders as a single-line horizontally scrollable bar with conditional left/right SVG scroll arrows (auto-scrolling after hovering an arrow for 2 seconds and stopping on mouse leave), and the redundant "Workspace Modules" footer bar is removed from the Home Dashboard.
+
+The reviewer confirms:
+
+- Creating or editing a custom table lets an authorized user choose a distinct icon from the preset library, and that icon renders in the sidebar and search results.
+- The Appearance popover displays a frosted glassy surface with ~20 circular accent orbs (showing names on hover tooltip) and 15 typography presets.
+- The Settings tab bar stays on one line and displays left/right SVG scroll arrows when tabs overflow, auto-scrolling after hovering an arrow for 2 seconds and stopping on mouse leave.
+- The Home Dashboard no longer renders the redundant "Workspace Modules" footer bar.
+
 ## Sprint 8 — Billing, privacy, and production
 
 Unlocks acceptance 13 and 14. With every earlier acceptance item still passing, this is full release acceptance.
@@ -692,7 +705,7 @@ The reviewer confirms:
 
 Serves the release as a whole.
 
-The API and the web app are fit to run the acceptance list on the production host. Secrets stay in configuration. Card numbers are not in the application database. Production caching (`S2.7` `CACHES` backend, HTTP cache headers, and tenant-isolated invalidation) is verified under production settings, short-lived workspace-scoped client-side caching and in-flight deduplication cover CRM table lists and `/sms-wallet/` (invalidating automatically on mutations and manual refresh), and the web app surfaces a non-blocking offline/reconnecting status banner that automatically resyncs active lookups and permissions once connectivity returns. Signed-in users can view their own active sessions and sign out all other devices from Settings. A carried-forward story from an earlier sprint is closed here if it was still open, and the fourteen acceptance items are walked through once on that host.
+The API and the web app are fit to run the acceptance list on the production host. Secrets stay in configuration. Card numbers are not in the application database. Production caching (`S2.7` `CACHES` backend, HTTP cache headers, and tenant-isolated invalidation) is verified under production settings, short-lived workspace-scoped client-side caching and in-flight deduplication cover CRM table lists and `/sms-wallet/` (invalidating automatically on mutations and manual refresh), and the web app surfaces a non-blocking offline/reconnecting status banner that automatically resyncs active lookups and permissions once connectivity returns. Saving notification/reminder preferences in `Settings -> Notifications` immediately refreshes the topbar Notification Center. Signed-in users can view their own active sessions and sign out all other devices from Settings. A carried-forward story from an earlier sprint is closed here if it was still open, and the fourteen acceptance items are walked through once on that host.
 
 The reviewer confirms:
 

@@ -231,7 +231,7 @@ Where connected by the workspace, jojoCRM integrates Meta's WhatsApp Business Cl
 
 ### Tables and fields
 
-A tenant can create tables and fields. Field types are text, long text, number, date, single-select, checkbox, many-to-one relation, and script. Tenant-created tables inherit the same role, sharing, search, file, tag, saved-view, bulk-action, and CSV import/export rules as starter objects.
+A tenant can create tables and fields. Field types are text, long text, number, date, single-select, checkbox, many-to-one relation, and script. Tenant-created tables inherit the same role, sharing, search, file, tag, saved-view, bulk-action, and CSV import/export rules as starter objects, and allow selecting a distinct SVG icon from a curated preset library for sidebar, pane, and search navigation.
 
 ### Scripts
 
@@ -270,13 +270,13 @@ The layout builder lets a tenant rearrange a fixed set of surfaces:
 - A cross-record Activities view for filtering workspace tasks, calls, meetings, and notes across parent records (displaying human-readable parent record labels/codes within caller field rights), plus a Day/Week agenda toggle on Appointments and Visits where enabled.
 - Global search across the objects the workspace has (including tenant-created custom tables, deep-linking directly into `CustomRecordInspectorDrawer`)—including permission-aware quick-navigation commands and zero-match quick-create shortcuts pre-filled from the search query—plus searchable/paginated relation pickers when workspaces hold more than 250 linkable records.
 
-Navigating between workspace panes and subtabs—and opening a record in the inspector drawer—preserves the active pane, subtab, and inspected record in the URL or session state so a browser refresh, shareable link, or history navigation returns to that view. Select dropdowns and date/date-time inputs use consistent custom overlay controls (`Select`, `DatePicker`, `DateTimePicker`) rather than browser-default pickers, and directional/action indicators use crisp SVG icons rather than text arrows. Record lists, global search results, and the audit history drawer paginate results so large workspaces remain responsive, and the workspace audit drawer filters by actor kind, object type, action, and search query.
+Navigating between workspace panes and subtabs—and opening a record in the inspector drawer—preserves the active pane, subtab, and inspected record in the URL or session state so a browser refresh, shareable link, or history navigation returns to that view. Settings uses a single-line horizontally scrollable tab switcher with conditional left/right SVG arrow controls (supporting click-to-scroll and 2-second hover auto-scroll that stops on mouse leave) whenever tabs overflow. Select dropdowns and date/date-time inputs use consistent custom overlay controls (`Select`, `DatePicker`, `DateTimePicker`) rather than browser-default pickers, and directional/action indicators use crisp SVG icons rather than text arrows. Record lists, global search results, and the audit history drawer paginate results so large workspaces remain responsive, and the workspace audit drawer filters by actor kind, object type, action, and search query.
 
 There is no free-form canvas and no custom HTML.
 
 ### Theme
 
-Every workspace user can customize personal appearance tokens (light or dark, preset accent color, and a short font list) by default for their own session, while a user with `theme-and-layouts` sets workspace-wide branding (circular custom business logo, default colors, and font tokens). Workspace logos and user profile avatars render in circular frames across the shell, dashboard, settings, and record pages. The shell, dashboard, and record pages use those tokens. Tenants do not paste CSS.
+Every workspace user can customize personal appearance tokens (light or dark, ~20 preset accent color orbs with hover tooltips, and 15 curated typography presets) by default for their own session, while a user with `theme-and-layouts` sets workspace-wide branding (circular custom business logo, default colors, and font tokens). Workspace logos and user profile avatars render in circular frames across the shell, dashboard, settings, and record pages. The shell, dashboard, and record pages use those tokens. Tenants do not paste CSS.
 
 ## AI
 
