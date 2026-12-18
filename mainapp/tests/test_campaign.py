@@ -443,6 +443,7 @@ class S42CampaignTests(TestCase):
             only_packs=['retail_trading', 'energy_fuel'],
             force=True,
             password='DemoPassword123!',
+            dev_password='DevPassword1234!',
         )
         by_pack = {s.pack_key: s for s in summaries}
 
@@ -450,14 +451,14 @@ class S42CampaignTests(TestCase):
         energy_ws = Workspace.objects.get(slug=by_pack['energy_fuel'].workspace_slug)
 
         retail_campaigns = Campaign.objects.filter(workspace=retail_ws)
-        self.assertEqual(retail_campaigns.count(), 3)
+        self.assertEqual(retail_campaigns.count(), 6)
         self.assertEqual(
             set(retail_campaigns.values_list('channel', flat=True)),
             {Campaign.CHANNEL_EMAIL, Campaign.CHANNEL_SMS, Campaign.CHANNEL_CALL},
         )
         self.assertTrue(
             set(retail_campaigns.values_list('status', flat=True)).issubset(
-                {Campaign.STATUS_DRAFT, Campaign.STATUS_PLANNED}
+                {Campaign.STATUS_DRAFT, Campaign.STATUS_PLANNED, Campaign.STATUS_SENT}
             )
         )
         self.assertGreater(CampaignMember.objects.filter(workspace=retail_ws).count(), 0)
@@ -481,10 +482,11 @@ class S42CampaignTests(TestCase):
             only_packs=['retail_trading', 'energy_fuel'],
             force=True,
             password='DemoPassword123!',
+            dev_password='DevPassword1234!',
         )
         second_by_pack = {s.pack_key: s for s in second_run}
         self.assertEqual(
             second_by_pack['retail_trading'].extension_counts['sprint4_campaigns']['campaigns'],
             0,
         )
-        self.assertEqual(Campaign.objects.filter(workspace=retail_ws).count(), 3)
+        self.assertEqual(Campaign.objects.filter(workspace=retail_ws).count(), 6)

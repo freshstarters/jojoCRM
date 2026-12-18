@@ -297,6 +297,7 @@ class S35PolicyTests(TestCase):
             only_packs=['retail_trading'],
             force=True,
             password='DemoPassword123!',
+            dev_password='DevPassword1234!',
         )
         retail_demo = Workspace.objects.get(slug=summaries[0].workspace_slug)
         self.assertEqual(Policy.objects.filter(workspace=retail_demo).count(), 0)
@@ -351,15 +352,17 @@ class S35PolicyTests(TestCase):
             only_packs=['financial_services'],
             force=True,
             password='DemoPassword123!',
+            dev_password='DevPassword1234!',
         )
-        self.assertEqual(len(summaries), 1)
-        ws = Workspace.objects.get(slug=summaries[0].workspace_slug)
-        owner = User.objects.get(email=summaries[0].owner_email)
-        staff = User.objects.get(email=summaries[0].staff_email)
+        pack_summaries = [s for s in summaries if s.workspace_slug != 'demo-platform-dev']
+        self.assertEqual(len(pack_summaries), 1)
+        ws = Workspace.objects.get(slug=pack_summaries[0].workspace_slug)
+        owner = User.objects.get(email=pack_summaries[0].owner_email)
+        staff = User.objects.get(email=pack_summaries[0].staff_email)
         staff_role = staff.role
         seeded_pol = Policy.objects.filter(workspace=ws).first()
         self.assertIsNotNone(seeded_pol)
-        self.assertGreater(summaries[0].extension_counts.get('sprint3_commercial', {}).get('policies', 0), 0)
+        self.assertGreater(pack_summaries[0].extension_counts.get('sprint3_commercial', {}).get('policies', 0), 0)
 
         # Owner global search finds POL-<id>
         owner_client = Client()

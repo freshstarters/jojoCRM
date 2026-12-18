@@ -330,9 +330,11 @@ class LayoutBuilderTests(TestCase):
             only_packs=['general_services'],
             force=True,
             password='DemoPassword123!',
+            dev_password='DevPassword1234!',
         )
-        self.assertEqual(len(summaries_1), 1)
-        ws = Workspace.objects.get(slug=summaries_1[0].workspace_slug)
+        pack_summaries_1 = [s for s in summaries_1 if s.workspace_slug != 'demo-platform-dev']
+        self.assertEqual(len(pack_summaries_1), 1)
+        ws = Workspace.objects.get(slug=pack_summaries_1[0].workspace_slug)
         self.assertTrue(
             DashboardLayout.objects.filter(workspace=ws, user__isnull=True).exists()
         )
@@ -342,6 +344,8 @@ class LayoutBuilderTests(TestCase):
             only_packs=['general_services'],
             force=True,
             password='DemoPassword123!',
+            dev_password='DevPassword1234!',
         )
-        self.assertEqual(len(summaries_2), 1)
+        pack_summaries_2 = [s for s in summaries_2 if s.workspace_slug != 'demo-platform-dev']
+        self.assertEqual(len(pack_summaries_2), 1)
         self.assertEqual(DashboardLayout.objects.filter(workspace=ws).count(), count_before)

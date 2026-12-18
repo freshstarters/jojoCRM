@@ -536,6 +536,8 @@ class ContractStoryTests(TestCase):
             '--force',
             '--password',
             'StrongDemoPass123!',
+            '--dev-password',
+            'StrongDevPass123!',
             verbosity=0,
         )
         ws = Workspace.objects.filter(business_type='wholesale_distribution').first()
