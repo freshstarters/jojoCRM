@@ -27,6 +27,7 @@ class CustomTable(models.Model):
     plural_name = models.CharField(max_length=100)
     description = models.CharField(max_length=255, blank=True, default='')
     code_prefix = models.CharField(max_length=8, default='CT')
+    icon_key = models.CharField(max_length=40, default='table')
     show_in_sidebar = models.BooleanField(default=False)
     default_staff_access = models.CharField(
         max_length=20,

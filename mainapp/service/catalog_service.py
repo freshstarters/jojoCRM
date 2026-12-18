@@ -567,6 +567,7 @@ def _compute_workspace_catalog_summary(workspace) -> dict:
             'plural_name': tbl.plural_name,
             'description': tbl.description,
             'code_prefix': tbl.code_prefix,
+            'icon_key': tbl.icon_key or 'table',
             'show_in_sidebar': bool(tbl.show_in_sidebar),
         }
         for tbl in CustomTable.objects.filter(workspace=workspace).order_by('name', 'id')

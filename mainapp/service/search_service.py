@@ -1057,6 +1057,7 @@ def search_workspace_records(
                 'label': tbl.name,
                 'plural_label': tbl.plural_name,
                 'pane_id': 'custom-tables',
+                'icon_key': tbl.icon_key or 'table',
                 'count': counts_by_object[tbl_key],
             }
         )

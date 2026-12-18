@@ -346,7 +346,11 @@ def _compute_reminders(user, workspace, pref: UserNotificationPreference, *, now
             for visit in visits:
                 if not (visit.follow_up or '').strip():
                     continue
-                contact_name = visit.contact.name if visit.contact else f'Visit #{visit.id}'
+                contact_name = (
+                    f'Visit #{visit.id}'
+                    if visit_rights.get('contact') == FIELD_RIGHT_HIDDEN or not visit.contact
+                    else visit.contact.name
+                )
                 reminders.append(
                     {
                         'id': f'visit-followup-{visit.id}',
@@ -387,7 +391,10 @@ def _compute_reminders(user, workspace, pref: UserNotificationPreference, *, now
                     if contract_rights.get('title') == FIELD_RIGHT_HIDDEN
                     else contract.title
                 )
-                target_date = contract.end_date or contract.renewal_date
+                target_date = (
+                    (None if end_hidden else contract.end_date)
+                    or (None if renewal_hidden else contract.renewal_date)
+                )
                 reminders.append(
                     {
                         'id': f'expiring-contract-{contract.id}',
@@ -459,8 +466,16 @@ def _compute_reminders(user, workspace, pref: UserNotificationPreference, *, now
                 .order_by('next_billing_date', 'id')[:MAX_REMINDERS_PER_CATEGORY]
             )
             for sub in subs:
-                acct_name = sub.account.name if sub.account else 'Account'
-                prod_name = sub.product.name if sub.product else 'Subscription'
+                acct_name = (
+                    'Account'
+                    if sub_rights.get('account') == FIELD_RIGHT_HIDDEN or not sub.account
+                    else sub.account.name
+                )
+                prod_name = (
+                    'Subscription'
+                    if sub_rights.get('product') == FIELD_RIGHT_HIDDEN or not sub.product
+                    else sub.product.name
+                )
                 reminders.append(
                     {
                         'id': f'due-subscription-{sub.id}',

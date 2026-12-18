@@ -16,8 +16,45 @@ from .cache_service import DOMAIN_CATALOG, DOMAIN_MEMBERS, invalidate_workspace_
 from .role_service import is_workspace_owner
 
 ALLOWED_MODES = ('light', 'dark')
-ALLOWED_ACCENT_PRESETS = ('blue', 'slate', 'emerald', 'indigo')
-ALLOWED_FONTS = ('inter', 'jakarta', 'system')
+ALLOWED_ACCENT_PRESETS = (
+    'blue',
+    'slate',
+    'emerald',
+    'indigo',
+    'sky',
+    'cyan',
+    'teal',
+    'green',
+    'lime',
+    'amber',
+    'orange',
+    'red',
+    'rose',
+    'pink',
+    'fuchsia',
+    'purple',
+    'violet',
+    'zinc',
+    'stone',
+    'gold',
+)
+ALLOWED_FONTS = (
+    'inter',
+    'jakarta',
+    'system',
+    'dm_sans',
+    'manrope',
+    'work_sans',
+    'nunito',
+    'ibm_plex',
+    'space_grotesk',
+    'outfit',
+    'rubik',
+    'lato',
+    'source_sans',
+    'roboto',
+    'poppins',
+)
 
 HEX_COLOR_RE = re.compile(r'^#[0-9a-fA-F]{6}$')
 

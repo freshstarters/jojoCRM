@@ -88,6 +88,38 @@ NON_RELATION_STARTER_OBJECTS = frozenset({'file', 'tag', 'line_item', 'inventory
 DEFAULT_PAGE_SIZE = 25
 MAX_PAGE_SIZE = 100
 
+VALID_CUSTOM_TABLE_ICON_KEYS = (
+    'table',
+    'box',
+    'truck',
+    'wrench',
+    'clipboard',
+    'file-text',
+    'briefcase',
+    'building',
+    'calendar',
+    'check-square',
+    'compass',
+    'cpu',
+    'credit-card',
+    'database',
+    'flag',
+    'folder',
+    'globe',
+    'heart',
+    'layers',
+    'shield',
+)
+
+
+def _validate_icon_key(raw_icon) -> str:
+    cleaned = str(raw_icon or 'table').strip().lower() or 'table'
+    if cleaned not in VALID_CUSTOM_TABLE_ICON_KEYS:
+        raise CrmDomainError(
+            f'icon_key must be one of: {", ".join(VALID_CUSTOM_TABLE_ICON_KEYS)}.'
+        )
+    return cleaned
+
 
 def _slugify_key(raw: str, *, prefix: str = '') -> str:
     cleaned = re.sub(r'[^a-z0-9]+', '_', (raw or '').strip().lower()).strip('_')
@@ -173,6 +205,7 @@ def serialize_custom_table(table: CustomTable, *, record_count: int | None = Non
         'plural_name': table.plural_name,
         'description': table.description or '',
         'code_prefix': table.code_prefix or 'CT',
+        'icon_key': table.icon_key or 'table',
         'show_in_sidebar': bool(table.show_in_sidebar),
         'default_staff_access': table.default_staff_access,
         'fields': [_serialize_field(f) for f in fields],
@@ -344,6 +377,7 @@ def create_custom_table(workspace, user, payload: dict) -> dict:
         raise CrmDomainError('Primary field label must be 100 characters or fewer.')
 
     show_in_sidebar = bool(payload.get('show_in_sidebar', False))
+    icon_key = _validate_icon_key(payload.get('icon_key'))
     default_access = str(payload.get('default_staff_access') or CustomTable.ACCESS_CRUD).strip().lower()
     if default_access not in (CustomTable.ACCESS_CRUD, CustomTable.ACCESS_READ_ONLY, CustomTable.ACCESS_NONE):
         raise CrmDomainError('default_staff_access must be crud, read_only, or none.')
@@ -359,6 +393,7 @@ def create_custom_table(workspace, user, payload: dict) -> dict:
             plural_name=plural_name,
             description=description,
             code_prefix=code_prefix,
+            icon_key=icon_key,
             show_in_sidebar=show_in_sidebar,
             default_staff_access=default_access,
             created_by=user,
@@ -467,6 +502,12 @@ def update_custom_table(workspace, user, table_key: str, payload: dict) -> dict:
         if pinned != table.show_in_sidebar:
             table.show_in_sidebar = pinned
             updated_fields.append('show_in_sidebar')
+
+    if 'icon_key' in payload:
+        next_icon = _validate_icon_key(payload.get('icon_key'))
+        if next_icon != table.icon_key:
+            table.icon_key = next_icon
+            updated_fields.append('icon_key')
 
     if updated_fields:
         updated_fields.append('updated_at')
