@@ -25,8 +25,8 @@ jojoCRM supports both **personal appearance preferences** for every workspace me
 - `GET, PATCH /api/v1/workspaces/<slug>/theme/` — Read effective theme + presets, or update/reset workspace theme tokens (`theme-and-layouts` or Owner).
 - `GET, POST, DELETE /api/v1/workspaces/<slug>/theme/logo/` — Serve, upload, or delete the custom workspace business logo.
 - `GET, PATCH /api/v1/workspaces/<slug>/theme/personal/` — Read or update the signed-in user's personal appearance preferences.
-- `GET, POST, DELETE /api/v1/account/avatar/` — Serve, upload, or delete the signed-in user's circular profile photo (PNG, JPEG, WebP up to 1 MB; SVG rejected).
-- `GET /api/v1/workspaces/<slug>/members/<user_id>/avatar/` — Serve a workspace member's profile photo for directory/avatar display.
+- `GET, POST, DELETE /api/v1/account/avatar/` — Serve, upload, or delete the signed-in user's circular profile photo (PNG, JPEG, WebP up to 2 MB; SVG rejected). `POST` and `DELETE` return `{ avatar_url, user, message }` so the shell and Settings update immediately.
+- `GET /api/v1/workspaces/<slug>/members/<user_id>/avatar/` — Serve a workspace member's profile photo for directory/avatar display (also surfaced on `owner`, `assignee`, and `actor_avatar_url` audit payloads for circular drawer avatars).
 
 ## UI
 

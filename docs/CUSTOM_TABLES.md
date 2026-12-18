@@ -33,6 +33,7 @@ Tenant-created custom tables let authorized workspace roles extend jojoCRM beyon
 - `PATCH/DELETE /api/v1/workspaces/<slug>/custom-tables/<table_key>/fields/<field_id>/`
 - `POST /api/v1/workspaces/<slug>/custom-tables/<table_key>/fields/reorder/`
 - Standard record endpoints (`/records/<table_key>/`, `/records/<table_key>/<id>/`, `/activities/`, `/audit/`, `/tags/`, `/files/`, `/saved-views/<table_key>/`, `/bulk-action/`, `/import/`, `/export/`, and `/search/`).
+- **Bidirectional Deep-Linking**: Global Search hits for `custom_*` rows emit `inspect_pane_id: "custom-tables"`, `inspect_subtab_id: "<table_key>"`, and `inspect_record_id`. Standard and custom record detail payloads also include RBAC- and visibility-filtered `linked_records.custom_records` so `RecordLinksSection` and `CustomRecordInspectorDrawer` deep-link directly into `CustomRecordInspectorDrawer`.
 
 ## Frontend Architecture (`jojoCRM-frontend`)
 

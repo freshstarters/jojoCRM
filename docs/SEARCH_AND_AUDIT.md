@@ -41,6 +41,8 @@ Updated in [`mainapp/models/core.py`](../mainapp/models/core.py):
  - Hidden fields are excluded from audit rows; hidden primary label fields (`name`/`title`/`summary`) redact `record_label` and `record` create/delete values to the record code and are excluded from search matching so hidden values cannot be probed via `q`.
  - Live CRM records use live `build_record_visibility_q` (and parent record visibility for `activity` entries); deleted CRM records evaluate their full history against their final visibility snapshot at deletion time.
  - Audit search `q` matches across `actor_label`, visible `record_label`, `field_name`, `object_type`, `object_id`, and cast `previous_value` / `new_value` text.
+ - Global Search also includes tenant-created `custom_*` tables (`inspect_pane_id: "custom-tables"`, `inspect_subtab_id: "<table_key>"`, `inspect_record_id`) so clicking any custom record hit opens `CustomRecordInspectorDrawer` directly.
+ - Person audit entries include `actor_avatar_url` so `AuditLogDrawer` and `RecordAuditHistory` render circular `UserAvatar` badges.
 
 ### Relation Picker Compatibility Filter ([`mainapp/service/crm_service.py`](../mainapp/service/crm_service.py))
 - Added `compatible_account_id` query parameter to `list_crm_records(..., 'contact', ...)` matching `Q(account_id=acc_id) | Q(account_id__isnull=True)` so server-backed Contact pickers on Deals, Jobs, and Tickets paginate accurately across Account-linked and standalone Contacts beyond 250 records.
