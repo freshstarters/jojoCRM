@@ -29,7 +29,7 @@ SECRET_KEY = decouple.config('SECRET_KEY')
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = decouple.config('DEBUG', default=True, cast=bool)
 
-ALLOWED_HOSTS = decouple.config('ALLOWED_HOSTS', default='*', cast=list)
+ALLOWED_HOSTS = decouple.config('ALLOWED_HOSTS', default='*', cast=decouple.Csv())
 
 
 # Application definition
