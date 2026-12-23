@@ -719,6 +719,7 @@ def execute_csv_import(
         raise CrmDomainError('Map at least one CSV column before importing.', status_code=400)
 
     created_ids: list[int] = []
+    merged_ids: list[int] = []
     errors: list[dict] = []
 
     from .custom_table_service import create_custom_record
@@ -752,7 +753,10 @@ def execute_csv_import(
                     else:
                         created = create_crm_record(workspace, user, object_key, payload)
                         created_record = created.get('record') or created
-            created_ids.append(int(created_record['id']))
+            if isinstance(created, dict) and created.get('merged'):
+                merged_ids.append(int(created_record['id']))
+            else:
+                created_ids.append(int(created_record['id']))
         except _RowFieldError as exc:
             errors.append(
                 {
@@ -775,8 +779,10 @@ def execute_csv_import(
         'object_label': singular_label,
         'total_rows': len(rows),
         'created_count': len(created_ids),
+        'merged_count': len(merged_ids),
         'failed_count': len(errors),
         'created_ids': created_ids,
+        'merged_ids': merged_ids,
         'errors': errors,
     }
 

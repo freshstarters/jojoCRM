@@ -8,6 +8,19 @@ from .views.account_views import (
     auth_methods_view,
     workspace_member_avatar_view,
 )
+from .views.ai_views import (
+    workspace_ai_assist_confirm_view,
+    workspace_ai_assist_decline_view,
+    workspace_ai_assist_run_view,
+    workspace_ai_assists_view,
+)
+from .views.duplicate_views import (
+    workspace_duplicate_confirm_view,
+    workspace_duplicate_dismiss_view,
+    workspace_duplicate_reopen_view,
+    workspace_duplicates_scan_view,
+    workspace_duplicates_view,
+)
 from .views.auth_views import (
     auth_session_view,
     login_view,
@@ -878,5 +891,34 @@ urlpatterns = [
         'workspaces/<slug:slug>/notifications/<int:notification_id>/dismiss/',
         workspace_notification_dismiss_view,
         name='workspace_notification_dismiss',
+    ),
+    path('workspaces/<slug:slug>/ai/assists/', workspace_ai_assists_view, name='workspace_ai_assists'),
+    path('workspaces/<slug:slug>/ai/assists/run/', workspace_ai_assist_run_view, name='workspace_ai_assist_run'),
+    path(
+        'workspaces/<slug:slug>/ai/assists/<int:run_id>/confirm/',
+        workspace_ai_assist_confirm_view,
+        name='workspace_ai_assist_confirm',
+    ),
+    path(
+        'workspaces/<slug:slug>/ai/assists/<int:run_id>/decline/',
+        workspace_ai_assist_decline_view,
+        name='workspace_ai_assist_decline',
+    ),
+    path('workspaces/<slug:slug>/duplicates/', workspace_duplicates_view, name='workspace_duplicates'),
+    path('workspaces/<slug:slug>/duplicates/scan/', workspace_duplicates_scan_view, name='workspace_duplicates_scan'),
+    path(
+        'workspaces/<slug:slug>/duplicates/<int:suggestion_id>/confirm/',
+        workspace_duplicate_confirm_view,
+        name='workspace_duplicate_confirm',
+    ),
+    path(
+        'workspaces/<slug:slug>/duplicates/<int:suggestion_id>/dismiss/',
+        workspace_duplicate_dismiss_view,
+        name='workspace_duplicate_dismiss',
+    ),
+    path(
+        'workspaces/<slug:slug>/duplicates/<int:suggestion_id>/reopen/',
+        workspace_duplicate_reopen_view,
+        name='workspace_duplicate_reopen',
     ),
 ]

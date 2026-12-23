@@ -29,3 +29,35 @@ Story documentation:
 - [docs/INVOICE.md](docs/INVOICE.md) — Invoice creation, line items, PDF generation, and payment tracking.
 - [docs/POLICY.md](docs/POLICY.md) — Insurance policy management, policy PDF generation, and renewal tracking.
 - [docs/WAREHOUSES.md](docs/WAREHOUSES.md) — Warehouse and inventory location management.
+- [docs/AI_ASSISTS.md](docs/AI_ASSISTS.md) — S7.1 Jojo on-demand AI assists, persistent AI-assisted fields, fail-closed Gemini provider config, and confirmation workflow.
+
+## Demo Accounts
+
+Run `python manage.py seed_demo_data` (non-production only) to idempotently seed all 21 demo workspaces.
+
+- **Default demo user password** (newly created users): `DemoPass123!` (override with `--password` or `DEMO_SEED_PASSWORD`)
+- **Platform dev superuser** (`dev@demo.jojocrm.gh`): `DevPlatformPass123!` (override with `--dev-password` or `DEMO_DEV_PASSWORD`)
+
+| Business Type | Workspace | Slug | Accounts |
+| --- | --- | --- | --- |
+| `retail_trading` | Osu Market & Trading Co. | `demo-retail-trading` | `owner.retail@demo.jojocrm.gh`, `staff.retail@demo.jojocrm.gh`, `coord.retail@demo.jojocrm.gh` |
+| `wholesale_distribution` | Tema Bulk Distribution Ltd | `demo-wholesale-distribution` | `owner.wholesale@demo.jojocrm.gh`, `staff.wholesale@demo.jojocrm.gh` |
+| `agriculture_agribusiness` | Techiman Agro & Produce Ltd | `demo-agriculture-agribusiness` | `owner.agri@demo.jojocrm.gh`, `staff.agri@demo.jojocrm.gh` |
+| `food_beverage` | Labone Kitchen & Roastery | `demo-food-beverage` | `owner.food@demo.jojocrm.gh`, `staff.food@demo.jojocrm.gh` |
+| `financial_services` | Accra Ridge Advisory | `demo-financial-services` | `owner.finance@demo.jojocrm.gh`, `staff.finance@demo.jojocrm.gh`, `coord.finance@demo.jojocrm.gh` |
+| `education` | Legon Crest Academy | `demo-education` | `owner.edu@demo.jojocrm.gh`, `staff.edu@demo.jojocrm.gh` |
+| `healthcare_wellness` | Cantonments Care Clinic | `demo-healthcare-wellness` | `owner.health@demo.jojocrm.gh`, `staff.health@demo.jojocrm.gh`, `coord.health@demo.jojocrm.gh` |
+| `construction_real_estate` | Airport City Estates & Build | `demo-construction-real-estate` | `owner.build@demo.jojocrm.gh`, `staff.build@demo.jojocrm.gh` |
+| `transport_logistics_storage` | Takoradi Corridor Logistics | `demo-transport-logistics-storage` | `owner.logistics@demo.jojocrm.gh`, `staff.logistics@demo.jojocrm.gh` |
+| `ict_digital_services` | Spintex Cloud & Systems | `demo-ict-digital-services` | `owner.ict@demo.jojocrm.gh`, `staff.ict@demo.jojocrm.gh` |
+| `professional_services` | Dzorwulu Legal & Consulting | `demo-professional-services` | `owner.pro@demo.jojocrm.gh`, `staff.pro@demo.jojocrm.gh` |
+| `hospitality_tourism` | Cape Coast Heritage Suites | `demo-hospitality-tourism` | `owner.hospitality@demo.jojocrm.gh`, `staff.hospitality@demo.jojocrm.gh` |
+| `manufacturing_light_industry` | Tema Light Plastics & Pack | `demo-manufacturing-light-industry` | `owner.mfg@demo.jojocrm.gh`, `staff.mfg@demo.jojocrm.gh` |
+| `telecom_airtime_services` | Adom Fibre & Airtime Ltd | `demo-telecom-airtime-services` | `owner.telecom@demo.jojocrm.gh`, `staff.telecom@demo.jojocrm.gh` |
+| `nonprofit_faith_membership` | Accra Youth Hope Foundation | `demo-nonprofit-faith-membership` | `owner.nonprofit@demo.jojocrm.gh`, `staff.nonprofit@demo.jojocrm.gh` |
+| `beauty_personal_care` | East Legon Glow Studio | `demo-beauty-personal-care` | `owner.beauty@demo.jojocrm.gh`, `staff.beauty@demo.jojocrm.gh` |
+| `automotive` | Abossey Okai Auto Works | `demo-automotive` | `owner.auto@demo.jojocrm.gh`, `staff.auto@demo.jojocrm.gh` |
+| `media_creative_agencies` | Osu Creative & Media House | `demo-media-creative-agencies` | `owner.media@demo.jojocrm.gh`, `staff.media@demo.jojocrm.gh` |
+| `energy_fuel` | Takoradi Solar & Fuel Depot | `demo-energy-fuel` | `owner.energy@demo.jojocrm.gh`, `staff.energy@demo.jojocrm.gh` |
+| `general_services` | Kora Industrial Services | `demo-general-services` | `owner.general@demo.jojocrm.gh`, `staff.general@demo.jojocrm.gh`, `coord.general@demo.jojocrm.gh` |
+| `ict_digital_services` | jojoCRM Platform Operations | `demo-platform-dev` | `dev@demo.jojocrm.gh`, `ops.platform@demo.jojocrm.gh` |

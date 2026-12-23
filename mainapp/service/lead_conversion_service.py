@@ -422,7 +422,7 @@ def _resolve_conversion_account(
     user,
     lead: Lead,
     payload: dict,
-) -> tuple[Account, bool]:
+) -> tuple[Account, bool, bool]:
     raw_account_id = _first_present(payload, 'account_id', 'account')
     account_id = _parse_fk_id(raw_account_id, field_name='Account')
     if account_id is not None:
@@ -434,7 +434,7 @@ def _resolve_conversion_account(
         )
         if account is None:
             raise CrmDomainError('Selected Account was not found in this workspace.', status_code=400)
-        return account, False
+        return account, False, False
 
     ensure_object_permission(user, workspace, 'account', 'create')
     _ensure_conversion_writable_overrides(
@@ -462,6 +462,35 @@ def _resolve_conversion_account(
         label='City',
         max_length=120,
     )
+    from .duplicate_service import (
+        find_exact_duplicates,
+        merge_incoming_into_survivors,
+        scan_fuzzy_duplicates_for_record,
+    )
+    exact_matches = find_exact_duplicates(
+        workspace, 'account', email=lead.email, phone=lead.phone
+    )
+    if exact_matches:
+        survivor, _, _ = merge_incoming_into_survivors(
+            workspace,
+            user,
+            'account',
+            exact_matches,
+            {
+                'name': account_name,
+                'city': account_city,
+                'phone': lead.phone,
+                'email': lead.email,
+                'notes': lead.notes,
+                'visibility': lead.visibility,
+                'owner_id': (lead.owner or user).id,
+                'shared_role_id': lead.shared_role_id,
+                'source_lead_id': lead.id,
+            },
+            mode='auto_exact_lead_conversion',
+        )
+        return survivor, False, True
+
     account = Account.objects.create(
         workspace=workspace,
         owner=lead.owner or user,
@@ -475,7 +504,8 @@ def _resolve_conversion_account(
         notes=lead.notes,
         source_lead=lead,
     )
-    return account, True
+    scan_fuzzy_duplicates_for_record(workspace, 'account', account, actor_user=user)
+    return account, True, False
 
 
 def _resolve_conversion_contact(
@@ -484,7 +514,7 @@ def _resolve_conversion_contact(
     lead: Lead,
     account: Account,
     payload: dict,
-) -> tuple[Contact, bool, bool]:
+) -> tuple[Contact, bool, bool, bool]:
     contact_label = _get_contact_screen_label(workspace)
     raw_contact_id = _first_present(payload, 'contact_id', 'contact')
     contact_id = _parse_fk_id(raw_contact_id, field_name=contact_label)
@@ -529,7 +559,7 @@ def _resolve_conversion_contact(
             contact.account = account
             contact.save(update_fields=['account', 'updated_at'])
             linked_existing_contact = True
-        return contact, False, linked_existing_contact
+        return contact, False, linked_existing_contact, False
 
     ensure_object_permission(user, workspace, 'contact', 'create')
     _ensure_conversion_writable_overrides(
@@ -555,6 +585,38 @@ def _resolve_conversion_contact(
         label='Title',
         max_length=150,
     )
+    from .duplicate_service import (
+        find_exact_duplicates,
+        merge_incoming_into_survivors,
+        scan_fuzzy_duplicates_for_record,
+    )
+    exact_matches = find_exact_duplicates(
+        workspace, 'contact', email=lead.email, phone=lead.phone
+    )
+    if exact_matches:
+        survivor, _, _ = merge_incoming_into_survivors(
+            workspace,
+            user,
+            'contact',
+            exact_matches,
+            {
+                'name': contact_name,
+                'title': contact_title,
+                'email': lead.email,
+                'phone': lead.phone,
+                'sms_consent': bool(lead.sms_consent),
+                'notes': lead.notes,
+                'account_id': account.id,
+                'visibility': lead.visibility,
+                'owner_id': (lead.owner or user).id,
+                'shared_role_id': lead.shared_role_id,
+                'source_lead_id': lead.id,
+            },
+            mode='auto_exact_lead_conversion',
+        )
+        linked_existing_contact = survivor.account_id == account.id
+        return survivor, False, linked_existing_contact, True
+
     contact = Contact.objects.create(
         workspace=workspace,
         owner=lead.owner or user,
@@ -570,7 +632,8 @@ def _resolve_conversion_contact(
         notes=lead.notes,
         source_lead=lead,
     )
-    return contact, True, False
+    scan_fuzzy_duplicates_for_record(workspace, 'contact', contact, actor_user=user)
+    return contact, True, False, False
 
 
 def _record_conversion_notes(
@@ -770,13 +833,17 @@ def convert_lead_record(
                 status_code=409,
             )
 
-        account, account_created = _resolve_conversion_account(workspace, user, lead, data)
-        contact, contact_created, linked_existing_contact = _resolve_conversion_contact(
-            workspace,
-            user,
-            lead,
-            account,
-            data,
+        account, account_created, account_merged = _resolve_conversion_account(
+            workspace, user, lead, data
+        )
+        contact, contact_created, linked_existing_contact, contact_merged = (
+            _resolve_conversion_contact(
+                workspace,
+                user,
+                lead,
+                account,
+                data,
+            )
         )
 
         _ensure_conversion_writable_overrides(
@@ -939,6 +1006,10 @@ def convert_lead_record(
             'account': account_created,
             'contact': contact_created,
             'deal': True,
+        },
+        'merged': {
+            'account': account_merged,
+            'contact': contact_merged,
         },
         'message': (
             f'Converted {_get_visible_record_label(lead, "lead", user=user, workspace=workspace)} into '

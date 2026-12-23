@@ -151,6 +151,7 @@ SORTABLE_FIELDS_BY_OBJECT: dict[str, dict[str, tuple[str, str | None]]] = {
         'email': ('email', 'email'),
         'phone': ('phone', 'phone'),
         'status': ('status', 'status'),
+        'lead_score': ('lead_score', 'lead_score'),
         'created_at': ('created_at', None),
         'updated_at': ('updated_at', None),
     },
@@ -197,6 +198,7 @@ SORTABLE_FIELDS_BY_OBJECT: dict[str, dict[str, tuple[str, str | None]]] = {
         'title': ('title', 'title'),
         'status': ('status', 'status'),
         'priority': ('priority', 'priority'),
+        'sentiment': ('sentiment', 'sentiment'),
         'account': ('account__name', 'account'),
         'contact': ('contact__name', 'contact'),
         'assignee': ('assignee__email', 'assignee'),
@@ -1514,6 +1516,7 @@ def serialize_crm_record(
                 'phone': record.phone,
                 'sms_consent': bool(record.sms_consent),
                 'status': record.status,
+                'lead_score': record.lead_score,
                 'converted': record.status == Lead.STATUS_CONVERTED,
                 'converted_at': record.converted_at.isoformat() if record.converted_at else None,
                 'converted_by': _serialize_user_ref(record.converted_by),
@@ -1634,6 +1637,7 @@ def serialize_crm_record(
                 'status_tone': _resolve_ticket_status_tone(record),
                 'status_is_closed': record.status_is_closed,
                 'priority': record.priority,
+                'sentiment': record.sentiment or '',
                 'account_id': account_ref['id'] if account_ref else None,
                 'account': account_ref,
                 'contact_id': contact_ref['id'] if contact_ref else None,
@@ -3495,6 +3499,60 @@ def create_crm_record(workspace, user, object_key: str, payload: dict) -> dict:
     with transaction.atomic():
         if object_key == 'account':
             name = _parse_required_str(payload, 'name', label='Company name', max_length=255)
+            city = _parse_optional_str(payload, 'city', label='City', max_length=120)
+            phone = _parse_optional_str(payload, 'phone', label='Phone', max_length=64)
+            email = _parse_optional_email(payload, 'email')
+            notes = _parse_optional_str(payload, 'notes', label='Notes', preserve_newlines=True)
+            from .duplicate_service import (
+                find_exact_duplicates,
+                merge_incoming_into_survivors,
+                scan_fuzzy_duplicates_for_record,
+            )
+            exact_matches = find_exact_duplicates(workspace, 'account', email=email, phone=phone)
+            if exact_matches:
+                survivor, changed_fields, merge_info = merge_incoming_into_survivors(
+                    workspace,
+                    user,
+                    'account',
+                    exact_matches,
+                    {
+                        'name': name,
+                        'city': city,
+                        'phone': phone,
+                        'email': email,
+                        'notes': notes,
+                        'visibility': visibility,
+                        'owner_id': user.id,
+                        'shared_role_id': shared_role.id if shared_role else None,
+                    },
+                    mode='auto_exact_create',
+                )
+                fresh = _build_base_queryset(workspace, 'account', user=user).get(pk=survivor.pk)
+                if changed_fields:
+                    from .automation_service import trigger_record_automations
+                    trigger_record_automations(
+                        workspace,
+                        'account',
+                        fresh,
+                        'updated',
+                        changed_fields=set(changed_fields),
+                        previous_values={},
+                    )
+                return {
+                    'record': serialize_crm_record(
+                        fresh,
+                        'account',
+                        include_detail=True,
+                        user=user,
+                        workspace=workspace,
+                    ),
+                    'merged': True,
+                    'merge_info': merge_info,
+                    'message': (
+                        f'Matched existing Account {merge_info["survivor_code"]} and auto-merged '
+                        f'({", ".join(merge_info["match_reasons"])}).'
+                    ),
+                }
             record = Account.objects.create(
                 workspace=workspace,
                 owner=user,
@@ -3502,11 +3560,12 @@ def create_crm_record(workspace, user, object_key: str, payload: dict) -> dict:
                 visibility=visibility,
                 shared_role=shared_role,
                 name=name,
-                city=_parse_optional_str(payload, 'city', label='City', max_length=120),
-                phone=_parse_optional_str(payload, 'phone', label='Phone', max_length=64),
-                email=_parse_optional_email(payload, 'email'),
-                notes=_parse_optional_str(payload, 'notes', label='Notes', preserve_newlines=True),
+                city=city,
+                phone=phone,
+                email=email,
+                notes=notes,
             )
+            scan_fuzzy_duplicates_for_record(workspace, 'account', record, actor_user=user)
 
         elif object_key == 'contact':
             name = _parse_required_str(
@@ -3516,6 +3575,68 @@ def create_crm_record(workspace, user, object_key: str, payload: dict) -> dict:
                 max_length=255,
             )
             account, _ = _resolve_account(workspace, payload, user=user)
+            title = _parse_optional_str(payload, 'title', label='Title', max_length=150)
+            email = _parse_optional_email(payload, 'email')
+            phone = _parse_optional_str(payload, 'phone', label='Phone', max_length=64)
+            sms_consent = _parse_bool(
+                payload.get('sms_consent'),
+                field_name='SMS consent',
+                default=False,
+            )
+            notes = _parse_optional_str(payload, 'notes', label='Notes', preserve_newlines=True)
+            from .duplicate_service import (
+                find_exact_duplicates,
+                merge_incoming_into_survivors,
+                scan_fuzzy_duplicates_for_record,
+            )
+            exact_matches = find_exact_duplicates(workspace, 'contact', email=email, phone=phone)
+            if exact_matches:
+                survivor, changed_fields, merge_info = merge_incoming_into_survivors(
+                    workspace,
+                    user,
+                    'contact',
+                    exact_matches,
+                    {
+                        'name': name,
+                        'title': title,
+                        'email': email,
+                        'phone': phone,
+                        'sms_consent': sms_consent,
+                        'notes': notes,
+                        'account_id': account.id if account else None,
+                        'visibility': visibility,
+                        'owner_id': user.id,
+                        'shared_role_id': shared_role.id if shared_role else None,
+                    },
+                    mode='auto_exact_create',
+                )
+                fresh = _build_base_queryset(workspace, 'contact', user=user).get(pk=survivor.pk)
+                if changed_fields:
+                    from .automation_service import trigger_record_automations
+                    trigger_record_automations(
+                        workspace,
+                        'contact',
+                        fresh,
+                        'updated',
+                        changed_fields=set(changed_fields),
+                        previous_values={},
+                    )
+                return {
+                    'record': serialize_crm_record(
+                        fresh,
+                        'contact',
+                        include_detail=True,
+                        user=user,
+                        workspace=workspace,
+                    ),
+                    'merged': True,
+                    'merge_info': merge_info,
+                    'message': (
+                        f'Matched existing {_get_contact_screen_label(workspace)} '
+                        f'{merge_info["survivor_code"]} and auto-merged '
+                        f'({", ".join(merge_info["match_reasons"])}).'
+                    ),
+                }
             record = Contact.objects.create(
                 workspace=workspace,
                 owner=user,
@@ -3524,16 +3645,13 @@ def create_crm_record(workspace, user, object_key: str, payload: dict) -> dict:
                 shared_role=shared_role,
                 account=account,
                 name=name,
-                title=_parse_optional_str(payload, 'title', label='Title', max_length=150),
-                email=_parse_optional_email(payload, 'email'),
-                phone=_parse_optional_str(payload, 'phone', label='Phone', max_length=64),
-                sms_consent=_parse_bool(
-                    payload.get('sms_consent'),
-                    field_name='SMS consent',
-                    default=False,
-                ),
-                notes=_parse_optional_str(payload, 'notes', label='Notes', preserve_newlines=True),
+                title=title,
+                email=email,
+                phone=phone,
+                sms_consent=sms_consent,
+                notes=notes,
             )
+            scan_fuzzy_duplicates_for_record(workspace, 'contact', record, actor_user=user)
 
         elif object_key == 'lead':
             name = _parse_required_str(payload, 'name', label='Lead name', max_length=255)
@@ -3559,6 +3677,13 @@ def create_crm_record(workspace, user, object_key: str, payload: dict) -> dict:
                     default=False,
                 ),
                 status=Lead.STATUS_OPEN,
+                lead_score=_parse_int_range(
+                    payload.get('lead_score'),
+                    field_name='Lead score',
+                    min_val=0,
+                    max_val=100,
+                    allow_null=True,
+                ),
                 notes=_parse_optional_str(payload, 'notes', label='Notes', preserve_newlines=True),
             )
 
@@ -3759,6 +3884,16 @@ def create_crm_record(workspace, user, object_key: str, payload: dict) -> dict:
                 Ticket.DEFAULT_PRIORITIES,
                 field_name='Priority',
             )
+            raw_sentiment = str(payload.get('sentiment') or '').strip()
+            sentiment = (
+                _validate_choice(
+                    raw_sentiment,
+                    Ticket.SENTIMENT_CHOICES,
+                    field_name='Sentiment',
+                )
+                if raw_sentiment
+                else ''
+            )
             assignee = _resolve_assignee(workspace, payload)
             record = Ticket.objects.create(
                 workspace=workspace,
@@ -3770,6 +3905,7 @@ def create_crm_record(workspace, user, object_key: str, payload: dict) -> dict:
                 ticket_status=status_obj,
                 status=status_obj.name,
                 priority=priority,
+                sentiment=sentiment,
                 account=account,
                 contact=contact,
                 assignee=assignee,
@@ -4533,6 +4669,19 @@ def update_crm_record(workspace, user, object_key: str, record_id: int, payload:
                     _parse_bool(payload.get('sms_consent'), field_name='SMS consent'),
                     changes,
                 )
+            if 'lead_score' in payload:
+                _apply_field_update(
+                    record,
+                    'lead_score',
+                    _parse_int_range(
+                        payload.get('lead_score'),
+                        field_name='Lead score',
+                        min_val=0,
+                        max_val=100,
+                        allow_null=True,
+                    ),
+                    changes,
+                )
             if 'notes' in payload:
                 _apply_field_update(
                     record,
@@ -4615,6 +4764,19 @@ def update_crm_record(workspace, user, object_key: str, record_id: int, payload:
                     record,
                     'sms_consent',
                     _parse_bool(payload.get('sms_consent'), field_name='SMS consent'),
+                    changes,
+                )
+            if 'lead_score' in payload:
+                _apply_field_update(
+                    record,
+                    'lead_score',
+                    _parse_int_range(
+                        payload.get('lead_score'),
+                        field_name='Lead score',
+                        min_val=0,
+                        max_val=100,
+                        allow_null=True,
+                    ),
                     changes,
                 )
             if 'notes' in payload:
@@ -4977,6 +5139,18 @@ def update_crm_record(workspace, user, object_key: str, record_id: int, payload:
                     ),
                     changes,
                 )
+            if 'sentiment' in payload:
+                raw_sentiment = str(payload.get('sentiment') or '').strip()
+                sentiment_val = (
+                    _validate_choice(
+                        raw_sentiment,
+                        Ticket.SENTIMENT_CHOICES,
+                        field_name='Sentiment',
+                    )
+                    if raw_sentiment
+                    else ''
+                )
+                _apply_field_update(record, 'sentiment', sentiment_val, changes)
             if _has_any_key(payload, 'assignee_id', 'assignee'):
                 _apply_field_update(
                     record,
@@ -5790,6 +5964,47 @@ def update_crm_record(workspace, user, object_key: str, record_id: int, payload:
                     actor_user=user,
                     record=record,
                 )
+
+        merge_info = None
+        if object_key in ('account', 'contact') and changes:
+            changed_field_names = {c[0] for c in changes}
+            from .duplicate_service import (
+                find_exact_duplicates,
+                merge_crm_records,
+                scan_fuzzy_duplicates_for_record,
+            )
+            if changed_field_names & {'email', 'phone'}:
+                exact_matches = find_exact_duplicates(
+                    workspace,
+                    object_key,
+                    email=record.email,
+                    phone=record.phone,
+                    exclude_id=record.id,
+                )
+                if exact_matches:
+                    all_recs = [record] + [m[0] for m in exact_matches]
+                    all_recs.sort(key=lambda r: r.id)
+                    survivor = all_recs[0]
+                    dups = all_recs[1:]
+                    reasons: list[str] = []
+                    for _, r_list in exact_matches:
+                        for reason in r_list:
+                            if reason not in reasons:
+                                reasons.append(reason)
+                    record, _, merge_info = merge_crm_records(
+                        workspace,
+                        user,
+                        object_key,
+                        survivor,
+                        dups,
+                        match_reasons=reasons,
+                        mode='auto_exact_update',
+                    )
+                elif changed_field_names & {'name', 'email', 'phone'}:
+                    scan_fuzzy_duplicates_for_record(workspace, object_key, record, actor_user=user)
+            elif 'name' in changed_field_names:
+                scan_fuzzy_duplicates_for_record(workspace, object_key, record, actor_user=user)
+
         if object_key == 'payment' and (changes or link_synced):
             recalculate_invoice_totals_and_status(
                 record.invoice,
@@ -5812,7 +6027,7 @@ def update_crm_record(workspace, user, object_key: str, record_id: int, payload:
             changed_fields=changed_fields,
             previous_values=previous_values,
         )
-    return {
+    response_payload = {
         'record': serialize_crm_record(
             fresh,
             object_key,
@@ -5821,12 +6036,19 @@ def update_crm_record(workspace, user, object_key: str, record_id: int, payload:
             workspace=workspace,
         ),
         'changed': bool(changes),
+        'merged': bool(merge_info),
         'message': (
-            f'{OBJECTS_BY_KEY[object_key].label} updated.'
+            f'Changes saved and auto-merged into {merge_info["survivor_code"]} '
+            f'({", ".join(merge_info["match_reasons"])}).'
+            if merge_info
+            else f'{OBJECTS_BY_KEY[object_key].label} updated.'
             if changes
             else f'No changes made to {OBJECTS_BY_KEY[object_key].label}.'
         ),
     }
+    if merge_info:
+        response_payload['merge_info'] = merge_info
+    return response_payload
 
 
 def delete_crm_record(workspace, user, object_key: str, record_id: int) -> dict:
@@ -6151,6 +6373,8 @@ def _compute_crm_options(workspace, user) -> dict:
             'appointment_statuses': list(Appointment.DEFAULT_STATUSES),
             'ticket_statuses': [serialize_ticket_status(s) for s in ticket_statuses],
             'ticket_priorities': list(Ticket.DEFAULT_PRIORITIES),
+            'ticket_sentiments': list(Ticket.SENTIMENT_CHOICES),
+            'subscription_cancellation_risks': list(CustomerSubscription.CANCELLATION_RISK_CHOICES),
             'campaign_channels': CAMPAIGN_CHANNEL_OPTIONS,
             'campaign_statuses': list(Campaign.EDITABLE_STATUSES),
             'activity_types': list(Activity.VALID_ALL_TYPES),
