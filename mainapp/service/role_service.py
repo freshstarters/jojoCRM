@@ -123,6 +123,7 @@ OBJECT_FIELD_SCHEMAS: dict[str, tuple[FieldSchema, ...]] = {
         FieldSchema('phone', 'Phone', ('phone',), ('phone',)),
         FieldSchema('sms_consent', 'SMS consent', ('sms_consent',), ('sms_consent',)),
         FieldSchema('status', 'Status', ('status',), ('status',)),
+        FieldSchema('lead_score', 'Lead score', ('lead_score',), ('lead_score',)),
         FieldSchema('notes', 'Notes', ('notes',), ('notes',)),
     ),
     'deal': (
@@ -185,6 +186,7 @@ OBJECT_FIELD_SCHEMAS: dict[str, tuple[FieldSchema, ...]] = {
             ('status', 'ticket_status_id', 'status_tone', 'status_is_closed'),
         ),
         FieldSchema('priority', 'Priority', ('priority',), ('priority',)),
+        FieldSchema('sentiment', 'Sentiment', ('sentiment',), ('sentiment',)),
         FieldSchema('account', 'Account', ('account_id', 'account'), ('account_id', 'account')),
         FieldSchema(
             'contact',
@@ -318,6 +320,7 @@ OBJECT_FIELD_SCHEMAS: dict[str, tuple[FieldSchema, ...]] = {
         FieldSchema('interval', 'Interval', ('interval',), ('interval',)),
         FieldSchema('status', 'Status', ('status',), ('status',)),
         FieldSchema('next_billing_date', 'Next billing date', ('next_billing_date',), ('next_billing_date',)),
+        FieldSchema('cancellation_risk', 'Cancellation risk', ('cancellation_risk',), ('cancellation_risk',)),
         FieldSchema('warehouse', 'Warehouse', ('warehouse_id', 'warehouse'), ('warehouse_id', 'warehouse_name')),
         FieldSchema('notes', 'Notes', ('notes',), ('notes',)),
     ),

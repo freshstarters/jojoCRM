@@ -1,3 +1,4 @@
+from .ai import AIAssistRun, DuplicateSuggestion
 from .automations import (
     AutomationExecution,
     AutomationRule,
@@ -76,6 +77,7 @@ from .themes import (
 from .whatsapp import WhatsAppConnection
 
 __all__ = [
+    'AIAssistRun',
     'Account',
     'Activity',
     'Appointment',
@@ -93,6 +95,7 @@ __all__ = [
     'CustomerSubscription',
     'DashboardLayout',
     'Deal',
+    'DuplicateSuggestion',
     'EmailActionToken',
     'ExternalIdentity',
     'FileAttachment',

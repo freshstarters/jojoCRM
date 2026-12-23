@@ -596,6 +596,43 @@ def _find_inspectable_live_record_ids(workspace, user, entries: list[AuditLog], 
     return live_ids_by_obj
 
 
+def _redact_merge_snapshot(snap, hidden_keys: set[str]):
+    if not isinstance(snap, dict) or not hidden_keys:
+        return snap
+    cleaned = {}
+    for k, v in snap.items():
+        if k in hidden_keys:
+            continue
+        if k == 'account_id' and 'account' in hidden_keys:
+            continue
+        cleaned[k] = v
+    return cleaned
+
+
+def _redact_duplicate_merge_payload(value, hidden_keys: set[str], match_reasons_filter=None):
+    if not isinstance(value, dict):
+        return value
+    out = dict(value)
+    if hidden_keys:
+        if 'survivor' in out and isinstance(out['survivor'], dict):
+            out['survivor'] = _redact_merge_snapshot(out['survivor'], hidden_keys)
+        if 'merged' in out and isinstance(out['merged'], list):
+            out['merged'] = [_redact_merge_snapshot(item, hidden_keys) for item in out['merged']]
+        if 'match_reasons' in out and isinstance(out['match_reasons'], list):
+            filtered = []
+            for reason in out['match_reasons']:
+                rl = str(reason).lower()
+                if 'email' in rl and 'email' in hidden_keys:
+                    continue
+                if 'phone' in rl and 'phone' in hidden_keys:
+                    continue
+                if 'name' in rl and 'name' in hidden_keys:
+                    continue
+                filtered.append(reason)
+            out['match_reasons'] = filtered
+    return out
+
+
 def _serialize_scoped_audit_entry(
     entry: AuditLog,
     scope_ctx: dict,
@@ -613,6 +650,17 @@ def _serialize_scoped_audit_entry(
                 payload['previous_value'] = code
             if payload['new_value'] is not None:
                 payload['new_value'] = code
+
+    if entry.field_name == 'duplicate_merge' and not scope_ctx.get('is_owner'):
+        hidden_by_obj = scope_ctx.get('hidden_fields_by_obj') or {}
+        hidden_keys = hidden_by_obj.get(obj_type, set())
+        if hidden_keys:
+            payload['previous_value'] = _redact_duplicate_merge_payload(
+                payload['previous_value'], hidden_keys
+            )
+            payload['new_value'] = _redact_duplicate_merge_payload(
+                payload['new_value'], hidden_keys
+            )
 
     if (
         obj_type == 'lead'

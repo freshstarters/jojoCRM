@@ -63,6 +63,7 @@ _SUBSCRIPTION_SERIALIZED_KEYS_BY_FIELD: dict[str, tuple[str, ...]] = {
     'interval': ('interval',),
     'status': ('status',),
     'next_billing_date': ('next_billing_date',),
+    'cancellation_risk': ('cancellation_risk',),
     'notes': ('notes',),
 }
 
@@ -75,6 +76,7 @@ _SUBSCRIPTION_PAYLOAD_KEYS_BY_FIELD: dict[str, tuple[str, ...]] = {
     'interval': ('interval',),
     'status': ('status',),
     'next_billing_date': ('next_billing_date',),
+    'cancellation_risk': ('cancellation_risk',),
     'notes': ('notes',),
 }
 
@@ -127,6 +129,21 @@ def _parse_status(raw) -> str:
             return choice
     raise CrmDomainError(
         f'Status must be one of: {", ".join(CustomerSubscription.DEFAULT_STATUSES)}.',
+        status_code=400,
+    )
+
+
+def _parse_cancellation_risk(raw) -> str:
+    if raw is None:
+        return ''
+    cleaned = ' '.join(str(raw).strip().split())
+    if not cleaned:
+        return ''
+    for choice in CustomerSubscription.CANCELLATION_RISK_CHOICES:
+        if choice.lower() == cleaned.lower():
+            return choice
+    raise CrmDomainError(
+        f'Cancellation risk must be one of: {", ".join(CustomerSubscription.CANCELLATION_RISK_CHOICES)}.',
         status_code=400,
     )
 
@@ -238,6 +255,7 @@ def serialize_subscription(
         'last_billed_date': (
             subscription.last_billed_date.isoformat() if subscription.last_billed_date else None
         ),
+        'cancellation_risk': subscription.cancellation_risk or '',
         'notes': subscription.notes,
         'visibility': subscription.visibility,
         'shared_role_id': subscription.shared_role_id,
@@ -563,6 +581,7 @@ def create_subscription(workspace, user, payload: dict) -> dict:
             status=status,
             start_date=start_date,
             next_billing_date=next_billing_date,
+            cancellation_risk=_parse_cancellation_risk(payload.get('cancellation_risk')),
             notes=notes.strip(),
         )
         _snapshot_links(subscription)
@@ -646,6 +665,11 @@ def update_subscription(workspace, user, subscription_id: int, payload: dict) ->
                     ('next_billing_date', subscription.next_billing_date.isoformat(), nbd.isoformat())
                 )
                 subscription.next_billing_date = nbd
+        if 'cancellation_risk' in payload:
+            risk = _parse_cancellation_risk(payload.get('cancellation_risk'))
+            if risk != (subscription.cancellation_risk or ''):
+                changes.append(('cancellation_risk', subscription.cancellation_risk or '', risk))
+                subscription.cancellation_risk = risk
         if 'warehouse_id' in payload or 'warehouse' in payload:
             raw_wh = payload.get('warehouse_id', payload.get('warehouse'))
             if raw_wh in (None, ''):

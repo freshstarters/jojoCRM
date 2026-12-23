@@ -351,6 +351,30 @@ SMS_OPT_OUT_TEXT = (
     or 'Reply STOP to opt out.'
 )
 
+# AI Provider — Jojo on-demand assists (S7.1; fail closed when unset)
+AI_PROVIDER = _clean_env_str(decouple.config('AI_PROVIDER', default='')).lower()
+AI_API_KEY = _clean_env_str(decouple.config('AI_API_KEY', default=''))
+AI_MODEL = _clean_env_str(decouple.config('AI_MODEL', default=''))
+AI_GEMINI_BASE_URL = (
+    _clean_env_str(
+        decouple.config(
+            'AI_GEMINI_BASE_URL',
+            default='https://generativelanguage.googleapis.com',
+        )
+    )
+    or 'https://generativelanguage.googleapis.com'
+).rstrip('/')
+AI_HTTP_TIMEOUT = decouple.config(
+    'AI_HTTP_TIMEOUT',
+    default='30.0',
+    cast=lambda v: float(str(v).strip()) if v and str(v).strip() else 30.0,
+)
+AI_ASSIST_RATE_LIMIT_PER_MINUTE = decouple.config(
+    'AI_ASSIST_RATE_LIMIT_PER_MINUTE',
+    default='30',
+    cast=lambda v: max(1, int(str(v).strip())) if v and str(v).strip() else 30,
+)
+
 
 # Caching (Redis default; fail closed in production if unconfigured)
 def _parse_positive_int_env(name: str, default: int) -> int:

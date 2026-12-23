@@ -1,6 +1,7 @@
 from django.contrib import admin
 from .helpers.crm_errors import CrmDomainError
 from .models import (
+    AIAssistRun,
     Account,
     Activity,
     Appointment,
@@ -11,6 +12,7 @@ from .models import (
     Contract,
     CustomerSubscription,
     Deal,
+    DuplicateSuggestion,
     ExternalIdentity,
     FileAttachment,
     InventoryStock,
@@ -94,6 +96,8 @@ class SmsWalletAdmin(admin.ModelAdmin):
 admin.site.register(Workspace)
 admin.site.register(WorkspacePack)
 admin.site.register(WorkspaceTable)
+admin.site.register(AIAssistRun)
+admin.site.register(DuplicateSuggestion)
 admin.site.register(Role)
 admin.site.register(User)
 admin.site.register(ExternalIdentity)

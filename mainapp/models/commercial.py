@@ -121,6 +121,7 @@ class CustomerSubscription(WorkspaceRecordBase):
     STATUS_PAUSED = 'Paused'
     STATUS_CANCELLED = 'Cancelled'
     DEFAULT_STATUSES = (STATUS_ACTIVE, STATUS_PAUSED, STATUS_CANCELLED)
+    CANCELLATION_RISK_CHOICES = ('Low', 'Medium', 'High')
 
     account = models.ForeignKey(
         'mainapp.Account',
@@ -166,6 +167,7 @@ class CustomerSubscription(WorkspaceRecordBase):
     start_date = models.DateField()
     next_billing_date = models.DateField()
     last_billed_date = models.DateField(null=True, blank=True)
+    cancellation_risk = models.CharField(max_length=16, blank=True, default='', db_default='')
     notes = models.TextField(blank=True, default='')
 
     class Meta:

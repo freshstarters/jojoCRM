@@ -138,6 +138,7 @@ class Lead(WorkspaceRecordBase):
     phone = models.CharField(max_length=64, blank=True, default='')
     sms_consent = models.BooleanField(default=False)
     status = models.CharField(max_length=32, choices=STATUS_CHOICES, default=STATUS_OPEN)
+    lead_score = models.PositiveSmallIntegerField(null=True, blank=True)
     notes = models.TextField(blank=True, default='')
     converted_at = models.DateTimeField(null=True, blank=True)
     converted_by = models.ForeignKey(
@@ -536,6 +537,7 @@ class Ticket(WorkspaceRecordBase):
     OBJECT_KEY = 'ticket'
     DEFAULT_STATUSES = ('New', 'Open', 'Pending', 'Resolved', 'Closed')
     DEFAULT_PRIORITIES = ('High', 'Normal', 'Low')
+    SENTIMENT_CHOICES = ('Positive', 'Neutral', 'Frustrated', 'Negative')
 
     title = models.CharField(max_length=255)
     ticket_status = models.ForeignKey(
@@ -547,6 +549,7 @@ class Ticket(WorkspaceRecordBase):
     )
     status = models.CharField(max_length=100, default='New')
     priority = models.CharField(max_length=32, default='Normal')
+    sentiment = models.CharField(max_length=24, blank=True, default='', db_default='')
     account = models.ForeignKey(
         Account,
         null=True,
