@@ -381,7 +381,6 @@ def _repoint_all_relations(workspace, object_key: str, duplicate_id: int, surviv
             ('appointments', Appointment, 'contact_id'),
             ('visits', Visit, 'contact_id'),
             ('tickets', Ticket, 'contact_id'),
-            ('subscriptions', CustomerSubscription, 'contact_id'),
             ('contracts', Contract, 'contact_id'),
             ('policies', Policy, 'contact_id'),
         ):

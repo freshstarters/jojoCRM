@@ -39,41 +39,43 @@ from ..service.role_service import (
 
 
 class S72DuplicatesTests(TestCase):
-    def setUp(self):
-        cache.clear()
-        self.workspace = Workspace.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.workspace = Workspace.objects.create(
             name='Kora Industrial',
             slug='kora-ind',
             business_type='general_services',
             contact_label='Contact',
         )
-        initialize_workspace_catalog(self.workspace, 'general_services')
-        self.owner_role, self.staff_role = ensure_workspace_default_roles(self.workspace)
-        self.owner = User.objects.create_user(
+        initialize_workspace_catalog(cls.workspace, 'general_services')
+        cls.owner_role, cls.staff_role = ensure_workspace_default_roles(cls.workspace)
+        cls.owner = User.objects.create_user(
             email='owner@koraind.gh',
             password='Password123!',
-            workspace=self.workspace,
-            role=self.owner_role,
+            workspace=cls.workspace,
+            role=cls.owner_role,
+            email_verified=True,
             email_verified_at=timezone.now(),
         )
-        self.other_workspace = Workspace.objects.create(
+        cls.other_workspace = Workspace.objects.create(
             name='Other Tenant',
             slug='other-tenant',
             business_type='general_services',
             contact_label='Contact',
         )
-        initialize_workspace_catalog(self.other_workspace, 'general_services')
-        self.other_owner_role, _ = ensure_workspace_default_roles(self.other_workspace)
-        self.other_owner = User.objects.create_user(
+        initialize_workspace_catalog(cls.other_workspace, 'general_services')
+        cls.other_owner_role, _ = ensure_workspace_default_roles(cls.other_workspace)
+        cls.other_owner = User.objects.create_user(
             email='owner@othertenant.gh',
             password='Password123!',
-            workspace=self.other_workspace,
-            role=self.other_owner_role,
+            workspace=cls.other_workspace,
+            role=cls.other_owner_role,
+            email_verified=True,
             email_verified_at=timezone.now(),
         )
 
-        self.read_only_role = Role.objects.create(
-            workspace=self.workspace,
+        cls.read_only_role = Role.objects.create(
+            workspace=cls.workspace,
             name='Read Only Dup Viewer',
             object_rights={
                 'account': {'create': False, 'read': True, 'update': False, 'delete': False},
@@ -83,28 +85,33 @@ class S72DuplicatesTests(TestCase):
                 'account': {'email': FIELD_RIGHT_HIDDEN},
             },
         )
-        self.viewer = User.objects.create_user(
+        cls.viewer = User.objects.create_user(
             email='viewer@koraind.gh',
             password='Password123!',
-            workspace=self.workspace,
-            role=self.read_only_role,
+            workspace=cls.workspace,
+            role=cls.read_only_role,
+            email_verified=True,
             email_verified_at=timezone.now(),
         )
-        self.no_delete_role = Role.objects.create(
-            workspace=self.workspace,
+        cls.no_delete_role = Role.objects.create(
+            workspace=cls.workspace,
             name='Editor No Delete',
             object_rights={
                 'account': {'create': True, 'read': True, 'update': True, 'delete': False},
                 'contact': {'create': True, 'read': True, 'update': True, 'delete': False},
             },
         )
-        self.editor = User.objects.create_user(
+        cls.editor = User.objects.create_user(
             email='editor@koraind.gh',
             password='Password123!',
-            workspace=self.workspace,
-            role=self.no_delete_role,
+            workspace=cls.workspace,
+            role=cls.no_delete_role,
+            email_verified=True,
             email_verified_at=timezone.now(),
         )
+
+    def setUp(self):
+        cache.clear()
         self.client.force_login(self.owner)
 
     def _post_json(self, url, payload=None):
@@ -184,7 +191,14 @@ class S72DuplicatesTests(TestCase):
         tag = Tag.objects.create(workspace=self.workspace, name='VIP', color='info')
         RecordTag.objects.create(workspace=self.workspace, tag=tag, target_object_type='contact', target_object_id=c1.id)
         RecordTag.objects.create(workspace=self.workspace, tag=tag, target_object_type='contact', target_object_id=c2.id)
-        camp = Campaign.objects.create(workspace=self.workspace, owner=self.owner, name='Q1 Blast', channel='email')
+        camp = Campaign.objects.create(
+            workspace=self.workspace,
+            owner=self.owner,
+            name='Q1 Blast',
+            channel='email',
+            start_date=timezone.localdate(),
+            end_date=timezone.localdate(),
+        )
         CampaignMember.objects.create(workspace=self.workspace, campaign=camp, member_type='contact', contact=c1)
         CampaignMember.objects.create(workspace=self.workspace, campaign=camp, member_type='contact', contact=c2)
         act = Activity.objects.create(
@@ -204,7 +218,7 @@ class S72DuplicatesTests(TestCase):
         )
         # Custom relation pointing to c2
         ct = CustomTable.objects.create(
-            workspace=self.workspace, name='Assets', singular_name='Asset', object_key='asset'
+            workspace=self.workspace, name='Asset', plural_name='Assets', object_key='asset'
         )
         cf = CustomField.objects.create(
             workspace=self.workspace,
@@ -319,6 +333,7 @@ class S72DuplicatesTests(TestCase):
             password='Password123!',
             workspace=self.workspace,
             role=self.staff_role,
+            email_verified=True,
             email_verified_at=timezone.now(),
         )
         a1 = Account.objects.create(
@@ -404,7 +419,7 @@ class S72DuplicatesTests(TestCase):
         csv_bytes = b'name,email,city\nExisting Co Dup,exist@co.gh,Kumasi\nBrand New Co,new@co.gh,Accra\n'
         upload = SimpleUploadedFile('accounts.csv', csv_bytes, content_type='text/csv')
         resp = self.client.post(
-            f'/api/v1/workspaces/{self.workspace.slug}/records/account/import-csv/',
+            f'/api/v1/workspaces/{self.workspace.slug}/records/account/import/',
             {
                 'file': upload,
                 'mapping': json.dumps({'name': 'name', 'email': 'email', 'city': 'city'}),
