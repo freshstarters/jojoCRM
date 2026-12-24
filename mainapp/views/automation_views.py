@@ -10,6 +10,7 @@ from ..service.automation_service import (
     delete_automation_rule,
     get_automation_detail,
     list_automation_executions,
+    list_automation_target_records,
     list_automations,
     require_automations_switch,
     run_rule_manually,
@@ -62,6 +63,21 @@ def workspace_automation_executions_view(request, slug: str, rule_id: int):
 
     try:
         return JsonResponse(list_automation_executions(workspace, user, rule_id), status=200)
+    except CrmDomainError as exc:
+        return JsonResponse({'error': exc.message}, status=exc.status_code)
+
+
+@require_http_methods(['GET'])
+def workspace_automation_target_records_view(request, slug: str, rule_id: int):
+    user, workspace, error_response = require_workspace_member(request, slug)
+    if error_response is not None:
+        return error_response
+
+    try:
+        return JsonResponse(
+            list_automation_target_records(workspace, user, rule_id),
+            status=200,
+        )
     except CrmDomainError as exc:
         return JsonResponse({'error': exc.message}, status=exc.status_code)
 

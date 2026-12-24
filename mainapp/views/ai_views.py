@@ -9,6 +9,7 @@ from ..service.ai_assist_service import (
     get_ai_assists_overview,
     run_ai_assist,
 )
+from ..service.unattended_agent_service import list_record_agent_runs
 
 
 @require_http_methods(['GET'])
@@ -60,5 +61,19 @@ def workspace_ai_assist_decline_view(request, slug: str, run_id: int):
         return error_response
     try:
         return JsonResponse(decline_ai_assist_run(workspace, user, run_id), status=200)
+    except CrmDomainError as exc:
+        return JsonResponse({'error': exc.message}, status=exc.status_code)
+
+
+@require_http_methods(['GET'])
+def workspace_record_agent_runs_view(request, slug: str, object_key: str, record_id: int):
+    user, workspace, error_response = require_workspace_member(request, slug)
+    if error_response is not None:
+        return error_response
+    try:
+        return JsonResponse(
+            list_record_agent_runs(workspace, user, object_key, record_id),
+            status=200,
+        )
     except CrmDomainError as exc:
         return JsonResponse({'error': exc.message}, status=exc.status_code)

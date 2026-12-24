@@ -36,6 +36,7 @@
   - Rules with private/non-HTTPS URLs may be saved with a non-blocking warning and are **refused at runtime** and logged in `AutomationExecution(status='refused')`.
   - Refuses private, loopback, link-local, multicast, reserved, and unspecified IPv4/IPv6 addresses (including `localhost`, `.local`, `.internal`, and DNS resolutions returning private IPs), connects via `_PinnedHttpsConnection` to prevent DNS rebinding, refuses non-HTTPS schemes and `3xx` redirects, caps timeout (`<= 5.0s`, default `3.0s`), and caps response size at `64 KB`.
 - `run_script`: Executes an S5.2 `CustomTable` script field on the target `CustomRecord`, persisting `self_writes`, `script_meta`, and `AuditLog(actor_kind='script')`.
+- `run_agent`: Executes the S7.3 unattended agent (gated by `unattended_agent`, max one step per automation run, atomic refusal for billing/commercial, roles, scripts, and automations). See [UNATTENDED_AGENT.md](UNATTENDED_AGENT.md).
 
 ## Execution & Refusal History
 

@@ -57,3 +57,5 @@ Added to models, `OBJECT_FIELD_SCHEMAS` (default `editable`, governable as `read
 - `POST /api/v1/workspaces/<slug>/ai/assists/run/`
 - `POST /api/v1/workspaces/<slug>/ai/assists/<run_id>/confirm/`
 - `POST /api/v1/workspaces/<slug>/ai/assists/<run_id>/decline/`
+
+For the unattended agent automation action (`S7.3`), see [UNATTENDED_AGENT.md](UNATTENDED_AGENT.md).

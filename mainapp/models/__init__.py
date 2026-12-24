@@ -1,4 +1,4 @@
-from .ai import AIAssistRun, DuplicateSuggestion
+from .ai import AIAssistRun, DuplicateSuggestion, UnattendedAgentRun
 from .automations import (
     AutomationExecution,
     AutomationRule,
@@ -126,6 +126,7 @@ __all__ = [
     'Tag',
     'Ticket',
     'TicketStatus',
+    'UnattendedAgentRun',
     'User',
     'UserAppearancePreference',
     'UserManager',

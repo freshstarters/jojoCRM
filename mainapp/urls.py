@@ -13,6 +13,7 @@ from .views.ai_views import (
     workspace_ai_assist_decline_view,
     workspace_ai_assist_run_view,
     workspace_ai_assists_view,
+    workspace_record_agent_runs_view,
 )
 from .views.duplicate_views import (
     workspace_duplicate_confirm_view,
@@ -169,6 +170,7 @@ from .views.automation_views import (
     workspace_automation_detail_view,
     workspace_automation_executions_view,
     workspace_automation_run_view,
+    workspace_automation_target_records_view,
     workspace_automations_run_scheduled_view,
     workspace_automations_view,
 )
@@ -867,6 +869,11 @@ urlpatterns = [
         name='workspace_automation_executions',
     ),
     path(
+        'workspaces/<slug:slug>/automations/<int:rule_id>/target-records/',
+        workspace_automation_target_records_view,
+        name='workspace_automation_target_records',
+    ),
+    path(
         'workspaces/<slug:slug>/automations/<int:rule_id>/run/',
         workspace_automation_run_view,
         name='workspace_automation_run',
@@ -903,6 +910,11 @@ urlpatterns = [
         'workspaces/<slug:slug>/ai/assists/<int:run_id>/decline/',
         workspace_ai_assist_decline_view,
         name='workspace_ai_assist_decline',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/<str:object_key>/<int:record_id>/agent-runs/',
+        workspace_record_agent_runs_view,
+        name='workspace_record_agent_runs',
     ),
     path('workspaces/<slug:slug>/duplicates/', workspace_duplicates_view, name='workspace_duplicates'),
     path('workspaces/<slug:slug>/duplicates/scan/', workspace_duplicates_scan_view, name='workspace_duplicates_scan'),

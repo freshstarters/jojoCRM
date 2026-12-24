@@ -200,3 +200,87 @@ class DuplicateSuggestion(models.Model):
             f"DuplicateSuggestion({self.object_key} "
             f"{self.primary_record_id}<->{self.secondary_record_id} [{self.status}])"
         )
+
+
+class UnattendedAgentRun(models.Model):
+    """Persistent record of an unattended agent run executed inside an automation (S7.3)."""
+
+    STATUS_COMPLETED = 'completed'
+    STATUS_REFUSED = 'refused'
+    STATUS_FAILED = 'failed'
+    STATUS_CHOICES = [
+        (STATUS_COMPLETED, 'Completed'),
+        (STATUS_REFUSED, 'Refused'),
+        (STATUS_FAILED, 'Failed'),
+    ]
+
+    workspace = models.ForeignKey(
+        'mainapp.Workspace',
+        on_delete=models.CASCADE,
+        related_name='unattended_agent_runs',
+    )
+    automation_rule = models.ForeignKey(
+        'mainapp.AutomationRule',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='agent_runs',
+    )
+    automation_execution = models.ForeignKey(
+        'mainapp.AutomationExecution',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='agent_runs',
+    )
+    rule_name = models.CharField(max_length=160, blank=True, default='')
+    object_key = models.CharField(max_length=80, blank=True, default='', db_index=True)
+    record_id = models.PositiveBigIntegerField(null=True, blank=True, db_index=True)
+    record_label = models.CharField(max_length=255, blank=True, default='')
+    acted_as_user = models.ForeignKey(
+        'mainapp.User',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='unattended_agent_runs',
+    )
+    acted_as_role_name = models.CharField(max_length=120, blank=True, default='')
+    instruction = models.TextField(blank=True, default='')
+    allowed_objects = models.JSONField(default=list, blank=True)
+    allow_send_email = models.BooleanField(default=False)
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default=STATUS_COMPLETED,
+        db_index=True,
+    )
+    result_summary = models.TextField(blank=True, default='')
+    refusal_reason = models.TextField(blank=True, default='')
+    refusal_category = models.CharField(max_length=40, blank=True, default='')
+    field_changes = models.JSONField(default=list, blank=True)
+    affected_records = models.JSONField(default=list, blank=True)
+    email_sent = models.JSONField(default=dict, blank=True)
+    provider = models.CharField(max_length=40, blank=True, default='')
+    model = models.CharField(max_length=120, blank=True, default='')
+    error_message = models.TextField(blank=True, default='')
+    duration_ms = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+        indexes = [
+            models.Index(
+                fields=['workspace', 'object_key', 'record_id', '-created_at'],
+                name='agent_run_ws_rec_dt_idx',
+            ),
+            models.Index(
+                fields=['workspace', '-created_at'],
+                name='agent_run_ws_dt_idx',
+            ),
+        ]
+
+    def __str__(self):
+        return (
+            f"UnattendedAgentRun({self.object_key}#{self.record_id} "
+            f"[{self.status}] rule={self.rule_name})"
+        )

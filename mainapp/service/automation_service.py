@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from ..catalog import OBJECTS_BY_KEY
 from ..helpers.crm_errors import CrmDomainError
+from ..integrations.ai_provider import get_ai_provider_metadata
 from ..integrations.mailbox_providers import (
     MailboxNotConfiguredError,
     MailboxProviderError,
@@ -78,6 +79,14 @@ from .role_service import (
     user_has_role_switch,
 )
 
+from .unattended_agent_service import (
+    MAX_INSTRUCTION_LENGTH,
+    classify_forbidden_object,
+    detect_forbidden_instruction,
+    execute_unattended_agent_action,
+    get_agent_allowed_objects_metadata,
+)
+
 MAX_AUTOMATION_DEPTH = 1
 MAX_ACTIONS_PER_BRANCH = 10
 MAX_CONDITIONS = 20
@@ -128,6 +137,7 @@ ALLOWED_ACTION_TYPES = frozenset(
         'in_app_notification',
         'webhook',
         'run_script',
+        'run_agent',
     }
 )
 
@@ -184,6 +194,29 @@ def require_automations_switch(user, workspace) -> None:
             'Your role does not have the Automations switch enabled.',
             status_code=403,
         )
+
+
+def require_unattended_agent_switch(user, workspace) -> None:
+    if not user_has_role_switch(user, workspace, 'unattended_agent'):
+        raise CrmDomainError(
+            'Your role does not have the Unattended agent switch enabled.',
+            status_code=403,
+        )
+
+
+def _actions_contain_agent_step(actions) -> bool:
+    if not isinstance(actions, list):
+        return False
+    return any(
+        isinstance(a, dict) and str(a.get('type') or '').strip().lower() == 'run_agent'
+        for a in actions
+    )
+
+
+def _rule_contains_agent_action(rule: AutomationRule) -> bool:
+    return _actions_contain_agent_step(rule.if_actions) or _actions_contain_agent_step(
+        rule.else_actions
+    )
 
 
 def _contains_forbidden_keys(obj) -> str | None:
@@ -279,6 +312,7 @@ def _validate_branch_actions(
 
     cleaned: list[dict] = []
     script_count = 0
+    agent_count = 0
 
     for idx, action in enumerate(raw_actions):
         if not isinstance(action, dict):
@@ -459,6 +493,64 @@ def _validate_branch_actions(
                     },
                 }
             )
+        elif action_type == 'run_agent':
+            agent_count += 1
+            if agent_count > 1:
+                warnings.append(
+                    f'{branch_name} branch has multiple unattended agent steps: only the first agent step runs per automation run.'
+                )
+            instruction = str(config.get('instruction') or '').strip()
+            if not instruction:
+                raise CrmDomainError(
+                    'run_agent action requires an instruction.',
+                    status_code=400,
+                )
+            if len(instruction) > MAX_INSTRUCTION_LENGTH:
+                raise CrmDomainError(
+                    f'run_agent instruction cannot exceed {MAX_INSTRUCTION_LENGTH} characters.',
+                    status_code=400,
+                )
+            raw_allowed = config.get('allowed_objects')
+            if not isinstance(raw_allowed, list):
+                raw_allowed = []
+            allowed_objects: list[str] = []
+            for obj in raw_allowed:
+                obj_key = str(obj or '').strip()
+                if not obj_key:
+                    continue
+                forb_cat = classify_forbidden_object(obj_key)
+                if forb_cat:
+                    warnings.append(
+                        f'{branch_name} agent step lists restricted {forb_cat} object "{obj_key}" and will be refused at runtime.'
+                    )
+                    allowed_objects.append(obj_key)
+                else:
+                    _validate_object_key(workspace, obj_key)
+                    if obj_key not in allowed_objects:
+                        allowed_objects.append(obj_key)
+            allow_send_email = bool(config.get('allow_send_email', False))
+            email_sender_mode = str(config.get('email_sender_mode') or 'connected_mailbox').strip()
+            if email_sender_mode not in ('connected_mailbox', 'transactional'):
+                raise CrmDomainError(
+                    'run_agent email_sender_mode must be "connected_mailbox" or "transactional".',
+                    status_code=400,
+                )
+            intent_cat, _ = detect_forbidden_instruction(instruction)
+            if intent_cat:
+                warnings.append(
+                    f'{branch_name} agent instruction appears to target a restricted area ({intent_cat}) and will be refused at runtime.'
+                )
+            cleaned.append(
+                {
+                    'type': 'run_agent',
+                    'config': {
+                        'instruction': instruction,
+                        'allowed_objects': allowed_objects,
+                        'allow_send_email': allow_send_email,
+                        'email_sender_mode': email_sender_mode,
+                    },
+                }
+            )
 
     return cleaned
 
@@ -533,6 +625,7 @@ def serialize_automation_rule(rule: AutomationRule) -> dict:
         'conditions': rule.conditions or [],
         'if_actions': rule.if_actions or [],
         'else_actions': rule.else_actions or [],
+        'has_agent_action': _rule_contains_agent_action(rule),
         'visibility': rule.visibility,
         'shared_role_id': rule.shared_role_id,
         'shared_role_name': rule.shared_role.name if rule.shared_role else None,
@@ -652,6 +745,9 @@ def get_automation_metadata(workspace, user) -> dict:
 
     return {
         'can_manage': user_has_role_switch(user, workspace, 'automations'),
+        'can_manage_unattended_agent': user_has_role_switch(user, workspace, 'unattended_agent'),
+        'ai_configured': bool(get_ai_provider_metadata().get('configured')),
+        'agent_allowed_objects': get_agent_allowed_objects_metadata(workspace, user),
         'is_owner': is_workspace_owner(user, workspace),
         'inventory_enabled': inventory_enabled,
         'objects': objects,
@@ -822,6 +918,10 @@ def create_automation_rule(workspace, user, payload: dict) -> dict:
     require_automations_switch(user, workspace)
     if not isinstance(payload, dict):
         raise CrmDomainError('Request payload must be a JSON object.', status_code=400)
+    if _actions_contain_agent_step(payload.get('if_actions')) or _actions_contain_agent_step(
+        payload.get('else_actions')
+    ):
+        require_unattended_agent_switch(user, workspace)
     cleaned = _validate_and_prepare_rule_fields(workspace, user, payload)
     warnings = cleaned.pop('warnings')
 
@@ -858,6 +958,12 @@ def update_automation_rule(workspace, user, rule_id: int, payload: dict) -> dict
     if rule is None or not user_can_see_record(user, workspace, rule):
         raise CrmDomainError('Automation rule not found.', status_code=404)
 
+    incoming_has_agent = _actions_contain_agent_step(payload.get('if_actions')) or _actions_contain_agent_step(
+        payload.get('else_actions')
+    )
+    if _rule_contains_agent_action(rule) or incoming_has_agent:
+        require_unattended_agent_switch(user, workspace)
+
     cleaned = _validate_and_prepare_rule_fields(workspace, user, payload, existing=rule)
     warnings = cleaned.pop('warnings')
     prev_name = rule.name
@@ -890,6 +996,8 @@ def delete_automation_rule(workspace, user, rule_id: int) -> dict:
     rule = AutomationRule.objects.filter(id=rule_id, workspace=workspace).first()
     if rule is None or not user_can_see_record(user, workspace, rule):
         raise CrmDomainError('Automation rule not found.', status_code=404)
+    if _rule_contains_agent_action(rule):
+        require_unattended_agent_switch(user, workspace)
     rule_name = rule.name
     with transaction.atomic():
         record_audit_event(
@@ -1508,6 +1616,20 @@ def _execute_action(
                 'duration_ms': int((time.monotonic() - start) * 1000),
             }
 
+        if action_type == 'run_agent':
+            rendered_instruction = str(
+                _render_template(config.get('instruction') or '', **ctx)
+            ).strip()
+            return execute_unattended_agent_action(
+                rule=rule,
+                config=config,
+                acting_user=acting_user,
+                record=record,
+                object_key=object_key,
+                execution=execution,
+                rendered_instruction=rendered_instruction,
+            )
+
         raise CrmDomainError(f'Unsupported action type "{action_type}".', status_code=400)
 
     except WebhookRefusedError as exc:
@@ -1617,14 +1739,29 @@ def execute_automation_rule(
 
     action_results: list[dict] = []
     errors: list[str] = []
+    agent_refusals: list[str] = []
     has_refusal = False
     has_failure = False
     has_success = False
+    agent_step_consumed = False
 
     prev_depth = _get_depth()
     _set_depth(prev_depth + 1)
     try:
         for idx, action in enumerate(actions):
+            if str(action.get('type') or '').strip().lower() == 'run_agent' and agent_step_consumed:
+                res = {
+                    'action_type': 'run_agent',
+                    'status': 'skipped',
+                    'summary': 'Skipped: only one unattended agent step may run per automation run.',
+                    'error': '',
+                    'duration_ms': 0,
+                    'index': idx,
+                }
+                action_results.append(res)
+                continue
+            if str(action.get('type') or '').strip().lower() == 'run_agent':
+                agent_step_consumed = True
             res = _execute_action(
                 rule,
                 action,
@@ -1639,10 +1776,14 @@ def execute_automation_rule(
                 has_refusal = True
                 if res.get('error'):
                     errors.append(res['error'])
+                if res.get('refusal_reason'):
+                    agent_refusals.append(res['refusal_reason'])
             elif res['status'] == 'failed':
                 has_failure = True
                 if res.get('error'):
                     errors.append(res['error'])
+            elif res['status'] == 'skipped':
+                continue
             else:
                 has_success = True
     finally:
@@ -1662,8 +1803,9 @@ def execute_automation_rule(
     ex.status = final_status
     ex.action_results = action_results
     ex.error_message = ' | '.join(errors)[:2000]
+    ex.agent_refusal = ' | '.join(agent_refusals)[:2000]
     ex.duration_ms = int((time.monotonic() - start) * 1000)
-    ex.save(update_fields=['status', 'action_results', 'error_message', 'duration_ms'])
+    ex.save(update_fields=['status', 'action_results', 'error_message', 'agent_refusal', 'duration_ms'])
 
     AutomationRule.objects.filter(pk=rule.pk).update(
         last_run_at=now,
@@ -1878,6 +2020,47 @@ def run_scheduled_automations(
     }
 
 
+def list_automation_target_records(workspace: Workspace, user, rule_id: int, limit: int = 40) -> dict:
+    """Return recent visible records matching a rule's trigger_object_key for manual 'Run once'."""
+    rule = AutomationRule.objects.filter(id=rule_id, workspace=workspace).first()
+    if rule is None or not user_can_see_record(user, workspace, rule):
+        raise CrmDomainError('Automation rule not found.', status_code=404)
+
+    obj_key = (rule.trigger_object_key or '').strip()
+    if not obj_key:
+        return {'object_key': '', 'records': []}
+
+    records_out: list[dict] = []
+    if obj_key in STARTER_MODEL_BY_KEY:
+        if user_has_object_right(user, workspace, obj_key, 'read'):
+            vis_q = build_record_visibility_q(user, workspace)
+            qs = STARTER_MODEL_BY_KEY[obj_key].objects.filter(vis_q, workspace=workspace).order_by('-id')[:limit]
+            for rec in qs:
+                records_out.append({
+                    'id': rec.id,
+                    'label': _get_record_display_label(rec, obj_key),
+                })
+    elif obj_key == 'inventory_stock':
+        qs = InventoryStock.objects.select_related('product', 'warehouse').filter(workspace=workspace).order_by('-id')[:limit]
+        for rec in qs:
+            records_out.append({
+                'id': rec.id,
+                'label': _get_record_display_label(rec, obj_key),
+            })
+    else:
+        table = CustomTable.objects.filter(workspace=workspace, object_key=obj_key).first()
+        if table and user_has_object_right(user, workspace, obj_key, 'read'):
+            vis_q = build_record_visibility_q(user, workspace)
+            qs = CustomRecord.objects.filter(vis_q, workspace=workspace, table=table).order_by('-id')[:limit]
+            for rec in qs:
+                records_out.append({
+                    'id': rec.id,
+                    'label': _get_record_display_label(rec, obj_key),
+                })
+
+    return {'object_key': obj_key, 'records': records_out}
+
+
 def run_rule_manually(workspace: Workspace, user, rule_id: int, payload: dict | None = None) -> dict:
     require_automations_switch(user, workspace)
     rule = AutomationRule.objects.select_related(
@@ -1885,6 +2068,8 @@ def run_rule_manually(workspace: Workspace, user, rule_id: int, payload: dict | 
     ).filter(id=rule_id, workspace=workspace).first()
     if rule is None or not user_can_see_record(user, workspace, rule):
         raise CrmDomainError('Automation rule not found.', status_code=404)
+    if _rule_contains_agent_action(rule):
+        require_unattended_agent_switch(user, workspace)
     if not rule.is_active:
         raise CrmDomainError('Switched-off rules cannot be run.', status_code=400)
 

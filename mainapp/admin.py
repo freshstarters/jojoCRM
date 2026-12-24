@@ -37,6 +37,7 @@ from .models import (
     Tag,
     Ticket,
     TicketStatus,
+    UnattendedAgentRun,
     User,
     Visit,
     Warehouse,
@@ -98,6 +99,7 @@ admin.site.register(WorkspacePack)
 admin.site.register(WorkspaceTable)
 admin.site.register(AIAssistRun)
 admin.site.register(DuplicateSuggestion)
+admin.site.register(UnattendedAgentRun)
 admin.site.register(Role)
 admin.site.register(User)
 admin.site.register(ExternalIdentity)
