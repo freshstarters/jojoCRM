@@ -658,6 +658,29 @@ The reviewer confirms:
 - The Settings tab bar stays on one line and displays left/right SVG scroll arrows when tabs overflow, auto-scrolling after hovering an arrow for 2 seconds and stopping on mouse leave.
 - The Home Dashboard no longer renders the redundant "Workspace Modules" footer bar.
 
+### S7.7 Complete remaining catalog pack objects
+
+Completes starter pack parity across all 20 business types (acceptance 1, 2, and 3).
+
+Implements full Django models, migrations, S2.4 permissions/sharing, CRUD/list/inspector APIs, Global Search, CSV import/export, saved views, bulk actions, tags, files, activities, automations, AI assists, demo QA seed records, and wired React panes for the remaining 10 catalog objects (`supplier`, `purchase`, `shipment`, `vehicle`, `property`, `booking`, `program`, `enrollment`, `membership`, and `asset`) so all 20 business-type workspaces render zero `#pane-directory-preview` placeholders.
+
+The reviewer confirms:
+
+- Every enabled starter tab across all 20 business types (including `Education`: `Programs`, `Enrollments`, `Memberships`) opens a live API-backed list and inspector pane with zero directory-preview placeholders.
+- Each of the 10 new objects respects S2.4 object/field/sharing permissions, appears in Global Search, and supports create/read/update/delete, tags, files, activities, and CSV export.
+
+### S7.8 Jojo right-sidebar conversational chat drawer
+
+Enhances the on-demand workspace AI assistant experience (acceptance 11).
+
+Replaces the cramped centered `AiWorkspaceModal` with a right-sidebar frosted `<Drawer>` chat interface supporting multi-turn conversational message bubbles, follow-up turns grounded in prior visible context, quick-prompt chips, and inline confirmation cards for mutating or sending assists. Continues to strictly prohibit autonomous edits or sends outside automations.
+
+The reviewer confirms:
+
+- Clicking **Jojo** in the topbar opens a right-sidebar frosted drawer with a multi-turn conversation thread and quick-prompt chips.
+- Follow-up questions retain prior conversation context while continuing to enforce S2.4 object, field, and sharing permissions.
+- Every record edit or message draft still presents an explicit **Confirm** / **Decline** card before executing.
+
 ## Sprint 8 — Billing, privacy, and production
 
 Unlocks acceptance 13 and 14. With every earlier acceptance item still passing, this is full release acceptance.
@@ -705,7 +728,7 @@ The reviewer confirms:
 
 Serves the release as a whole.
 
-The API and the web app are fit to run the acceptance list on the production host. Secrets stay in configuration. Card numbers are not in the application database. Production caching (`S2.7` `CACHES` backend, HTTP cache headers, and tenant-isolated invalidation) is verified under production settings, short-lived workspace-scoped client-side caching and in-flight deduplication cover CRM table lists and `/sms-wallet/` (invalidating automatically on mutations and manual refresh), and the web app surfaces a non-blocking offline/reconnecting status banner that automatically resyncs active lookups and permissions once connectivity returns. Saving notification/reminder preferences in `Settings -> Notifications` immediately refreshes the topbar Notification Center. Signed-in users can view their own active sessions and sign out all other devices from Settings. A carried-forward story from an earlier sprint is closed here if it was still open, and the fourteen acceptance items are walked through once on that host.
+The API and the web app are fit to run the acceptance list on the production host. Secrets stay in configuration. Card numbers are not in the application database. Production caching (`S2.7` `CACHES` backend, Redis caching on `list_crm_records`, HTTP cache headers, and tenant-isolated invalidation) and persistent PostgreSQL connection pooling (`CONN_MAX_AGE`, `CONN_HEALTH_CHECKS`) are verified under production settings; workspace-scoped client-side caching (2–5 minute TTLs with stale-while-revalidate, immediate write invalidation, and manual refresh) and in-flight deduplication cover CRM table lists, saved views, tags, lookups, and `/sms-wallet/` alongside sidebar hover/idle chunk and data preloading; and the web app surfaces a non-blocking offline/reconnecting status banner that automatically resyncs active lookups and permissions once connectivity returns. Saving notification/reminder preferences in `Settings -> Notifications` immediately refreshes the topbar Notification Center, and Notification Center reminders support per-user persisted auto-acknowledgement on open, explicit **Dismiss**, and **Snooze** (1 day / 3 days), resurfacing if the underlying record's due date changes. Signed-in users can view their own active sessions and sign out all other devices from Settings. A carried-forward story from an earlier sprint is closed here if it was still open, and the fourteen acceptance items are walked through once on that host.
 
 The reviewer confirms:
 

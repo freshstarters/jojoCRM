@@ -73,6 +73,8 @@ The Owner can later turn on more packs from the same catalog. Tables that alread
 
 A pack may label Contact on screen as Patient, Student or Guardian, or Donor or Member. The stored object is still Contact. Deal, stock, campaigns, subscriptions, and the AI assists tied to an object appear only when that object is on. Roles, scripts, automations, layouts, theme, billing, and SMS stay on for every type.
 
+Every workspace type exposes full record list, inspector, and API support for every starter catalog object enabled in its pack—with zero directory-preview placeholder screens across all 20 business types (including `Supplier`, `Purchase`, `Shipment`, `Vehicle`, `Property`, `Booking`, `Program`, `Enrollment`, `Membership`, and `Asset`).
+
 ### Core
 
 Every workspace has:
@@ -257,7 +259,7 @@ An automation is a rule. The role that has the automations switch may edit it.
 - Branches are if / else.
 - Actions: create record, update record, send email, in-app notification, or webhook.
 
-Automations have no loops and no custom code steps. Automations also support tenant-created `CustomTable` records (triggers, conditions, and `create`/`update` record actions) within the automation role's permissions. A script action is the one script call allowed per branch, under the script rules above. Webhook actions enforce the same outbound network protections as scripts: private, loopback, and link-local IP addresses are refused, and HTTP timeouts and response sizes are capped. In-app notifications created by automations appear in a topbar notification center where users can read and dismiss them, alongside persistent mailbox `needs_reconnect` alerts and configurable per-user reminders (with selectable lead-time windows) for assigned overdue tasks, upcoming appointments, Visits flagged with pending follow-ups, expiring Contracts, Policies approaching renewal, and due Customer subscriptions. Each automation rule records an execution and refusal history showing trigger timestamps, matched branch, action outcomes, webhook or script errors, and stored AI agent refusals.
+Automations have no loops and no custom code steps. Automations also support tenant-created `CustomTable` records (triggers, conditions, and `create`/`update` record actions) within the automation role's permissions. A script action is the one script call allowed per branch, under the script rules above. Webhook actions enforce the same outbound network protections as scripts: private, loopback, and link-local IP addresses are refused, and HTTP timeouts and response sizes are capped. In-app notifications created by automations appear in a topbar notification center where users can read and dismiss them, alongside persistent mailbox `needs_reconnect` alerts and configurable per-user reminders (with selectable lead-time windows, auto-acknowledgement on open, dismiss, and snooze persisted per user) for assigned overdue tasks, upcoming appointments, Visits flagged with pending follow-ups, expiring Contracts, Policies approaching renewal, and due Customer subscriptions. Each automation rule records an execution and refusal history showing trigger timestamps, matched branch, action outcomes, webhook or script errors, and stored AI agent refusals.
 
 ### Layouts
 
@@ -280,7 +282,7 @@ Every workspace user can customize personal appearance tokens (light or dark, ~2
 
 ## AI
 
-On-demand assists honor the current user's object, field, and sharing rights. An assist tied to an object appears only when that object is on. A person confirms any on-demand assist that sends a message or edits a record, except the exact-match merge below.
+On-demand assists honor the current user's object, field, and sharing rights. An assist tied to an object appears only when that object is on. A person confirms any on-demand assist that sends a message or edits a record, except the exact-match merge below. The workspace **Jojo** assistant opens as a right-sidebar frosted conversational chat drawer supporting multi-turn Q&A, quick-prompt chips, and inline confirmation cards while never acting autonomously outside an automation.
 
 The on-demand assists are:
 
@@ -333,7 +335,7 @@ Before signing in, prospective tenants can browse a public marketing and informa
 
 ## Performance and caching
 
-Frequently accessed static catalog payloads and workspace metadata (starter business-type catalog, workspace catalog summaries, table record counts, and CRM lookup options) use configured server-side caching and HTTP cache headers (`ETag` / `Cache-Control`) with strict workspace-keyed isolation and immediate invalidation whenever packs, tables, roles, members, or CRM records change. The web app deduplicates in-flight session/catalog/table requests, caches short-lived lookup, SMS wallet, and CRM table list responses in memory with immediate write invalidation and manual refresh (without leaking state across workspaces or sessions), and displays a non-blocking offline/reconnecting status banner with automatic state resync when connectivity returns.
+Frequently accessed static catalog payloads, CRM list queries, and workspace metadata (starter business-type catalog, workspace catalog summaries, table record counts, and CRM lookup options) use persistent database connection pooling, configured server-side Redis caching, and HTTP cache headers (`ETag` / `Cache-Control`) with strict workspace-keyed isolation and immediate invalidation whenever packs, tables, roles, members, or CRM records change. The web app deduplicates in-flight session/catalog/table requests, caches lookup, SMS wallet, saved-view, tag, and CRM table list responses in memory with longer-lived TTLs (2–5 minutes), stale-while-revalidate refresh, immediate write invalidation, and manual refresh (without leaking state across workspaces or sessions), preloads sidebar pane chunks and data on hover/idle, and displays a non-blocking offline/reconnecting status banner with automatic state resync when connectivity returns.
 
 ## Acceptance
 
