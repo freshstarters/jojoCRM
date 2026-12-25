@@ -78,6 +78,8 @@ WSGI_APPLICATION = 'jojoCRM.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
+RUNNING_TESTS = (len(sys.argv) > 1 and sys.argv[1] == 'test') or ('pytest' in sys.modules)
+
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
@@ -86,6 +88,8 @@ DATABASES = {
         'PASSWORD': decouple.config('DB_PASSWORD'),
         'HOST': decouple.config('DB_HOST'),
         # 'PORT': decouple.config('DB_PORT'),
+        'CONN_MAX_AGE': 0 if RUNNING_TESTS else decouple.config('DB_CONN_MAX_AGE', default=60, cast=int),
+        'CONN_HEALTH_CHECKS': not RUNNING_TESTS,
     }
 }
 
@@ -450,7 +454,6 @@ def build_cache_settings(
     return {'default': config}
 
 
-RUNNING_TESTS = (len(sys.argv) > 1 and sys.argv[1] == 'test') or ('pytest' in sys.modules)
 REDIS_URL = _clean_env_str(decouple.config('REDIS_URL', default=''))
 CACHE_BACKEND = _clean_env_str(decouple.config('CACHE_BACKEND', default=''))
 CACHE_LOCATION = _clean_env_str(decouple.config('CACHE_LOCATION', default=''))

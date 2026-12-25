@@ -9,6 +9,7 @@ from django.core.mail import send_mail
 from django.core.validators import validate_email
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
+from django.db.models import F
 from django.utils import timezone
 
 from ..catalog import OBJECTS_BY_KEY
@@ -596,6 +597,11 @@ def _resolve_rule_sharing_and_run_as(workspace, user, payload: dict, *, existing
             run_as_is_owner = False
             run_as_role = resolve_effective_user_role(user, workspace)
     else:
+        if existing.run_as_is_owner and not owner_is_user:
+            raise CrmDomainError(
+                'Only the workspace Owner can edit an Owner-executed automation rule.',
+                status_code=403,
+            )
         if owner_is_user and ('run_as_is_owner' in payload or 'run_as_role_id' in payload):
             run_as_is_owner = bool(payload.get('run_as_is_owner', existing.run_as_is_owner))
             if run_as_is_owner:
@@ -1068,10 +1074,11 @@ def _resolve_acting_user(rule: AutomationRule) -> tuple[User | None, str]:
 def _get_record_field_value(record, object_key: str, field_key: str, *, acting_user=None, workspace=None):
     if record is None:
         return None
-    if acting_user is not None and workspace is not None and object_key in STARTER_MODEL_BY_KEY:
-        rights = get_user_field_rights(acting_user, workspace, object_key)
-        if rights.get(field_key) == FIELD_RIGHT_HIDDEN:
-            return None
+    if acting_user is not None and workspace is not None and object_key:
+        if object_key in STARTER_MODEL_BY_KEY or str(object_key).startswith('custom_'):
+            rights = get_user_field_rights(acting_user, workspace, object_key)
+            if rights.get(field_key) == FIELD_RIGHT_HIDDEN:
+                return None
 
     if isinstance(record, CustomRecord):
         if field_key == 'id':
@@ -1104,7 +1111,15 @@ def _get_record_display_label(record, object_key: str) -> str:
     return get_record_label(record, object_key)
 
 
-def _render_template(raw_val, *, record=None, object_key: str = '', workspace=None, trigger_type: str = ''):
+def _render_template(
+    raw_val,
+    *,
+    record=None,
+    object_key: str = '',
+    workspace=None,
+    trigger_type: str = '',
+    acting_user=None,
+):
     if not isinstance(raw_val, str):
         return raw_val
 
@@ -1120,7 +1135,13 @@ def _render_template(raw_val, *, record=None, object_key: str = '', workspace=No
             return _get_record_display_label(record, object_key)
         if path.startswith('record.') and record is not None:
             field_name = path[len('record.'):]
-            val = _get_record_field_value(record, object_key, field_name)
+            val = _get_record_field_value(
+                record,
+                object_key,
+                field_name,
+                acting_user=acting_user,
+                workspace=workspace,
+            )
             return '' if val is None else str(val)
         return match.group(0)
 
@@ -1235,6 +1256,7 @@ def _execute_action(
         'object_key': object_key,
         'workspace': rule.workspace,
         'trigger_type': rule.trigger_type,
+        'acting_user': acting_user,
     }
 
     try:
@@ -1551,6 +1573,16 @@ def _execute_action(
                     f'Automation role lacks read access to "{table.object_key}".',
                     status_code=403,
                 )
+            if not user_can_see_record(acting_user, rule.workspace, target_rec):
+                raise CrmDomainError(
+                    f'Automation role cannot see target record #{target_rec.id}.',
+                    status_code=403,
+                )
+            if not user_has_object_right(acting_user, rule.workspace, table.object_key, 'update'):
+                raise CrmDomainError(
+                    f'Automation role lacks update access to "{table.object_key}".',
+                    status_code=403,
+                )
 
             fields = list(table.fields.all().order_by('position', 'id'))
             result = evaluate_script_expression(
@@ -1689,7 +1721,7 @@ def execute_automation_rule(
         AutomationRule.objects.filter(pk=rule.pk).update(
             last_run_at=now,
             last_run_status=ex.status,
-            run_count=rule.run_count + 1,
+            run_count=F('run_count') + 1,
         )
         return ex
 
@@ -1716,7 +1748,7 @@ def execute_automation_rule(
             AutomationRule.objects.filter(pk=rule.pk).update(
                 last_run_at=now,
                 last_run_status=ex.status,
-                run_count=rule.run_count + 1,
+                run_count=F('run_count') + 1,
             )
             return ex
 
@@ -1810,7 +1842,7 @@ def execute_automation_rule(
     AutomationRule.objects.filter(pk=rule.pk).update(
         last_run_at=now,
         last_run_status=final_status,
-        run_count=rule.run_count + 1,
+        run_count=F('run_count') + 1,
     )
     invalidate_workspace_cache(rule.workspace_id)
     return ex
@@ -2091,17 +2123,19 @@ def run_rule_manually(workspace: Workspace, user, rule_id: int, payload: dict | 
             table = CustomTable.objects.filter(workspace=workspace, object_key=obj_key).first()
             if table:
                 record = CustomRecord.objects.filter(id=rec_id, workspace=workspace, table=table).first()
-        if record is None:
+        if record is None or not user_can_see_record(user, workspace, record):
             raise CrmDomainError('Target record not found.', status_code=404)
     elif obj_key and rule.trigger_type != AutomationRule.TRIGGER_DAILY_SCHEDULE:
         if obj_key in STARTER_MODEL_BY_KEY:
-            record = STARTER_MODEL_BY_KEY[obj_key].objects.filter(workspace=workspace).order_by('-id').first()
+            qs = STARTER_MODEL_BY_KEY[obj_key].objects.filter(workspace=workspace).order_by('-id')
+            record = next((r for r in qs[:25] if user_can_see_record(user, workspace, r)), None)
         elif obj_key == 'inventory_stock':
             record = InventoryStock.objects.filter(workspace=workspace).order_by('-id').first()
         else:
             table = CustomTable.objects.filter(workspace=workspace, object_key=obj_key).first()
             if table:
-                record = CustomRecord.objects.filter(workspace=workspace, table=table).order_by('-id').first()
+                qs = CustomRecord.objects.filter(workspace=workspace, table=table).order_by('-id')
+                record = next((r for r in qs[:25] if user_can_see_record(user, workspace, r)), None)
 
     execution = execute_automation_rule(rule, record=record, object_key=obj_key)
     return {'execution': serialize_automation_execution(execution)}

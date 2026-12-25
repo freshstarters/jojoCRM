@@ -1457,7 +1457,7 @@ def _handle_inbound_sms_reply(merged: dict, inbound_text: str) -> dict:
 
     ext_id = _extract_first_str(merged, 'provider_message_id', 'message_id', 'sms_id', 'id')[:255]
     digits = ''.join(ch for ch in from_phone if ch.isdigit())
-    suffix_hint = digits[-4:] if len(digits) >= 4 else ''
+    suffix_hint = digits[-2:] if len(digits) >= 4 else ''
     received_at = timezone.now()
     total_logged = 0
 

@@ -391,17 +391,24 @@ def _compute_reminders(user, workspace, pref: UserNotificationPreference, *, now
                     if contract_rights.get('title') == FIELD_RIGHT_HIDDEN
                     else contract.title
                 )
-                target_date = (
-                    (None if end_hidden else contract.end_date)
-                    or (None if renewal_hidden else contract.renewal_date)
-                )
+                visible_end = None if end_hidden else contract.end_date
+                visible_renewal = None if renewal_hidden else contract.renewal_date
+                if visible_renewal and today <= visible_renewal <= end_horizon:
+                    target_date = visible_renewal
+                    subtitle = f'Renews {target_date.isoformat()}'
+                elif visible_end and today <= visible_end <= end_horizon:
+                    target_date = visible_end
+                    subtitle = f'Ends {target_date.isoformat()}'
+                else:
+                    target_date = visible_end or visible_renewal
+                    subtitle = f'Due {target_date.isoformat()}' if target_date else 'Expiring soon'
                 reminders.append(
                     {
                         'id': f'expiring-contract-{contract.id}',
                         'category': 'expiring_contract',
                         'category_label': 'Expiring contract',
                         'title': title,
-                        'subtitle': f'Ends {target_date.isoformat()}' if target_date else 'Expiring soon',
+                        'subtitle': subtitle,
                         'due_date': target_date.isoformat() if target_date else None,
                         'object_type': 'contract',
                         'object_id': contract.id,

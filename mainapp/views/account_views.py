@@ -150,6 +150,10 @@ def account_avatar_view(request):
         uploaded = request.FILES.get('avatar') or request.FILES.get('file')
         if uploaded is None:
             return JsonResponse({'error': 'Avatar image file is required.'}, status=400)
+        from ..service.theme_service import MAX_LOGO_SIZE_BYTES
+
+        if getattr(uploaded, 'size', 0) and uploaded.size > MAX_LOGO_SIZE_BYTES:
+            return JsonResponse({'error': 'Avatar image must be 2 MB or smaller.'}, status=400)
         return JsonResponse(upload_user_avatar(user, data=uploaded.read()), status=200)
     except CrmDomainError as exc:
         return JsonResponse({'error': exc.message}, status=exc.status_code)

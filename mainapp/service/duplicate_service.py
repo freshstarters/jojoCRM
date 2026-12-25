@@ -32,6 +32,7 @@ from ..models import (
     RecordTag,
     SmsMessage,
     Ticket,
+    UnattendedAgentRun,
     Visit,
     WorkspaceRecordBase,
 )
@@ -383,6 +384,7 @@ def _repoint_all_relations(workspace, object_key: str, duplicate_id: int, surviv
             ('tickets', Ticket, 'contact_id'),
             ('contracts', Contract, 'contact_id'),
             ('policies', Policy, 'contact_id'),
+            ('invoices', Invoice, 'contact_id'),
         ):
             updated = model_cls.objects.filter(
                 workspace=workspace, **{field_name: duplicate_id}
@@ -437,6 +439,14 @@ def _repoint_all_relations(workspace, object_key: str, duplicate_id: int, surviv
     ).update(record_id=survivor_id)
     if ai_moved:
         counts['ai_assists'] = ai_moved
+
+    agent_moved = UnattendedAgentRun.objects.filter(
+        workspace=workspace,
+        object_key=object_key,
+        record_id=duplicate_id,
+    ).update(record_id=survivor_id)
+    if agent_moved:
+        counts['agent_runs'] = agent_moved
 
     return counts
 
@@ -726,6 +736,8 @@ def merge_incoming_into_survivors(
             for r in model_cls.objects.select_for_update().filter(workspace=workspace, id__in=all_ids)
         }
         locked_ordered = [locked_map[rid] for rid in all_ids if rid in locked_map]
+        if not locked_ordered:
+            raise CrmDomainError('Matched duplicate records no longer exist.', status_code=409)
         survivor = locked_ordered[0]
         extra_dups = locked_ordered[1:]
 
@@ -1106,7 +1118,11 @@ def list_duplicate_suggestions(
     for sug in base_qs:
         rec_a = records_by_key_id.get((sug.object_key, sug.primary_record_id))
         rec_b = records_by_key_id.get((sug.object_key, sug.secondary_record_id))
-        if sug.status != DuplicateSuggestion.STATUS_MERGED and (rec_a is None or rec_b is None):
+        if sug.status == DuplicateSuggestion.STATUS_MERGED:
+            survivor_rec = records_by_key_id.get((sug.object_key, sug.merged_into_record_id))
+            if survivor_rec is None:
+                continue
+        elif rec_a is None or rec_b is None:
             continue
         if sug.status in counts:
             counts[sug.status] += 1

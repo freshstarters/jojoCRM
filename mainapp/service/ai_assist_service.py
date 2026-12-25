@@ -1588,7 +1588,7 @@ def _run_paste_to_record(workspace, user, payload, enabled_keys) -> tuple[str, d
     requested_object = str(payload.get('object_key') or '').strip()
     record_id = int(payload.get('record_id') or 0) or None
 
-    if mode == 'update' and not requested_object:
+    if mode == 'update' and (not requested_object or requested_object == 'auto'):
         raise CrmDomainError('Select a target object when updating an existing record.', status_code=400)
     if mode == 'update' and not record_id:
         raise CrmDomainError('Select the existing record to update.', status_code=400)
@@ -1762,7 +1762,7 @@ def run_ai_assist(workspace: Workspace, user, payload: dict[str, Any]) -> dict[s
 
 
 def _get_caller_pending_run(workspace: Workspace, user, run_id: int) -> AIAssistRun:
-    run = AIAssistRun.objects.filter(workspace=workspace, user=user, id=run_id).first()
+    run = AIAssistRun.objects.select_for_update().filter(workspace=workspace, user=user, id=run_id).first()
     if run is None:
         raise CrmDomainError('AI assist run not found.', status_code=404)
     if run.status != AIAssistRun.STATUS_PENDING_CONFIRMATION:
@@ -1772,8 +1772,12 @@ def _get_caller_pending_run(workspace: Workspace, user, run_id: int) -> AIAssist
 
 def confirm_ai_assist_run(workspace: Workspace, user, run_id: int, overrides: dict[str, Any] | None = None) -> dict[str, Any]:
     """Execute a pending Jojo assist proposal only after explicit user confirmation."""
-    run = _get_caller_pending_run(workspace, user, run_id)
-    proposed = run.proposed_action or {}
+    from django.db import transaction
+
+    with transaction.atomic():
+        run = _get_caller_pending_run(workspace, user, run_id)
+        # Re-read proposed action while row lock is held to prevent duplicate confirm races.
+        proposed = dict(run.proposed_action or {})
     kind = str(proposed.get('kind') or '').strip()
     ov = overrides or {}
     execution_result: dict[str, Any] = {}

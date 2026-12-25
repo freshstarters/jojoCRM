@@ -391,6 +391,12 @@ def send_record_whatsapp(
         record_id,
     )
 
+    from .role_service import FIELD_RIGHT_HIDDEN, get_user_field_rights
+
+    target_rights = get_user_field_rights(user, workspace, target_type)
+    if target_rights.get('phone') == FIELD_RIGHT_HIDDEN:
+        raise CrmDomainError('Your role does not have access to this record phone number.', status_code=403)
+
     normalized_to = normalize_phone_number(getattr(target_record, 'phone', ''))
     if not normalized_to:
         raise CrmDomainError(
@@ -469,18 +475,7 @@ def send_record_whatsapp(
             raise CrmDomainError('Audio file exceeds the maximum allowed size of 100 MB.', status_code=400)
         filename = getattr(uploaded_audio, 'name', '') or 'voice-note.ogg'
 
-        # Upload to Meta first and store in S4.3 R2 (fails closed if R2 or Meta is unavailable).
-        upload_res = upload_record_file_bytes(
-            workspace,
-            user,
-            target_type,
-            target_id,
-            filename=filename,
-            data=audio_bytes,
-            content_type=content_type,
-            notes='WhatsApp outbound audio',
-        )
-        audio_attachment = FileAttachment.objects.get(id=upload_res['file']['id'])
+        # Upload to Meta first, then store in S4.3 R2 so failed Meta requests never orphan files.
         try:
             media_id = upload_whatsapp_audio_media(
                 phone_number_id=conn.phone_number_id,
@@ -497,6 +492,18 @@ def send_record_whatsapp(
             )
         except WhatsAppError as exc:
             raise CrmDomainError(str(exc), status_code=exc.status_code) from exc
+
+        upload_res = upload_record_file_bytes(
+            workspace,
+            user,
+            target_type,
+            target_id,
+            filename=filename,
+            data=audio_bytes,
+            content_type=content_type,
+            notes='WhatsApp outbound audio',
+        )
+        audio_attachment = FileAttachment.objects.get(id=upload_res['file']['id'])
         media_type = 'audio'
         summary_text = f'WhatsApp audio sent to {normalized_to} ({audio_attachment.name})'
 
@@ -557,12 +564,11 @@ def _match_workspace_phone_targets(workspace: Workspace, normalized_phone: str) 
         return []
 
     digits = ''.join(ch for ch in normalized_phone if ch.isdigit())
-    suffix_hint = digits[-4:] if len(digits) >= 4 else ''
     matches: list[tuple[str, object]] = []
 
     contacts_qs = Contact.objects.filter(workspace=workspace).exclude(phone='').select_related('owner', 'shared_role')
-    if suffix_hint:
-        contacts_qs = contacts_qs.filter(phone__icontains=suffix_hint)
+    if len(digits) >= 4:
+        contacts_qs = contacts_qs.filter(phone__icontains=digits[-2:])
     for contact in contacts_qs:
         if normalize_phone_number(contact.phone) == normalized_phone:
             matches.append(('contact', contact))
@@ -573,8 +579,8 @@ def _match_workspace_phone_targets(workspace: Workspace, normalized_phone: str) 
             .exclude(phone='')
             .select_related('owner', 'shared_role')
         )
-        if suffix_hint:
-            leads_qs = leads_qs.filter(phone__icontains=suffix_hint)
+        if len(digits) >= 4:
+            leads_qs = leads_qs.filter(phone__icontains=digits[-2:])
         for lead in leads_qs:
             if normalize_phone_number(lead.phone) == normalized_phone:
                 matches.append(('lead', lead))
@@ -636,17 +642,21 @@ def verify_whatsapp_webhook_challenge(query_params, workspace_slug: str | None =
         expected = _resolve_effective_verify_token(conn)
         if not expected:
             raise CrmDomainError('WhatsApp webhook verify token is not configured.', status_code=503)
-        if token != expected:
+        import hmac
+
+        if not hmac.compare_digest(token, expected):
             raise CrmDomainError('WhatsApp webhook verify token mismatch.', status_code=403)
         return challenge
 
+    import hmac
+
     platform_token = (getattr(settings, 'WHATSAPP_WEBHOOK_VERIFY_TOKEN', '') or '').strip()
-    if platform_token and token == platform_token:
+    if platform_token and hmac.compare_digest(token, platform_token):
         return challenge
 
     for conn in WhatsAppConnection.objects.filter(status=WhatsAppConnection.STATUS_CONNECTED):
         expected = _resolve_effective_verify_token(conn)
-        if expected and token == expected:
+        if expected and hmac.compare_digest(token, expected):
             return challenge
 
     if not platform_token and not WhatsAppConnection.objects.filter(status=WhatsAppConnection.STATUS_CONNECTED).exists():

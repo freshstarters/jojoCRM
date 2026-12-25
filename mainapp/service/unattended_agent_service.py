@@ -475,11 +475,14 @@ def _collect_linked_visible_records(
         return found
 
     # Standard CRM foreign keys
+    obj_rights = get_user_field_rights(user, workspace, object_key) if object_key else {}
     for fk_attr, target_key in (
         ('account', 'account'),
         ('contact', 'contact'),
         ('source_deal', 'deal'),
     ):
+        if obj_rights.get(fk_attr) == FIELD_RIGHT_HIDDEN or obj_rights.get(f'{fk_attr}_id') == FIELD_RIGHT_HIDDEN:
+            continue
         if hasattr(record, fk_attr):
             _add(target_key, getattr(record, fk_attr, None))
 
@@ -1280,7 +1283,8 @@ def execute_unattended_agent_action(
                     t_id,
                     clean_fields,
                 )
-                label = res.get('display_label') or res.get('name') or res.get('title') or f'#{t_id}'
+                rec_data = res.get('record') if isinstance(res.get('record'), dict) else res
+                label = rec_data.get('display_label') or rec_data.get('name') or rec_data.get('title') or f'#{t_id}'
 
             changed_names: list[str] = []
             for fk, new_val in clean_fields.items():
@@ -1346,8 +1350,9 @@ def execute_unattended_agent_action(
                 label = res['record'].get('primary_label') or f'#{created_id}'
             else:
                 res = create_crm_record(workspace, acting_user, t_obj, payload_to_create)
-                created_id = res['id']
-                label = res.get('display_label') or res.get('name') or res.get('title') or f'#{created_id}'
+                rec_data = res.get('record') if isinstance(res.get('record'), dict) else res
+                created_id = rec_data['id']
+                label = rec_data.get('display_label') or rec_data.get('name') or rec_data.get('title') or f'#{created_id}'
 
             affected_records.append({
                 'object_key': t_obj,
@@ -1521,7 +1526,27 @@ def list_record_agent_runs(workspace: Workspace, user: User, object_key: str, re
         )
         .order_by('-created_at', '-id')[:MAX_AGENT_RUNS_LIST]
     )
-    serialized = [serialize_agent_run(r, workspace=workspace, viewer=user) for r in runs]
+    visible_runs = []
+    for r in runs:
+        if r.object_key == object_key and r.record_id == record_id:
+            visible_runs.append(r)
+            continue
+        if not user_has_object_right(user, workspace, r.object_key, 'read'):
+            continue
+        trigger_rec = None
+        if r.object_key in CRM_MODELS_BY_KEY:
+            trigger_rec = CRM_MODELS_BY_KEY[r.object_key].objects.filter(
+                workspace=workspace, id=r.record_id
+            ).first()
+        elif r.object_key.startswith('custom_'):
+            t = get_custom_table_by_key(workspace, r.object_key)
+            if t is not None:
+                trigger_rec = CustomRecord.objects.filter(
+                    workspace=workspace, table=t, id=r.record_id
+                ).first()
+        if trigger_rec is not None and user_can_see_record(user, workspace, trigger_rec):
+            visible_runs.append(r)
+    serialized = [serialize_agent_run(r, workspace=workspace, viewer=user) for r in visible_runs]
     return {
         'runs': serialized,
         'total_count': len(serialized),
