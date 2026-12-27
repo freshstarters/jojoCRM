@@ -16,6 +16,7 @@ from ..catalog import BUSINESS_TYPES, BUSINESS_TYPES_BY_KEY, BusinessTypeDefinit
 from ..models import (
     Account,
     Activity,
+    AIAssistRun,
     Appointment,
     AuditLog,
     AutomationExecution,
@@ -26,6 +27,7 @@ from ..models import (
     CustomTable,
     DashboardLayout,
     Deal,
+    DuplicateSuggestion,
     InAppNotification,
     Job,
     Lead,
@@ -38,6 +40,7 @@ from ..models import (
     SmsWalletTransaction,
     Tag,
     Ticket,
+    UnattendedAgentRun,
     User,
     Visit,
     Workspace,
@@ -1887,6 +1890,9 @@ def _seed_one_workspace(
             'automation_rules': AutomationRule.objects.filter(workspace=workspace).count(),
             'automation_executions': AutomationExecution.objects.filter(workspace=workspace).count(),
             'in_app_notifications': InAppNotification.objects.filter(workspace=workspace).count(),
+            'ai_assist_runs': AIAssistRun.objects.filter(workspace=workspace).count(),
+            'duplicate_suggestions': DuplicateSuggestion.objects.filter(workspace=workspace).count(),
+            'unattended_agent_runs': UnattendedAgentRun.objects.filter(workspace=workspace).count(),
         }
 
     return SeededTenantSummary(

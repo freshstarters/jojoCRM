@@ -108,7 +108,9 @@ class Command(BaseCommand):
                 f'Act={c["activities"]} Aud={c["audit_logs"]} '
                 f'SmsMsg={c["sms_messages"]} SmsTxn={c["sms_transactions"]} '
                 f'Auto={c["automation_rules"]}({c["automation_executions"]}) '
-                f'Notif={c["in_app_notifications"]}'
+                f'Notif={c["in_app_notifications"]} '
+                f'AiRun={c["ai_assist_runs"]} Dup={c["duplicate_suggestions"]} '
+                f'Agent={c["unattended_agent_runs"]}'
             )
 
         if settings.DEBUG and not password:

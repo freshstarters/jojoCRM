@@ -11,6 +11,7 @@ from mainapp.catalog import BUSINESS_TYPES, BUSINESS_TYPES_BY_KEY
 from mainapp.models import (
     Account,
     Activity,
+    AIAssistRun,
     Appointment,
     AuditLog,
     AutomationExecution,
@@ -26,6 +27,7 @@ from mainapp.models import (
     CustomerSubscription,
     DashboardLayout,
     Deal,
+    DuplicateSuggestion,
     FileAttachment,
     InAppNotification,
     InventoryStock,
@@ -52,6 +54,7 @@ from mainapp.models import (
     Tag,
     Ticket,
     TicketStatus,
+    UnattendedAgentRun,
     User,
     UserAppearancePreference,
     Visit,
@@ -866,8 +869,8 @@ class DemoSeedCommandTests(TestCase):
             ).exists()
         )
 
-        # 6. Automations (if/else + CustomTable run_script + paused SSRF refused) + InAppNotifications
-        self.assertEqual(AutomationRule.objects.filter(workspace=ret_ws).count(), 3)
+        # 6. Automations (Sprint 6: if/else + CustomTable run_script + paused SSRF refused; Sprint 7: 2 agent rules) + InAppNotifications
+        self.assertEqual(AutomationRule.objects.filter(workspace=ret_ws).count(), 5)
         self.assertTrue(
             AutomationExecution.objects.filter(
                 workspace=ret_ws,
@@ -932,6 +935,234 @@ class DemoSeedCommandTests(TestCase):
         self._run_seed('--only', 'retail_trading', '--reset')
         self.assertEqual(Workspace.objects.get(slug=DEV_WORKSPACE_SLUG).id, dev_ws_id_before)
 
+    def test_sprint7_ai_duplicates_and_agent_runs(self):
+        with override_settings(AI_PROVIDER='', AI_API_KEY='', AI_MODEL=''):
+            output, _ = self._run_seed('--only', 'general_services,agriculture_agribusiness')
+            self.assertIn('AiRun=', output)
+            self.assertIn('Dup=', output)
+            self.assertIn('Agent=', output)
+
+            gen_ws = Workspace.objects.get(slug='demo-general-services')
+            agr_ws = Workspace.objects.get(slug='demo-agriculture-agribusiness')
+            dev_ws = Workspace.objects.get(slug=DEV_WORKSPACE_SLUG)
+
+            owner_gen = User.objects.get(email=f'owner.general{DEMO_EMAIL_DOMAIN}')
+            staff_gen = User.objects.get(email=f'staff.general{DEMO_EMAIL_DOMAIN}')
+            coord_gen = User.objects.get(email=f'coord.general{DEMO_EMAIL_DOMAIN}')
+
+            # 1. AIAssistRun coverage (full set on headline/dev, core subset on non-headline)
+            owner_gen_types = set(
+                AIAssistRun.objects.filter(workspace=gen_ws, user=owner_gen).values_list(
+                    'assist_type', flat=True
+                )
+            )
+            for expected_type in (
+                AIAssistRun.ASSIST_RECORD_SUMMARY,
+                AIAssistRun.ASSIST_WORKSPACE_QUESTION,
+                AIAssistRun.ASSIST_FOLLOW_UP_DRAFT,
+                AIAssistRun.ASSIST_PASTE_TO_RECORD,
+                AIAssistRun.ASSIST_DUPLICATE_SUGGESTIONS,
+                AIAssistRun.ASSIST_DEAL_WIN_PROBABILITY,
+                AIAssistRun.ASSIST_DEAL_NEXT_STEP,
+                AIAssistRun.ASSIST_TICKET_PRIORITY_SENTIMENT,
+                AIAssistRun.ASSIST_TICKET_REPLY_DRAFT,
+                AIAssistRun.ASSIST_WORKSPACE_SETUP_ADVISOR,
+            ):
+                self.assertIn(expected_type, owner_gen_types)
+
+            self.assertTrue(
+                AIAssistRun.objects.filter(workspace=gen_ws, user=staff_gen).exists()
+            )
+            self.assertTrue(
+                AIAssistRun.objects.filter(workspace=gen_ws, user=coord_gen).exists()
+            )
+            self.assertTrue(
+                AIAssistRun.objects.filter(
+                    workspace=gen_ws,
+                    user=owner_gen,
+                    assist_type=AIAssistRun.ASSIST_WORKSPACE_SETUP_ADVISOR,
+                    status=AIAssistRun.STATUS_CONFIRMED,
+                ).exists()
+            )
+            self.assertTrue(
+                AIAssistRun.objects.filter(
+                    workspace=gen_ws,
+                    user=owner_gen,
+                    assist_type=AIAssistRun.ASSIST_WORKSPACE_SETUP_ADVISOR,
+                    status=AIAssistRun.STATUS_PENDING_CONFIRMATION,
+                ).exists()
+            )
+            self.assertTrue(
+                AIAssistRun.objects.filter(
+                    workspace=gen_ws,
+                    user=staff_gen,
+                    assist_type=AIAssistRun.ASSIST_WORKSPACE_SETUP_ADVISOR,
+                    status=AIAssistRun.STATUS_COMPLETED,
+                ).exists()
+            )
+            self.assertIsNone(gen_ws.setup_advisor_dismissed_at)
+            self.assertGreaterEqual(AIAssistRun.objects.filter(workspace=agr_ws).count(), 8)
+            self.assertGreaterEqual(AIAssistRun.objects.filter(workspace=dev_ws).count(), 10)
+
+            # 2. DuplicateSuggestion states + exact-match merge audit
+            self.assertTrue(
+                DuplicateSuggestion.objects.filter(
+                    workspace=gen_ws,
+                    object_key=DuplicateSuggestion.OBJECT_ACCOUNT,
+                    status=DuplicateSuggestion.STATUS_PENDING,
+                ).exists()
+            )
+            self.assertTrue(
+                DuplicateSuggestion.objects.filter(
+                    workspace=gen_ws,
+                    object_key=DuplicateSuggestion.OBJECT_CONTACT,
+                    status=DuplicateSuggestion.STATUS_PENDING,
+                ).exists()
+            )
+            self.assertTrue(
+                DuplicateSuggestion.objects.filter(
+                    workspace=gen_ws,
+                    status=DuplicateSuggestion.STATUS_DISMISSED,
+                ).exists()
+            )
+            self.assertTrue(
+                DuplicateSuggestion.objects.filter(
+                    workspace=gen_ws,
+                    status=DuplicateSuggestion.STATUS_MERGED,
+                ).exists()
+            )
+            self.assertTrue(
+                AuditLog.objects.filter(
+                    workspace=gen_ws,
+                    object_type='account',
+                    field_name='merge',
+                ).exists()
+            )
+            self.assertEqual(
+                DuplicateSuggestion.objects.filter(
+                    workspace=agr_ws,
+                    status=DuplicateSuggestion.STATUS_PENDING,
+                ).count(),
+                2,
+            )
+
+            # 3. UnattendedAgentRun completed + all 4 refusal categories on gen_ws & dev_ws
+            for ws_check in (gen_ws, dev_ws):
+                self.assertTrue(
+                    UnattendedAgentRun.objects.filter(
+                        workspace=ws_check,
+                        status=UnattendedAgentRun.STATUS_COMPLETED,
+                    ).exists()
+                )
+                refusal_cats = set(
+                    UnattendedAgentRun.objects.filter(
+                        workspace=ws_check,
+                        status=UnattendedAgentRun.STATUS_REFUSED,
+                    ).values_list('refusal_category', flat=True)
+                )
+                self.assertEqual(refusal_cats, {'billing', 'roles', 'scripts', 'automations'})
+                self.assertTrue(
+                    AuditLog.objects.filter(
+                        workspace=ws_check,
+                        actor_kind=AuditLog.ACTOR_KIND_AGENT,
+                    ).exists()
+                )
+
+            # 4. API serialization + Coordinator hidden-field redaction on Deal agent run
+            owner_client = Client()
+            owner_client.force_login(owner_gen)
+            ai_res = owner_client.get(f'/api/v1/workspaces/{gen_ws.slug}/ai/assists/')
+            self.assertEqual(ai_res.status_code, 200)
+            self.assertGreaterEqual(len(ai_res.json().get('history') or []), 10)
+
+            dup_res = owner_client.get(
+                f'/api/v1/workspaces/{gen_ws.slug}/duplicates/?status=all'
+            )
+            self.assertEqual(dup_res.status_code, 200)
+            dup_counts = dup_res.json().get('counts') or {}
+            self.assertGreaterEqual(dup_counts.get('pending', 0), 2)
+            self.assertGreaterEqual(dup_counts.get('dismissed', 0), 1)
+            self.assertGreaterEqual(dup_counts.get('merged', 0), 1)
+
+            completed_agent_run = UnattendedAgentRun.objects.get(
+                workspace=gen_ws,
+                status=UnattendedAgentRun.STATUS_COMPLETED,
+            )
+            owner_runs_res = owner_client.get(
+                f'/api/v1/workspaces/{gen_ws.slug}/records/'
+                f'{completed_agent_run.object_key}/{completed_agent_run.record_id}/agent-runs/'
+            )
+            self.assertEqual(owner_runs_res.status_code, 200)
+            owner_completed = next(
+                r for r in owner_runs_res.json()['runs'] if r['id'] == completed_agent_run.id
+            )
+            owner_fields = {c['field'] for c in owner_completed['field_changes']}
+            self.assertIn('estimated_margin', owner_fields)
+            self.assertIn('notes', owner_fields)
+
+            coord_client = Client()
+            coord_client.force_login(coord_gen)
+            coord_runs_res = coord_client.get(
+                f'/api/v1/workspaces/{gen_ws.slug}/records/'
+                f'{completed_agent_run.object_key}/{completed_agent_run.record_id}/agent-runs/'
+            )
+            self.assertEqual(coord_runs_res.status_code, 200)
+            coord_completed = next(
+                r for r in coord_runs_res.json()['runs'] if r['id'] == completed_agent_run.id
+            )
+            coord_fields = {c['field'] for c in coord_completed['field_changes']}
+            self.assertNotIn('estimated_margin', coord_fields)
+            self.assertIn('notes', coord_fields)
+
+            # 5. End-to-end Confirm & Decline of seeded pending runs WITHOUT an AI API key
+            follow_up_run = AIAssistRun.objects.get(
+                workspace=gen_ws,
+                user=owner_gen,
+                assist_type=AIAssistRun.ASSIST_FOLLOW_UP_DRAFT,
+                status=AIAssistRun.STATUS_PENDING_CONFIRMATION,
+            )
+            acts_before = Activity.objects.filter(workspace=gen_ws).count()
+            confirm_res = owner_client.post(
+                f'/api/v1/workspaces/{gen_ws.slug}/ai/assists/{follow_up_run.id}/confirm/',
+                data=json.dumps({'action_mode': 'note'}),
+                content_type='application/json',
+            )
+            self.assertEqual(confirm_res.status_code, 200, confirm_res.content)
+            self.assertEqual(
+                Activity.objects.filter(workspace=gen_ws).count(), acts_before + 1
+            )
+            follow_up_run.refresh_from_db()
+            self.assertEqual(follow_up_run.status, AIAssistRun.STATUS_CONFIRMED)
+
+            deal_step_run = AIAssistRun.objects.get(
+                workspace=gen_ws,
+                user=owner_gen,
+                assist_type=AIAssistRun.ASSIST_DEAL_NEXT_STEP,
+                status=AIAssistRun.STATUS_PENDING_CONFIRMATION,
+            )
+            acts_before_decline = Activity.objects.filter(workspace=gen_ws).count()
+            decline_res = owner_client.post(
+                f'/api/v1/workspaces/{gen_ws.slug}/ai/assists/{deal_step_run.id}/decline/',
+                data='{}',
+                content_type='application/json',
+            )
+            self.assertEqual(decline_res.status_code, 200, decline_res.content)
+            self.assertEqual(
+                Activity.objects.filter(workspace=gen_ws).count(), acts_before_decline
+            )
+            deal_step_run.refresh_from_db()
+            self.assertEqual(deal_step_run.status, AIAssistRun.STATUS_DECLINED)
+
+            # 6. Non-destructive idempotency on plain re-run preserves QA edits
+            snap_before = self._db_counts_snapshot()
+            self._run_seed('--only', 'general_services,agriculture_agribusiness')
+            snap_after = self._db_counts_snapshot()
+            self.assertEqual(snap_before, snap_after)
+            follow_up_run.refresh_from_db()
+            deal_step_run.refresh_from_db()
+            self.assertEqual(follow_up_run.status, AIAssistRun.STATUS_CONFIRMED)
+            self.assertEqual(deal_step_run.status, AIAssistRun.STATUS_DECLINED)
+
     def _db_counts_snapshot(self) -> dict[str, int]:
         return {
             'workspaces': Workspace.objects.count(),
@@ -981,4 +1212,7 @@ class DemoSeedCommandTests(TestCase):
             'automation_rules': AutomationRule.objects.count(),
             'automation_executions': AutomationExecution.objects.count(),
             'in_app_notifications': InAppNotification.objects.count(),
+            'ai_assist_runs': AIAssistRun.objects.count(),
+            'duplicate_suggestions': DuplicateSuggestion.objects.count(),
+            'unattended_agent_runs': UnattendedAgentRun.objects.count(),
         }
