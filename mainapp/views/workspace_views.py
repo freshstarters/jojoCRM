@@ -1,5 +1,6 @@
 from django.db import transaction
 from django.http import JsonResponse
+from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods
 
 from ..catalog import BUSINESS_TYPES_BY_KEY
@@ -103,10 +104,11 @@ def update_workspace_profile_response(request, user, workspace):
     has_bt_label = 'business_type_label' in payload
     has_contact_label = 'contact_label' in payload
     reset_contact = payload.get('reset_contact_label') is True
+    dismiss_setup_advisor = payload.get('dismiss_setup_advisor') is True
 
-    if not has_bt_label and not has_contact_label and not reset_contact:
+    if not has_bt_label and not has_contact_label and not reset_contact and not dismiss_setup_advisor:
         return JsonResponse(
-            {'error': 'Provide business_type_label or contact_label to update.'},
+            {'error': 'Provide business_type_label, contact_label, or dismiss_setup_advisor to update.'},
             status=400,
         )
 
@@ -179,6 +181,10 @@ def update_workspace_profile_response(request, user, workspace):
                 actor_kind=AuditLog.ACTOR_KIND_PERSON,
                 actor_user=user,
             )
+
+        if dismiss_setup_advisor and locked_ws.setup_advisor_dismissed_at is None:
+            locked_ws.setup_advisor_dismissed_at = timezone.now()
+            changed_fields.append('setup_advisor_dismissed_at')
 
         if changed_fields:
             locked_ws.save(update_fields=changed_fields)

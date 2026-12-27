@@ -34,6 +34,7 @@ Assists appear only when the workspace enables the required table(s) and the cal
 11. **Cancellation risk (`subscription_cancellation_risk`)** — Assess churn risk (`Low`/`Medium`/`High`) on a Customer Subscription; confirm to apply `CustomerSubscription.cancellation_risk`.
 12. **Campaign message draft (`campaign_message_draft`)** — Draft subject/body for a Campaign; confirm to apply `Campaign.subject` and `Campaign.message_body`.
 13. **Contract summary (`contract_summary`)** — Summarize key terms, value (when visible), and renewal attention on a Contract.
+14. **Workspace setup advisor (`workspace_setup_advisor`)** — Interactive, multi-turn setup advisor (S7.4) available during onboarding (`/signup`), on the Dashboard onboarding banner, in **Settings -> Packs**, and in Jojo's **Setup Advisor** tab. Recommends a starter business type, catalog tables, optional tables to keep turned off, and an editable `Contact` label with plain-language explanations. Requires explicit confirmation before applying; non-Owners without pack-management permission get read-only preview (`can_apply: false`) and HTTP `403` on confirm.
 
 ## New Persistent AI-Assisted Fields
 
@@ -57,5 +58,6 @@ Added to models, `OBJECT_FIELD_SCHEMAS` (default `editable`, governable as `read
 - `POST /api/v1/workspaces/<slug>/ai/assists/run/`
 - `POST /api/v1/workspaces/<slug>/ai/assists/<run_id>/confirm/`
 - `POST /api/v1/workspaces/<slug>/ai/assists/<run_id>/decline/`
+- `POST /api/v1/catalog/setup-advisor/` (onboarding `/signup`, gated by Ghana connection check `403`, IP rate limit `429`, CSRF token, and fail-closed AI config `503`)
 
 For the unattended agent automation action (`S7.3`), see [UNATTENDED_AGENT.md](UNATTENDED_AGENT.md).

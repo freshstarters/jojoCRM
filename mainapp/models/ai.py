@@ -31,6 +31,7 @@ class AIAssistRun(models.Model):
     ASSIST_SUBSCRIPTION_CANCELLATION_RISK = 'subscription_cancellation_risk'
     ASSIST_CAMPAIGN_MESSAGE_DRAFT = 'campaign_message_draft'
     ASSIST_CONTRACT_SUMMARY = 'contract_summary'
+    ASSIST_WORKSPACE_SETUP_ADVISOR = 'workspace_setup_advisor'
 
     ASSIST_TYPE_CHOICES = [
         (ASSIST_RECORD_SUMMARY, 'Record summary'),
@@ -46,6 +47,7 @@ class AIAssistRun(models.Model):
         (ASSIST_SUBSCRIPTION_CANCELLATION_RISK, 'Subscription cancellation risk'),
         (ASSIST_CAMPAIGN_MESSAGE_DRAFT, 'Campaign message draft'),
         (ASSIST_CONTRACT_SUMMARY, 'Contract summary'),
+        (ASSIST_WORKSPACE_SETUP_ADVISOR, 'Workspace setup advisor'),
     ]
 
     workspace = models.ForeignKey(

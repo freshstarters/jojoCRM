@@ -27,7 +27,9 @@ from ..service.catalog_service import (
     CatalogError,
     initialize_workspace_catalog,
     resolve_business_type,
+    set_workspace_table_enabled,
 )
+from ..service.setup_advisor_service import validate_signup_advisor_overrides
 from ..service.pipeline_service import ensure_workspace_pipeline
 from ..service.email_service import (
     EmailDeliveryError,
@@ -148,6 +150,7 @@ def signup_view(request):
 
     try:
         business_type_def = resolve_business_type(payload.get("business_type"))
+        advisor_overrides = validate_signup_advisor_overrides(payload, business_type_def)
     except CatalogError as exc:
         return JsonResponse({"error": exc.message}, status=exc.status_code)
 
@@ -182,7 +185,10 @@ def signup_view(request):
                 slug=slug,
                 business_type=business_type_def.key,
                 business_type_label=business_type_def.label,
-                contact_label=business_type_def.default_contact_label,
+                contact_label=advisor_overrides["contact_label"],
+                setup_advisor_dismissed_at=(
+                    timezone.now() if advisor_overrides["setup_advisor_applied"] else None
+                ),
             )
             owner_role, _staff_role = ensure_workspace_default_roles(workspace)
             user = User.objects.create_user(
@@ -200,7 +206,21 @@ def signup_view(request):
                 business_type_def.key,
                 actor_user=user,
             )
-            if 'deal' in business_type_def.pack_objects:
+            for table_key in advisor_overrides["enable_table_keys"]:
+                set_workspace_table_enabled(
+                    workspace,
+                    table_key,
+                    enabled=True,
+                    actor_user=user,
+                )
+            for table_key in advisor_overrides["disable_table_keys"]:
+                set_workspace_table_enabled(
+                    workspace,
+                    table_key,
+                    enabled=False,
+                    actor_user=user,
+                )
+            if 'deal' in business_type_def.pack_objects or 'deal' in advisor_overrides["enable_table_keys"]:
                 ensure_workspace_pipeline(workspace, require_enabled=False)
             record_audit_event(
                 workspace=workspace,

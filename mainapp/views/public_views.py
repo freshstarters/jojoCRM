@@ -1,12 +1,20 @@
 from django.http import JsonResponse
 from django.views.decorators.csrf import ensure_csrf_cookie
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_GET, require_http_methods
 
+from ..helpers.crm_errors import CrmDomainError
+from ..helpers.request_helpers import parse_json_object
+from ..integrations.geolocation import (
+    LOCATION_REFUSAL_MESSAGE,
+    check_request_connection_is_clearly_ghana,
+    resolve_client_ip,
+)
 from ..service.cache_service import (
     build_cached_json_response,
     get_cached_business_type_catalog_bundle,
 )
 from ..service.catalog_service import serialize_business_type_catalog
+from ..service.setup_advisor_service import run_public_setup_advisor
 
 
 def hello_world(request):
@@ -25,6 +33,24 @@ def business_type_catalog_view(request):
         vary='Accept-Encoding',
         cache_hit=bundle['cache_hit'],
     )
+
+
+@require_http_methods(['POST'])
+def public_setup_advisor_view(request):
+    """Run onboarding AI setup advisor on /signup, strictly gated by Ghana check and rate limit."""
+    if not check_request_connection_is_clearly_ghana(request):
+        return JsonResponse({'error': LOCATION_REFUSAL_MESSAGE}, status=403)
+
+    payload, parse_error = parse_json_object(request)
+    if parse_error is not None:
+        return parse_error
+
+    client_ip = resolve_client_ip(request)
+    try:
+        result = run_public_setup_advisor(client_ip, payload)
+        return JsonResponse(result, status=200)
+    except CrmDomainError as exc:
+        return JsonResponse({'error': exc.message}, status=exc.status_code)
 
 
 @require_GET

@@ -200,6 +200,7 @@ from .views.public_views import (
     business_type_catalog_view,
     csrf_token_view,
     hello_world,
+    public_setup_advisor_view,
 )
 from .views.saved_view_views import (
     workspace_saved_view_detail_view,
@@ -223,6 +224,7 @@ from .views.workspace_views import (
 urlpatterns = [
     path('hello/', hello_world, name='hello_world'),
     path('catalog/business-types/', business_type_catalog_view, name='business_type_catalog'),
+    path('catalog/setup-advisor/', public_setup_advisor_view, name='public_setup_advisor'),
     path('csrf/', csrf_token_view, name='csrf_token'),
     path('signup/', signup_view, name='signup'),
     path('verify-email/', verify_email_view, name='verify_email'),

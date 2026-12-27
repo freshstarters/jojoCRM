@@ -85,7 +85,12 @@ from .role_service import (
     get_field_right,
     get_user_field_rights,
     is_workspace_owner,
+    user_can_manage_workspace_catalog,
     user_has_object_right,
+)
+from .setup_advisor_service import (
+    apply_workspace_setup_recommendations,
+    build_workspace_setup_advisor_run,
 )
 from .subscription_service import (
     get_subscription,
@@ -625,6 +630,17 @@ def get_ai_assists_overview(workspace: Workspace, user) -> dict[str, Any]:
             'requires_confirmation': True,
         })
 
+    can_manage_packs = user_can_manage_workspace_catalog(user, workspace)
+    assists.append({
+        'key': AIAssistRun.ASSIST_WORKSPACE_SETUP_ADVISOR,
+        'label': 'Workspace setup advisor',
+        'description': 'Recommend starter business type, catalog tables, and Contact label from your operations.',
+        'scope': 'workspace',
+        'object_keys': ['workspace'],
+        'requires_confirmation': can_manage_packs,
+        'can_apply': can_manage_packs,
+    })
+
     history = [
         _serialize_run(r)
         for r in AIAssistRun.objects.filter(workspace=workspace, user=user).order_by('-created_at', '-id')[:MAX_HISTORY_ITEMS]
@@ -643,6 +659,7 @@ def get_ai_assists_overview(workspace: Workspace, user) -> dict[str, Any]:
         ],
         'mailbox': serialize_mailbox_connection(user),
         'can_create_activity': user_has_object_right(user, workspace, 'activity', 'create'),
+        'can_manage_packs': can_manage_packs,
         'history': history,
     }
 
@@ -1737,6 +1754,7 @@ def run_ai_assist(workspace: Workspace, user, payload: dict[str, Any]) -> dict[s
         AIAssistRun.ASSIST_DUPLICATE_SUGGESTIONS: lambda: _run_duplicate_suggestions(workspace, user, payload, enabled_keys),
         AIAssistRun.ASSIST_WORKSPACE_QUESTION: lambda: _run_workspace_question(workspace, user, payload, enabled_keys),
         AIAssistRun.ASSIST_PASTE_TO_RECORD: lambda: _run_paste_to_record(workspace, user, payload, enabled_keys),
+        AIAssistRun.ASSIST_WORKSPACE_SETUP_ADVISOR: lambda: build_workspace_setup_advisor_run(workspace, user, payload),
     }
 
     handler = handlers.get(assist_type)
@@ -1775,6 +1793,17 @@ def confirm_ai_assist_run(workspace: Workspace, user, run_id: int, overrides: di
     from django.db import transaction
 
     with transaction.atomic():
+        # Check pack-management permission up front for setup advisor runs (even if status differs)
+        candidate = AIAssistRun.objects.filter(workspace=workspace, user=user, id=run_id).first()
+        if candidate is not None and (
+            candidate.assist_type == AIAssistRun.ASSIST_WORKSPACE_SETUP_ADVISOR
+            or (candidate.proposed_action or {}).get('kind') == 'apply_workspace_setup'
+        ):
+            if not user_can_manage_workspace_catalog(user, workspace):
+                raise CrmDomainError(
+                    'Only the workspace Owner or a role permitted to manage packs and tables can apply setup recommendations.',
+                    status_code=403,
+                )
         run = _get_caller_pending_run(workspace, user, run_id)
         # Re-read proposed action while row lock is held to prevent duplicate confirm races.
         proposed = dict(run.proposed_action or {})
@@ -1782,7 +1811,9 @@ def confirm_ai_assist_run(workspace: Workspace, user, run_id: int, overrides: di
     ov = overrides or {}
     execution_result: dict[str, Any] = {}
 
-    if kind == 'send_or_note':
+    if kind == 'apply_workspace_setup':
+        execution_result = apply_workspace_setup_recommendations(workspace, user, proposed, ov)
+    elif kind == 'send_or_note':
         action_mode = str(ov.get('action_mode') or proposed.get('default_mode') or 'note').strip().lower()
         obj_key = proposed['object_key']
         rec_id = int(proposed['record_id'])

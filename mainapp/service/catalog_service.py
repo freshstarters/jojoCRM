@@ -433,6 +433,107 @@ def enable_pack_for_workspace(workspace, pack_key: str, *, actor_user) -> dict:
     }
 
 
+def switch_primary_business_type(
+    workspace,
+    business_type_key: str,
+    *,
+    enable_pack_tables: bool = True,
+    actor_user=None,
+) -> dict:
+    """Switch a workspace's primary business type and WorkspacePack.is_primary without altering roles."""
+    bt = resolve_business_type(business_type_key)
+    from ..models import Workspace
+
+    with transaction.atomic():
+        ensure_workspace_catalog(workspace)
+        locked_ws = Workspace.objects.select_for_update().get(pk=workspace.pk)
+        previous_key = locked_ws.business_type
+        previous_label = locked_ws.business_type_label
+
+        changed_primary = previous_key != bt.key or previous_label != bt.label
+        # Demote any existing primary pack first to satisfy unique_primary_pack_per_workspace
+        WorkspacePack.objects.filter(workspace=locked_ws, is_primary=True).exclude(
+            pack_key=bt.key
+        ).update(is_primary=False)
+
+        pack, pack_created = WorkspacePack.objects.get_or_create(
+            workspace=locked_ws,
+            pack_key=bt.key,
+            defaults={
+                'is_primary': True,
+                'enabled_by': actor_user,
+            },
+        )
+        if not pack.is_primary:
+            pack.is_primary = True
+            pack.save(update_fields=['is_primary'])
+
+        newly_enabled_keys: list[str] = []
+        if enable_pack_tables:
+            existing_tables = {
+                row.object_key: row
+                for row in WorkspaceTable.objects.select_for_update().filter(workspace=locked_ws)
+            }
+            for obj_key in bt.pack_objects:
+                row = existing_tables.get(obj_key)
+                if row is None:
+                    WorkspaceTable.objects.create(
+                        workspace=locked_ws,
+                        object_key=obj_key,
+                        is_core=False,
+                        is_enabled=True,
+                        source_pack_key=bt.key,
+                    )
+                    newly_enabled_keys.append(obj_key)
+                elif not row.is_enabled:
+                    row.is_enabled = True
+                    if not row.source_pack_key:
+                        row.source_pack_key = bt.key
+                    row.save(update_fields=['is_enabled', 'source_pack_key', 'updated_at'])
+                    newly_enabled_keys.append(obj_key)
+
+            if 'deal' in newly_enabled_keys:
+                from .pipeline_service import ensure_workspace_pipeline
+
+                ensure_workspace_pipeline(locked_ws, require_enabled=False)
+            if 'invoice' in newly_enabled_keys:
+                from .invoice_status_service import ensure_workspace_invoice_statuses
+
+                ensure_workspace_invoice_statuses(locked_ws, require_enabled=False)
+            if 'ticket' in newly_enabled_keys:
+                from .ticket_status_service import ensure_workspace_ticket_statuses
+
+                ensure_workspace_ticket_statuses(locked_ws, require_enabled=False)
+
+        if changed_primary:
+            locked_ws.business_type = bt.key
+            locked_ws.business_type_label = bt.label
+            locked_ws.save(update_fields=['business_type', 'business_type_label'])
+            record_audit_event(
+                workspace=locked_ws,
+                object_type='workspace',
+                object_id=locked_ws.id,
+                record_label=locked_ws.name,
+                action=AuditLog.ACTION_UPDATE,
+                field_name='business_type',
+                previous_value=previous_label or previous_key,
+                new_value=bt.label,
+                actor_kind=AuditLog.ACTOR_KIND_PERSON,
+                actor_user=actor_user,
+            )
+
+        workspace.business_type = locked_ws.business_type
+        workspace.business_type_label = locked_ws.business_type_label
+
+    return {
+        'pack': pack,
+        'business_type': bt,
+        'changed_primary': changed_primary,
+        'pack_created': pack_created,
+        'newly_enabled_keys': newly_enabled_keys,
+    }
+
+
 def set_workspace_table_enabled(
     workspace,
     object_key: str,
@@ -578,6 +679,11 @@ def _compute_workspace_catalog_summary(workspace) -> dict:
         'business_type_label': workspace.business_type_label,
         'contact_label': contact_label,
         'contact_plural_label': pluralize_contact_label(contact_label),
+        'setup_advisor_dismissed_at': (
+            workspace.setup_advisor_dismissed_at.isoformat()
+            if getattr(workspace, 'setup_advisor_dismissed_at', None)
+            else None
+        ),
         'enabled_packs': [pack.pack_key for pack in packs],
         'enabled_object_keys': ordered_enabled_keys,
         'active_table_count': len(ordered_enabled_keys),

@@ -11,6 +11,7 @@ class Workspace(models.Model):
     business_type = models.CharField(max_length=64, default='general_services')
     business_type_label = models.CharField(max_length=150, default='General services')
     contact_label = models.CharField(max_length=80, default='Contact')
+    setup_advisor_dismissed_at = models.DateTimeField(null=True, blank=True)
     created_by = models.ForeignKey(
         'mainapp.User',
         null=True,
