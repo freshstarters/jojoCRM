@@ -351,3 +351,63 @@ class CustomTablesTests(TestCase):
         self.assertEqual(staff_detail.status_code, 200)
         staff_custom_links = staff_detail.json()['record']['linked_records']['custom_records']
         self.assertEqual([item['label'] for item in staff_custom_links], ['Public Order'])
+
+    def test_custom_table_icon_key_default_create_update_validation_and_catalog(self):
+        self._login(self.owner)
+
+        # Default icon_key is 'table'
+        default_res = self.client.post(
+            f'/api/v1/workspaces/{self.workspace.slug}/custom-tables/',
+            data=json.dumps({'name': 'Default Icon Table', 'plural_name': 'Default Icon Tables'}),
+            content_type='application/json',
+        )
+        self.assertEqual(default_res.status_code, 201)
+        self.assertEqual(default_res.json()['custom_table']['icon_key'], 'table')
+
+        # Create with explicit preset icon_key
+        create_res = self.client.post(
+            f'/api/v1/workspaces/{self.workspace.slug}/custom-tables/',
+            data=json.dumps({
+                'name': 'Fleet Vehicle',
+                'plural_name': 'Fleet Vehicles',
+                'icon_key': 'truck',
+                'show_in_sidebar': True,
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(create_res.status_code, 201)
+        tbl = create_res.json()['custom_table']
+        self.assertEqual(tbl['icon_key'], 'truck')
+        tbl_key = tbl['object_key']
+
+        # Invalid icon_key rejected with 400 on create and update
+        bad_create = self.client.post(
+            f'/api/v1/workspaces/{self.workspace.slug}/custom-tables/',
+            data=json.dumps({'name': 'Bad Icon Table', 'icon_key': 'not-a-real-icon'}),
+            content_type='application/json',
+        )
+        self.assertEqual(bad_create.status_code, 400)
+
+        bad_patch = self.client.patch(
+            f'/api/v1/workspaces/{self.workspace.slug}/custom-tables/{tbl_key}/',
+            data=json.dumps({'icon_key': 'evil-svg'}),
+            content_type='application/json',
+        )
+        self.assertEqual(bad_patch.status_code, 400)
+
+        # Valid PATCH updates icon_key
+        patch_res = self.client.patch(
+            f'/api/v1/workspaces/{self.workspace.slug}/custom-tables/{tbl_key}/',
+            data=json.dumps({'icon_key': 'wrench'}),
+            content_type='application/json',
+        )
+        self.assertEqual(patch_res.status_code, 200)
+        self.assertEqual(patch_res.json()['custom_table']['icon_key'], 'wrench')
+
+        # Exposed in workspace catalog payload (/api/v1/workspaces/<slug>/)
+        ws_res = self.client.get(f'/api/v1/workspaces/{self.workspace.slug}/')
+        self.assertEqual(ws_res.status_code, 200)
+        ws_custom_tables = ws_res.json()['workspace']['custom_tables']
+        matched = next(item for item in ws_custom_tables if item['object_key'] == tbl_key)
+        self.assertEqual(matched['icon_key'], 'wrench')
+        self.assertTrue(matched['show_in_sidebar'])

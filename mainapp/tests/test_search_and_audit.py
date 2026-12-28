@@ -741,3 +741,50 @@ class SearchAndAuditTests(TestCase):
                 for e in owner_audit["results"]
             )
         )
+
+    def test_global_search_includes_custom_table_icon_key_in_hits_pills_and_commands(self):
+        owner_client, ws, _ = self._create_verified_workspace(
+            email="owner@iconsearch.gh",
+            workspace_name="Icon Search Co",
+        )
+
+        tbl_res = owner_client.post(
+            f"/api/v1/workspaces/{ws.slug}/custom-tables/",
+            data=json.dumps({
+                "name": "Fleet Vehicle",
+                "plural_name": "Fleet Vehicles",
+                "icon_key": "truck",
+                "default_staff_access": "crud",
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(tbl_res.status_code, 201)
+        tbl_key = tbl_res.json()["custom_table"]["object_key"]
+
+        rec_res = owner_client.post(
+            f"/api/v1/workspaces/{ws.slug}/records/{tbl_key}/",
+            data=json.dumps({"values": {"name": "Accra Delivery Van 01"}}),
+            content_type="application/json",
+        )
+        self.assertEqual(rec_res.status_code, 201)
+
+        search_res = owner_client.get(
+            f"/api/v1/workspaces/{ws.slug}/search/?q=Fleet"
+        )
+        self.assertEqual(search_res.status_code, 200)
+        body = search_res.json()
+
+        pill = next(o for o in body["searchable_objects"] if o["key"] == tbl_key)
+        self.assertEqual(pill["icon_key"], "truck")
+
+        cmd = next(c for c in body["commands"] if c["id"] == f"nav_custom_{tbl_key}")
+        self.assertEqual(cmd["pane_id"], "custom-tables")
+        self.assertEqual(cmd["subtab"], tbl_key)
+        self.assertEqual(cmd["icon_key"], "truck")
+
+        hit_search = owner_client.get(
+            f"/api/v1/workspaces/{ws.slug}/search/?q=Delivery%20Van"
+        )
+        self.assertEqual(hit_search.status_code, 200)
+        hit = next(r for r in hit_search.json()["results"] if r["object_type"] == tbl_key)
+        self.assertEqual(hit["icon_key"], "truck")

@@ -277,3 +277,42 @@ class ThemeTokensTests(TestCase):
         self.assertIsNone(deleted.json()['avatar_url'])
         self.assertIsNone(deleted.json()['user']['avatar_url'])
         self.assertEqual(self.client.get('/api/v1/account/avatar/').status_code, 404)
+
+    def test_expanded_accent_presets_and_typography_presets(self):
+        from mainapp.service.theme_service import ALLOWED_ACCENT_PRESETS, ALLOWED_FONTS
+
+        self.assertEqual(len(ALLOWED_ACCENT_PRESETS), 20)
+        self.assertEqual(len(ALLOWED_FONTS), 15)
+
+        self.client.force_login(self.owner)
+        for accent in ALLOWED_ACCENT_PRESETS:
+            res = self.client.patch(
+                f'/api/v1/workspaces/{self.workspace.slug}/theme/',
+                data={'accent_preset': accent},
+                content_type='application/json',
+            )
+            self.assertEqual(res.status_code, 200, f'accent {accent} failed')
+            self.assertEqual(res.json()['workspace_theme']['accent_preset'], accent)
+
+        for font_key in ALLOWED_FONTS:
+            res = self.client.patch(
+                f'/api/v1/workspaces/{self.workspace.slug}/theme/personal/',
+                data={'font_key': font_key},
+                content_type='application/json',
+            )
+            self.assertEqual(res.status_code, 200, f'font {font_key} failed')
+            self.assertEqual(res.json()['personal_preferences']['font_key'], font_key)
+
+        bad_accent = self.client.patch(
+            f'/api/v1/workspaces/{self.workspace.slug}/theme/personal/',
+            data={'accent_preset': 'var(--evil)'},
+            content_type='application/json',
+        )
+        self.assertEqual(bad_accent.status_code, 400)
+
+        bad_font = self.client.patch(
+            f'/api/v1/workspaces/{self.workspace.slug}/theme/',
+            data={'font_key': 'Comic Sans; background:red'},
+            content_type='application/json',
+        )
+        self.assertEqual(bad_font.status_code, 400)

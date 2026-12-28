@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] - 2026-12-25
+
+### Added
+- **Jojo On-Demand AI Assists (S7.1)**: Added fail-closed Google Gemini provider integration (`mainapp/integrations/ai_provider.py`), `AIAssistRun` model and persistent AI-assisted fields (`Lead.lead_score`, `Ticket.sentiment`, `CustomerSubscription.cancellation_risk`), all 13 permission-scoped on-demand assists (`record_summary`, `follow_up_draft`, `deal_next_step`, `ticket_reply_draft`, `workspace_question`, `paste_to_record`, `deal_win_probability`, `lead_score`, `duplicate_suggestions`, `ticket_priority_sentiment`, `subscription_cancellation_risk`, `campaign_message_draft`, `contract_summary`), caller-private confirm/decline workflows with hidden-field stripping, per-user rate limiting, and `/ai/assists/`, `/ai/assists/run/`, `/ai/assists/<run_id>/confirm/`, and `/ai/assists/<run_id>/decline/` endpoints (`0f3b99b`; `mainapp/models/ai.py`, `mainapp/models/crm.py`, `mainapp/models/commercial.py`, `mainapp/service/ai_assist_service.py`, `mainapp/views/ai_views.py`, `mainapp/urls.py`, `jojoCRM/settings.py`, `.env.example`).
+- **Duplicate Detection, Exact-Match Auto-Merge, and Fuzzy Review (S7.2)**: Added `DuplicateSuggestion` model, Ghana-aware phone E.164 and case-insensitive email exact-match auto-merge on Account/Contact create, update, CSV import (`merged_count`), Paste-to-Record confirmation, and Lead conversion with transitive multi-match consolidation, visibility widening, relation repointing, and `duplicate_merge` audit snapshots, plus fuzzy review endpoints `/duplicates/`, `/duplicates/scan/`, `/duplicates/<suggestion_id>/confirm/`, `/dismiss/`, and `/reopen/` (`411cd0c`, `b49cee3`; `mainapp/models/ai.py`, `mainapp/service/duplicate_service.py`, `mainapp/service/crm_service.py`, `mainapp/service/lead_conversion_service.py`, `mainapp/service/csv_service.py`, `mainapp/views/duplicate_views.py`, `mainapp/urls.py`).
+- **Unattended Agent Automation Action and Run History (S7.3)**: Added `UnattendedAgentRun` model (with `affected_records` tracking), the `run_agent` automation action governed by the `unattended_agent` role switch, hard atomic refusal boundaries blocking billing/commercial objects, roles/users, scripts, automations, deletions, and merges, single-agent-step-per-run cap, mutation (`5`) and email (`1`) limits with recipient grounding, `AuditLog(actor_kind='agent')` logging, and `/records/<object_key>/<record_id>/agent-runs/` plus `/automations/<rule_id>/target-records/` endpoints (`79d3b8e`; `mainapp/models/ai.py`, `mainapp/service/unattended_agent_service.py`, `mainapp/service/automation_service.py`, `mainapp/service/audit_service.py`, `mainapp/views/ai_views.py`, `mainapp/views/automation_views.py`, `mainapp/urls.py`).
+- **Database connection pooling defaults**: Enabled `CONN_MAX_AGE` (default `60` seconds via `DB_CONN_MAX_AGE`, `0` during tests) and `CONN_HEALTH_CHECKS` on PostgreSQL connections (`1cbbc08`; `jojoCRM/settings.py`).
+
+### Fixed
+- **Service refinements across AI, automation, duplicate, notification, SMS, and WhatsApp flows**: Hardened edge-case handling across `ai_assist_service.py`, `automation_service.py`, `duplicate_service.py`, `notification_service.py`, `sms_wallet_service.py`, `unattended_agent_service.py`, `whatsapp_service.py`, and `account_views.py` (`1cbbc08`).
+
+### Security
+- **Fail-closed AI governance and hidden-field redaction**: Enforced hidden-field stripping before LLM prompt construction, atomic refusal of mixed/restricted unattended agent instructions with zero side effects, and fail-closed `503` responses when AI provider credentials are unset (`0f3b99b`, `79d3b8e`; `mainapp/integrations/ai_provider.py`, `mainapp/service/ai_assist_service.py`, `mainapp/service/unattended_agent_service.py`).
+
+### Documentation & Maintenance
+- **Sprint 7 specifications, README, and automated test suites**: Added `docs/AI_ASSISTS.md`, `docs/DUPLICATES.md`, and `docs/UNATTENDED_AGENT.md`, updated `README.md`, `docs/AUTOMATIONS.md`, `docs/BACKLOG.md`, `docs/PRD.md`, and `docs/SCOPE.md`, and added integration test suites `test_s7_1_ai_assists.py`, `test_s7_2_duplicates.py`, and `test_unattended_agent.py` (`0f3b99b`, `411cd0c`, `b49cee3`, `79d3b8e`, `615372f`; `docs/`, `mainapp/tests/`).
+
+### Upgrade & Deployment Notes
+- **Database migrations**: Run `python manage.py migrate` to apply migrations `0042` through `0046` (`AIAssistRun`, `DuplicateSuggestion`, `UnattendedAgentRun`, `Lead.lead_score`, `Ticket.sentiment`, `CustomerSubscription.cancellation_risk`).
+- **AI provider environment variables**: Set `AI_PROVIDER=gemini`, `AI_API_KEY`, and `AI_MODEL` (plus optional `AI_GEMINI_BASE_URL`, `AI_HTTP_TIMEOUT`, `AI_ASSIST_RATE_LIMIT_PER_MINUTE`) in `.env` to enable Jojo AI assists and unattended agent automation steps; leaving them unset keeps AI endpoints safely disabled (`503`).
+
 ## [Unreleased] - 2026-11-30
 
 ### Breaking Changes

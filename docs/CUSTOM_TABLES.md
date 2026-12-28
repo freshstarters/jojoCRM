@@ -20,7 +20,7 @@ Tenant-created custom tables let authorized workspace roles extend jojoCRM beyon
 
 ## Data Model (`mainapp/models/custom_tables.py`)
 
-- `CustomTable`: Workspace-scoped table metadata (`object_key`, `name`, `plural_name`, `description`, `code_prefix`, `show_in_sidebar`, `default_staff_access`).
+- `CustomTable`: Workspace-scoped table metadata (`object_key`, `name`, `plural_name`, `description`, `code_prefix`, `icon_key`, `show_in_sidebar`, `default_staff_access`). `icon_key` picks one of 20 curated SVG presets (`table`, `box`, `truck`, `wrench`, `clipboard`, `file-text`, `briefcase`, `building`, `calendar`, `check-square`, `compass`, `cpu`, `credit-card`, `database`, `flag`, `folder`, `globe`, `heart`, `layers`, `shield`).
 - `CustomField`: Ordered, typed field definitions per table (`key`, `label`, `field_type`, `is_required`, `is_primary`, `position`, `options`, `relation_target_object_key`, `relation_on_delete`, `script_expression`).
 - `CustomRecord(WorkspaceRecordBase)`: JSON-backed typed record values (`values`) with denormalized `primary_label`.
 - `CustomRecordRelation`: Indexed many-to-one link table enforcing cardinality and powering fast `restrict` / `set_null` deletion checks.
@@ -40,4 +40,5 @@ Tenant-created custom tables let authorized workspace roles extend jojoCRM beyon
 - `src/service/customTableService.js`: Schema and field API client.
 - `src/screens/CustomTablesPane.jsx`: Multi-table subtabbed workspace pane using `CrmListPage`, `SavedViewBar`, `BulkActionBar`, and `CsvImportModal`.
 - `src/components/custom-tables/`: `CustomTableModal.jsx`, `CustomFieldsModal.jsx`, `CustomRecordModal.jsx`, and `CustomRecordInspectorDrawer.jsx`.
-- `src/screens/WorkspaceShell.jsx` & `src/utils/catalog.js`: Wires `custom-tables` and optional sidebar-pinned tables (`show_in_sidebar`), plus uniform `1.75` stroke weight across all sidebar icons.
+- `src/screens/WorkspaceShell.jsx` & `src/utils/catalog.js`: Wires `custom-tables` and optional sidebar-pinned tables (`show_in_sidebar`), plus uniform `1.75` stroke weight across all sidebar and custom table icons.
+- `src/components/Icons.jsx` (`CustomTableIcon`), `src/screens/CustomTablesPane.jsx`, `src/components/crm/CrmListPage.jsx`, & `src/components/GlobalSearchBar.jsx`: Renders each table's chosen `icon_key` SVG icon in sidebar entries, Custom Tables subtabs and page title, and Global Search filter pills, result hits, and Quick Navigation commands.

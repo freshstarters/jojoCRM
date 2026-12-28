@@ -6,7 +6,7 @@ jojoCRM supports both **personal appearance preferences** for every workspace me
 
 ## Data Model
 
-- `WorkspaceTheme` (`mainapp/models/themes.py`): Stores the workspace default `preset_key`, `mode` (`light` | `dark`), `accent_preset`, `primary_color`, `accent_color`, `surface_color` (strict `#RRGGBB`), `font_key` (`inter` | `jakarta` | `system`), and validated `logo_bytes` (PNG, JPEG, or WEBP up to 2 MB).
+- `WorkspaceTheme` (`mainapp/models/themes.py`): Stores the workspace default `preset_key`, `mode` (`light` | `dark`), `accent_preset` (20 curated presets), `primary_color`, `accent_color`, `surface_color` (strict `#RRGGBB`), `font_key` (15 curated typography presets), and validated `logo_bytes` (PNG, JPEG, or WEBP up to 2 MB).
 - `UserAppearancePreference` (`mainapp/models/themes.py`): Stores per-user overrides (`mode`, `accent_preset`, `font_key`) without altering other workspace members.
 
 ## Precedence & Mode Adaptation
@@ -30,7 +30,7 @@ jojoCRM supports both **personal appearance preferences** for every workspace me
 
 ## UI
 
-- **Topbar Appearance Popover**: Quick personal Light/Dark, Accent Preset, and Font controls (`src/components/AppearancePopover.jsx`).
-- **Settings -> Appearance**: Personal Appearance section for all members and Workspace Brand & Theme Tokens section for `theme-and-layouts` roles (`src/components/SettingsAppearanceSection.jsx`).
+- **Topbar Appearance Popover**: Frosted glassy popover (`#themePopover`) with personal Light/Dark, reusable `AccentOrbPicker` (20 circular orbs with hover `data-tooltip`, no inline labels), and 15 typography presets (`src/components/AppearancePopover.jsx`).
+- **Settings -> Appearance**: Personal Appearance section for all members and Workspace Brand & Theme Tokens section for `theme-and-layouts` roles using the shared `AccentOrbPicker` (clicking a workspace orb syncs `primary_color` to that orb's swatch and sets `preset_key` to `custom`) and 15 typography presets (`src/components/SettingsAppearanceSection.jsx`), mirrored in `UI-template/jojocrm_workspace_ui.html`.
 - **Settings -> Account & Security / People**: Circular `UserAvatar` frames with personal photo upload/removal (`src/screens/SettingsPane.jsx`, `src/components/SettingsPeopleSection.jsx`).
 - **Shell & Record Pages**: Circular workspace logos (`rounded-full`) and primary/surface tokens render on the sidebar brand card (`src/screens/WorkspaceShell.jsx`) and record inspector header (`src/components/crm/RecordInspectorDrawer.jsx`).

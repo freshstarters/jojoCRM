@@ -129,6 +129,7 @@ def _ensure_custom_table(
     code_prefix: str,
     primary_label: str,
     field_specs: list[dict],
+    icon_key: str = 'table',
 ) -> tuple[CustomTable, list[CustomField], bool]:
     ws = ctx.workspace
     table = (
@@ -145,6 +146,7 @@ def _ensure_custom_table(
             plural_name=plural_name,
             description=description,
             code_prefix=code_prefix,
+            icon_key=icon_key or 'table',
             show_in_sidebar=True,
             default_staff_access=CustomTable.ACCESS_CRUD,
             created_by=ctx.owner,
@@ -194,6 +196,9 @@ def _ensure_custom_table(
             .first()
         )
     else:
+        if icon_key and icon_key != 'table' and (not table.icon_key or table.icon_key == 'table'):
+            table.icon_key = icon_key
+            table.save(update_fields=['icon_key', 'updated_at'])
         _sync_custom_table_role_rights(ws, table)
 
     return table, list(table.fields.all()), created
@@ -269,6 +274,7 @@ def _primary_table_spec(ctx: DemoSeedContext) -> dict:
     if pack == 'general_services':
         return {
             'object_key': 'custom_equipment_asset',
+            'icon_key': 'wrench',
             'name': 'Equipment Asset',
             'plural_name': 'Equipment Assets',
             'description': 'Tracked client HVAC, generator, and industrial equipment assets.',
@@ -365,6 +371,7 @@ def _primary_table_spec(ctx: DemoSeedContext) -> dict:
     if pack == 'retail_trading':
         return {
             'object_key': 'custom_supplier_shipment',
+            'icon_key': 'truck',
             'name': 'Supplier Shipment',
             'plural_name': 'Supplier Shipments',
             'description': 'Inbound wholesale stock consignments and customs clearance tracking.',
@@ -461,6 +468,7 @@ def _primary_table_spec(ctx: DemoSeedContext) -> dict:
     if pack == 'healthcare_wellness':
         return {
             'object_key': 'custom_wellness_care_plan',
+            'icon_key': 'heart',
             'name': 'Wellness Care Plan',
             'plural_name': 'Wellness Care Plans',
             'description': 'Administrative wellness membership and check-in schedules linked to Patients.',
@@ -557,6 +565,7 @@ def _primary_table_spec(ctx: DemoSeedContext) -> dict:
     if pack == 'financial_services':
         return {
             'object_key': 'custom_compliance_filing',
+            'icon_key': 'shield',
             'name': 'Compliance Filing',
             'plural_name': 'Compliance Filings',
             'description': 'Statutory and advisory compliance filing schedules for client institutions.',
@@ -648,6 +657,7 @@ def _primary_table_spec(ctx: DemoSeedContext) -> dict:
     # Clean default custom table for the remaining 16 business types
     return {
         'object_key': 'custom_service_deliverable',
+        'icon_key': 'briefcase',
         'name': 'Service Deliverable',
         'plural_name': 'Service Deliverables',
         'description': f'Tracked client deliverables and milestones for {ctx.business_type.label}.',
@@ -736,6 +746,7 @@ def _seed_custom_tables_and_scripts(ctx: DemoSeedContext) -> dict[str, int]:
         code_prefix=spec['code_prefix'],
         primary_label=spec['primary_label'],
         field_specs=spec['fields'],
+        icon_key=spec.get('icon_key', 'table'),
     )
     primary_records, rec_created = _seed_custom_records(
         ctx, primary_table, primary_fields, spec['rows']
@@ -774,6 +785,7 @@ def _seed_custom_tables_and_scripts(ctx: DemoSeedContext) -> dict[str, int]:
             description='Field inspection logs linked to Equipment Assets (custom-to-custom relation).',
             code_prefix='INS',
             primary_label='Inspection Title',
+            icon_key='clipboard',
             field_specs=[
                 {
                     'key': 'equipment',
