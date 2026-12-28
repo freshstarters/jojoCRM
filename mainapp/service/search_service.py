@@ -10,13 +10,20 @@ from ..models import (
     Account,
     Activity,
     Appointment,
+    Booking,
     Contact,
     CustomField,
     CustomRecord,
     CustomTable,
     Deal,
+    Enrollment,
     Job,
     Lead,
+    Membership,
+    Program,
+    Purchase,
+    Shipment,
+    Supplier,
     Ticket,
     WorkspaceTable,
 )
@@ -74,6 +81,13 @@ SEARCH_OBJECT_REGISTRY: tuple[SearchObjectSpec, ...] = (
     SearchObjectSpec('contract', 'contracts', 'CTR'),
     SearchObjectSpec('customer_subscription', 'invoicing', 'SUB'),
     SearchObjectSpec('policy', 'policies', 'POL'),
+    SearchObjectSpec('supplier', 'suppliers', 'SUP'),
+    SearchObjectSpec('purchase', 'purchases', 'PUR'),
+    SearchObjectSpec('shipment', 'shipments', 'SHP'),
+    SearchObjectSpec('program', 'programs', 'PRG'),
+    SearchObjectSpec('enrollment', 'enrollments', 'ENR'),
+    SearchObjectSpec('membership', 'memberships', 'MEM'),
+    SearchObjectSpec('booking', 'bookings', 'BKG'),
     SearchObjectSpec('activity', 'activities', 'ACT'),
 )
 
@@ -463,6 +477,77 @@ def _build_object_search_queryset(
             query_text=query_text,
         )
 
+    elif object_key == 'supplier':
+        for field in ('name', 'contact_name', 'supplies', 'email', 'phone', 'city', 'status', 'notes'):
+            if _is_field_visible(user, workspace, 'supplier', field):
+                search_q |= Q(**{f'{field}__icontains': query_text})
+
+    elif object_key == 'purchase':
+        for field in ('title', 'status', 'notes'):
+            if _is_field_visible(user, workspace, 'purchase', field):
+                search_q |= Q(**{f'{field}__icontains': query_text})
+        search_q |= _build_related_name_q(
+            workspace,
+            user,
+            owner_object_key='purchase',
+            rel_field='supplier',
+            target_object_key='supplier',
+            enabled_keys=enabled_keys,
+            readable_keys=readable_keys,
+            query_text=query_text,
+        )
+
+    elif object_key == 'shipment':
+        for field in ('reference', 'origin', 'destination', 'carrier', 'status', 'notes'):
+            if _is_field_visible(user, workspace, 'shipment', field):
+                search_q |= Q(**{f'{field}__icontains': query_text})
+        search_q |= _build_related_name_q(
+            workspace,
+            user,
+            owner_object_key='shipment',
+            rel_field='account',
+            target_object_key='account',
+            enabled_keys=enabled_keys,
+            readable_keys=readable_keys,
+            query_text=query_text,
+        )
+
+    elif object_key == 'program':
+        for field in ('name', 'code', 'status', 'description', 'notes'):
+            if _is_field_visible(user, workspace, 'program', field):
+                search_q |= Q(**{f'{field}__icontains': query_text})
+
+    elif object_key == 'enrollment':
+        for field in ('status', 'notes'):
+            if _is_field_visible(user, workspace, 'enrollment', field):
+                search_q |= Q(**{f'{field}__icontains': query_text})
+        search_q |= _build_related_name_q(
+            workspace, user, owner_object_key='enrollment', rel_field='contact', target_object_key='contact',
+            enabled_keys=enabled_keys, readable_keys=readable_keys, query_text=query_text,
+        )
+        search_q |= _build_related_name_q(
+            workspace, user, owner_object_key='enrollment', rel_field='program', target_object_key='program',
+            enabled_keys=enabled_keys, readable_keys=readable_keys, query_text=query_text,
+        )
+
+    elif object_key == 'membership':
+        for field in ('plan_name', 'status', 'notes'):
+            if _is_field_visible(user, workspace, 'membership', field):
+                search_q |= Q(**{f'{field}__icontains': query_text})
+        search_q |= _build_related_name_q(
+            workspace, user, owner_object_key='membership', rel_field='contact', target_object_key='contact',
+            enabled_keys=enabled_keys, readable_keys=readable_keys, query_text=query_text,
+        )
+
+    elif object_key == 'booking':
+        for field in ('title', 'resource_name', 'status', 'notes'):
+            if _is_field_visible(user, workspace, 'booking', field):
+                search_q |= Q(**{f'{field}__icontains': query_text})
+        search_q |= _build_related_name_q(
+            workspace, user, owner_object_key='booking', rel_field='contact', target_object_key='contact',
+            enabled_keys=enabled_keys, readable_keys=readable_keys, query_text=query_text,
+        )
+
     elif object_key == 'customer_subscription':
         for field in ('interval', 'status', 'notes'):
             if _is_field_visible(user, workspace, 'customer_subscription', field):
@@ -818,6 +903,183 @@ def _serialize_search_hit(
                 else 'neutral'
             )
 
+    elif object_key == 'program':
+        if _is_field_visible(user, workspace, 'program', 'code') and record.code:
+            subtitle_parts.append(record.code)
+        if _is_field_visible(user, workspace, 'program', 'fee') and record.fee is not None:
+            subtitle_parts.append(f'GHS {record.fee:,.2f}')
+        if _is_field_visible(user, workspace, 'program', 'status') and record.status:
+            badge = record.status
+            badge_tone = 'success' if record.status == 'Active' else 'info' if record.status == 'Completed' else 'neutral'
+
+    elif object_key == 'enrollment':
+        con_name = _visible_contact_name(record, 'enrollment', user=user, workspace=workspace, readable_keys=readable_keys)
+        if con_name:
+            subtitle_parts.append(con_name)
+        if record.program_id and 'program' in readable_keys and user_can_see_record(user, workspace, record.program):
+            subtitle_parts.append(record.program.name)
+        if _is_field_visible(user, workspace, 'enrollment', 'status') and record.status:
+            badge = record.status
+            badge_tone = 'success' if record.status == 'Active' else 'warn' if record.status == 'Pending' else 'danger' if record.status == 'Withdrawn' else 'info'
+
+    elif object_key == 'membership':
+        con_name = _visible_contact_name(record, 'membership', user=user, workspace=workspace, readable_keys=readable_keys)
+        if con_name:
+            subtitle_parts.append(con_name)
+        if _is_field_visible(user, workspace, 'membership', 'fee') and record.fee is not None:
+            subtitle_parts.append(f'GHS {record.fee:,.2f}')
+        if _is_field_visible(user, workspace, 'membership', 'status') and record.status:
+            badge = record.status
+            badge_tone = 'success' if record.status == 'Active' else 'info' if record.status == 'Renewed' else 'warn' if record.status == 'Pending' else 'danger'
+
+    elif object_key == 'booking':
+        con_name = _visible_contact_name(record, 'booking', user=user, workspace=workspace, readable_keys=readable_keys)
+        if con_name:
+            subtitle_parts.append(con_name)
+        if _is_field_visible(user, workspace, 'booking', 'resource_name') and record.resource_name:
+            subtitle_parts.append(record.resource_name)
+        if _is_field_visible(user, workspace, 'booking', 'start_date') and record.start_date:
+            subtitle_parts.append(record.start_date.isoformat())
+        if _is_field_visible(user, workspace, 'booking', 'status') and record.status:
+            badge = record.status
+            badge_tone = 'success' if record.status == 'Checked In' else 'info' if record.status == 'Confirmed' else 'warn' if record.status == 'Pending' else 'danger' if record.status == 'Cancelled' else 'neutral'
+
+    elif object_key == 'supplier':
+        if _is_field_visible(user, workspace, 'supplier', 'supplies') and record.supplies:
+            subtitle_parts.append(record.supplies)
+        if _is_field_visible(user, workspace, 'supplier', 'city') and record.city:
+            subtitle_parts.append(record.city)
+        if _is_field_visible(user, workspace, 'supplier', 'status') and record.status:
+            badge = record.status
+            badge_tone = 'success' if record.status == 'Active' else 'neutral'
+
+    elif object_key == 'purchase':
+        if (
+            record.supplier_id
+            and _is_field_visible(user, workspace, 'purchase', 'supplier')
+            and 'supplier' in readable_keys
+            and _is_field_visible(user, workspace, 'supplier', 'name')
+            and user_can_see_record(user, workspace, record.supplier)
+        ):
+            subtitle_parts.append(record.supplier.name)
+        if _is_field_visible(user, workspace, 'purchase', 'total_amount'):
+            subtitle_parts.append(f'GHS {record.total_amount:,.2f}')
+        if _is_field_visible(user, workspace, 'purchase', 'status') and record.status:
+            badge = record.status
+            badge_tone = (
+                'success'
+                if record.status == 'Received'
+                else 'info'
+                if record.status == 'Ordered'
+                else 'danger'
+                if record.status == 'Cancelled'
+                else 'neutral'
+            )
+
+    elif object_key == 'program':
+        if _is_field_visible(user, workspace, 'program', 'code') and record.code:
+            subtitle_parts.append(record.code)
+        if _is_field_visible(user, workspace, 'program', 'fee') and record.fee is not None:
+            subtitle_parts.append(f'GHS {record.fee:,.2f}')
+        if _is_field_visible(user, workspace, 'program', 'status') and record.status:
+            badge = record.status
+            badge_tone = 'success' if record.status == 'Active' else 'info' if record.status == 'Completed' else 'neutral'
+
+    elif object_key == 'enrollment':
+        con_name = _visible_contact_name(record, 'enrollment', user=user, workspace=workspace, readable_keys=readable_keys)
+        if con_name:
+            subtitle_parts.append(con_name)
+        if record.program_id and 'program' in readable_keys and user_can_see_record(user, workspace, record.program):
+            subtitle_parts.append(record.program.name)
+        if _is_field_visible(user, workspace, 'enrollment', 'status') and record.status:
+            badge = record.status
+            badge_tone = 'success' if record.status == 'Active' else 'warn' if record.status == 'Pending' else 'danger' if record.status == 'Withdrawn' else 'info'
+
+    elif object_key == 'membership':
+        con_name = _visible_contact_name(record, 'membership', user=user, workspace=workspace, readable_keys=readable_keys)
+        if con_name:
+            subtitle_parts.append(con_name)
+        if _is_field_visible(user, workspace, 'membership', 'fee') and record.fee is not None:
+            subtitle_parts.append(f'GHS {record.fee:,.2f}')
+        if _is_field_visible(user, workspace, 'membership', 'status') and record.status:
+            badge = record.status
+            badge_tone = 'success' if record.status == 'Active' else 'info' if record.status == 'Renewed' else 'warn' if record.status == 'Pending' else 'danger'
+
+    elif object_key == 'booking':
+        con_name = _visible_contact_name(record, 'booking', user=user, workspace=workspace, readable_keys=readable_keys)
+        if con_name:
+            subtitle_parts.append(con_name)
+        if _is_field_visible(user, workspace, 'booking', 'resource_name') and record.resource_name:
+            subtitle_parts.append(record.resource_name)
+        if _is_field_visible(user, workspace, 'booking', 'start_date') and record.start_date:
+            subtitle_parts.append(record.start_date.isoformat())
+        if _is_field_visible(user, workspace, 'booking', 'status') and record.status:
+            badge = record.status
+            badge_tone = 'success' if record.status == 'Checked In' else 'info' if record.status == 'Confirmed' else 'warn' if record.status == 'Pending' else 'danger' if record.status == 'Cancelled' else 'neutral'
+
+    elif object_key == 'shipment':
+        if _is_field_visible(user, workspace, 'shipment', 'origin') and record.origin:
+            dest = record.destination if _is_field_visible(user, workspace, 'shipment', 'destination') else ''
+            subtitle_parts.append(f'{record.origin} -> {dest}' if dest else record.origin)
+        elif _is_field_visible(user, workspace, 'shipment', 'destination') and record.destination:
+            subtitle_parts.append(record.destination)
+        if _is_field_visible(user, workspace, 'shipment', 'carrier') and record.carrier:
+            subtitle_parts.append(record.carrier)
+        if _is_field_visible(user, workspace, 'shipment', 'status') and record.status:
+            badge = record.status
+            badge_tone = (
+                'success'
+                if record.status == 'Delivered'
+                else 'info'
+                if record.status == 'In Transit'
+                else 'warn'
+                if record.status == 'Delayed'
+                else 'danger'
+                if record.status == 'Cancelled'
+                else 'neutral'
+            )
+
+    elif object_key == 'program':
+        if _is_field_visible(user, workspace, 'program', 'code') and record.code:
+            subtitle_parts.append(record.code)
+        if _is_field_visible(user, workspace, 'program', 'fee') and record.fee is not None:
+            subtitle_parts.append(f'GHS {record.fee:,.2f}')
+        if _is_field_visible(user, workspace, 'program', 'status') and record.status:
+            badge = record.status
+            badge_tone = 'success' if record.status == 'Active' else 'info' if record.status == 'Completed' else 'neutral'
+
+    elif object_key == 'enrollment':
+        con_name = _visible_contact_name(record, 'enrollment', user=user, workspace=workspace, readable_keys=readable_keys)
+        if con_name:
+            subtitle_parts.append(con_name)
+        if record.program_id and 'program' in readable_keys and user_can_see_record(user, workspace, record.program):
+            subtitle_parts.append(record.program.name)
+        if _is_field_visible(user, workspace, 'enrollment', 'status') and record.status:
+            badge = record.status
+            badge_tone = 'success' if record.status == 'Active' else 'warn' if record.status == 'Pending' else 'danger' if record.status == 'Withdrawn' else 'info'
+
+    elif object_key == 'membership':
+        con_name = _visible_contact_name(record, 'membership', user=user, workspace=workspace, readable_keys=readable_keys)
+        if con_name:
+            subtitle_parts.append(con_name)
+        if _is_field_visible(user, workspace, 'membership', 'fee') and record.fee is not None:
+            subtitle_parts.append(f'GHS {record.fee:,.2f}')
+        if _is_field_visible(user, workspace, 'membership', 'status') and record.status:
+            badge = record.status
+            badge_tone = 'success' if record.status == 'Active' else 'info' if record.status == 'Renewed' else 'warn' if record.status == 'Pending' else 'danger'
+
+    elif object_key == 'booking':
+        con_name = _visible_contact_name(record, 'booking', user=user, workspace=workspace, readable_keys=readable_keys)
+        if con_name:
+            subtitle_parts.append(con_name)
+        if _is_field_visible(user, workspace, 'booking', 'resource_name') and record.resource_name:
+            subtitle_parts.append(record.resource_name)
+        if _is_field_visible(user, workspace, 'booking', 'start_date') and record.start_date:
+            subtitle_parts.append(record.start_date.isoformat())
+        if _is_field_visible(user, workspace, 'booking', 'status') and record.status:
+            badge = record.status
+            badge_tone = 'success' if record.status == 'Checked In' else 'info' if record.status == 'Confirmed' else 'warn' if record.status == 'Pending' else 'danger' if record.status == 'Cancelled' else 'neutral'
+
     elif object_key == 'customer_subscription':
         acc_name = _visible_account_name(
             record,
@@ -948,6 +1210,7 @@ def _serialize_custom_search_hit(record: CustomRecord, table: CustomTable) -> di
         'badge_tone': 'neutral',
         'pane_id': 'custom-tables',
         'subtab': table.object_key,
+        'icon_key': table.icon_key or 'table',
         'inspect_object_type': table.object_key,
         'inspect_pane_id': 'custom-tables',
         'inspect_subtab_id': table.object_key,
@@ -1149,6 +1412,7 @@ def search_workspace_records(
         enabled_keys=enabled_keys,
         readable_keys=readable_keys,
         readable_specs=readable_specs,
+        readable_custom_tables=readable_custom_tables,
     )
     quick_create = (
         _build_quick_create_shortcuts(
@@ -1195,6 +1459,13 @@ _QUICK_CREATE_OBJECTS: tuple[tuple[str, str, str, str], ...] = (
     ('product', 'Product', 'products', 'name'),
     ('contract', 'Contract', 'contracts', 'title'),
     ('policy', 'Policy', 'policies', 'title'),
+    ('supplier', 'Supplier', 'suppliers', 'name'),
+    ('purchase', 'Purchase', 'purchases', 'title'),
+    ('shipment', 'Shipment', 'shipments', 'reference'),
+    ('program', 'Program', 'programs', 'name'),
+    ('enrollment', 'Enrollment', 'enrollments', 'contact'),
+    ('membership', 'Membership', 'memberships', 'plan_name'),
+    ('booking', 'Booking', 'bookings', 'title'),
 )
 
 
@@ -1206,6 +1477,7 @@ def _build_search_commands(
     enabled_keys: set[str],
     readable_keys: set[str],
     readable_specs: list,
+    readable_custom_tables: dict[str, CustomTable] | None = None,
 ) -> list[dict]:
     """Return permission- and pack-aware quick-navigation commands for Global Search."""
     contact_label = getattr(workspace, 'contact_label', '') or 'Contact'
@@ -1264,6 +1536,21 @@ def _build_search_commands(
                 'subtab': '',
                 'action': 'navigate',
                 'keywords': f'{plural.lower()} {spec.key} list',
+            }
+        )
+
+    for tbl_key, tbl in (readable_custom_tables or {}).items():
+        plural = tbl.plural_name or tbl.name
+        candidates.append(
+            {
+                'id': f'nav_custom_{tbl_key}',
+                'label': f'Go to {plural}',
+                'subtitle': f'{tbl.name} custom table',
+                'pane_id': 'custom-tables',
+                'subtab': tbl_key,
+                'icon_key': tbl.icon_key or 'table',
+                'action': 'navigate',
+                'keywords': f'{plural.lower()} {tbl.name.lower()} {tbl_key} custom table',
             }
         )
 

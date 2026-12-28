@@ -43,6 +43,7 @@ from ..models import (
     Activity,
     Appointment,
     AuditLog,
+    Booking,
     Campaign,
     Contact,
     Contract,
@@ -50,10 +51,16 @@ from ..models import (
     CustomTable,
     CustomerSubscription,
     Deal,
+    Enrollment,
     Invoice,
     Job,
     Lead,
+    Membership,
     Product,
+    Program,
+    Purchase,
+    Shipment,
+    Supplier,
     Ticket,
     Workspace,
     WorkspaceTable,
@@ -117,6 +124,13 @@ PASTE_TARGET_STANDARD_OBJECTS: tuple[str, ...] = (
     'campaign',
     'contract',
     'product',
+    'supplier',
+    'purchase',
+    'shipment',
+    'program',
+    'enrollment',
+    'membership',
+    'booking',
 )
 
 RECORD_SUMMARY_OBJECTS: tuple[str, ...] = ('account', 'contact', 'deal', 'ticket')
@@ -314,6 +328,20 @@ def _field_choice_options(object_key: str, field_key: str) -> list[str]:
         return list(Job.DEFAULT_STATUSES)
     if object_key == 'appointment' and field_key == 'status':
         return list(Appointment.DEFAULT_STATUSES)
+    if object_key == 'supplier' and field_key == 'status':
+        return list(Supplier.DEFAULT_STATUSES)
+    if object_key == 'purchase' and field_key == 'status':
+        return list(Purchase.DEFAULT_STATUSES)
+    if object_key == 'shipment' and field_key == 'status':
+        return list(Shipment.DEFAULT_STATUSES)
+    if object_key == 'program' and field_key == 'status':
+        return list(Program.DEFAULT_STATUSES)
+    if object_key == 'enrollment' and field_key == 'status':
+        return list(Enrollment.DEFAULT_STATUSES)
+    if object_key == 'membership' and field_key == 'status':
+        return list(Membership.DEFAULT_STATUSES)
+    if object_key == 'booking' and field_key == 'status':
+        return list(Booking.DEFAULT_STATUSES)
     return []
 
 
@@ -503,6 +531,8 @@ def get_ai_assists_overview(workspace: Workspace, user) -> dict[str, Any]:
             'account', 'contact', 'lead', 'deal', 'ticket', 'job',
             'appointment', 'campaign', 'contract', 'customer_subscription',
             'invoice', 'payment', 'product', 'policy', 'visit',
+            'supplier', 'purchase', 'shipment',
+            'program', 'enrollment', 'membership', 'booking',
         )
         if _is_readable(user, workspace, k, enabled_keys)
     ]
@@ -1417,6 +1447,8 @@ def _run_workspace_question(workspace, user, payload, enabled_keys) -> tuple[str
             'account', 'contact', 'lead', 'deal', 'ticket', 'job',
             'appointment', 'campaign', 'contract', 'customer_subscription',
             'invoice', 'payment', 'product', 'policy', 'visit',
+            'supplier', 'purchase', 'shipment',
+            'program', 'enrollment', 'membership', 'booking',
         )
         if _is_readable(user, workspace, k, enabled_keys)
     ]

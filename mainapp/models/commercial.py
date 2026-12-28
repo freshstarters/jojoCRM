@@ -522,7 +522,7 @@ class Contract(WorkspaceRecordBase):
 
 
 class LineItem(WorkspaceRecordBase):
-    """Product or service line item belonging to a Deal, Invoice, or Contract (extensible in S3.4)."""
+    """Product or service line item belonging to a Deal, Invoice, Contract, or Purchase."""
 
     OBJECT_KEY = 'line_item'
 
@@ -552,6 +552,13 @@ class LineItem(WorkspaceRecordBase):
     )
     contract = models.ForeignKey(
         Contract,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name='line_items',
+    )
+    purchase = models.ForeignKey(
+        'mainapp.Purchase',
         null=True,
         blank=True,
         on_delete=models.CASCADE,
@@ -587,17 +594,19 @@ class LineItem(WorkspaceRecordBase):
         constraints = [
             models.CheckConstraint(
                 condition=(
-                    models.Q(deal__isnull=False, invoice__isnull=True, contract__isnull=True)
-                    | models.Q(deal__isnull=True, invoice__isnull=False, contract__isnull=True)
-                    | models.Q(deal__isnull=True, invoice__isnull=True, contract__isnull=False)
+                    models.Q(deal__isnull=False, invoice__isnull=True, contract__isnull=True, purchase__isnull=True)
+                    | models.Q(deal__isnull=True, invoice__isnull=False, contract__isnull=True, purchase__isnull=True)
+                    | models.Q(deal__isnull=True, invoice__isnull=True, contract__isnull=False, purchase__isnull=True)
+                    | models.Q(deal__isnull=True, invoice__isnull=True, contract__isnull=True, purchase__isnull=False)
                 ),
-                name='line_item_single_parent_s3_3',
+                name='line_item_single_parent_s7_7',
             ),
         ]
         indexes = [
             models.Index(fields=['workspace', 'invoice', 'position'], name='li_ws_inv_pos_idx'),
             models.Index(fields=['workspace', 'deal', 'position'], name='li_ws_deal_pos_idx'),
             models.Index(fields=['workspace', 'contract', 'position'], name='li_ws_ctr_pos_idx'),
+            models.Index(fields=['workspace', 'purchase', 'position'], name='li_ws_pur_pos_idx'),
         ]
 
     def __str__(self):

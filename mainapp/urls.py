@@ -111,6 +111,8 @@ from .views.crm_views import (
     workspace_deals_board_view,
     workspace_lead_conversion_preview_view,
     workspace_lead_convert_view,
+    workspace_membership_renew_view,
+    workspace_purchase_receive_view,
     workspace_record_activities_view,
     workspace_record_audit_view,
     workspace_record_collection_view,
@@ -595,6 +597,26 @@ urlpatterns = [
         'workspaces/<slug:slug>/records/policies/<int:record_id>/renew/',
         workspace_policy_renew_view,
         name='workspace_policies_renew',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/purchase/<int:record_id>/receive/',
+        workspace_purchase_receive_view,
+        name='workspace_purchase_receive',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/purchases/<int:record_id>/receive/',
+        workspace_purchase_receive_view,
+        name='workspace_purchases_receive',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/membership/<int:record_id>/renew/',
+        workspace_membership_renew_view,
+        name='workspace_membership_renew',
+    ),
+    path(
+        'workspaces/<slug:slug>/records/memberships/<int:record_id>/renew/',
+        workspace_membership_renew_view,
+        name='workspace_memberships_renew',
     ),
     path(
         'workspaces/<slug:slug>/tags/',

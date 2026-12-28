@@ -17,6 +17,9 @@ from ..models import (
     CustomTable,
     Invoice,
     Product,
+    Program,
+    Purchase,
+    Supplier,
     User,
     Warehouse,
 )
@@ -59,6 +62,13 @@ CSV_SUPPORTED_OBJECT_KEYS: tuple[str, ...] = (
     'contract',
     'customer_subscription',
     'policy',
+    'supplier',
+    'purchase',
+    'shipment',
+    'program',
+    'enrollment',
+    'membership',
+    'booking',
 )
 
 # Fields that are not scalar/FK CSV columns (managed via dedicated endpoints).
@@ -83,6 +93,13 @@ REQUIRED_FIELDS_BY_OBJECT: dict[str, frozenset[str]] = {
     'contract': frozenset({'title', 'account', 'contact', 'start_date', 'end_date'}),
     'customer_subscription': frozenset({'account', 'product'}),
     'policy': frozenset({'product', 'premium', 'renewal_date'}),
+    'supplier': frozenset({'name'}),
+    'purchase': frozenset({'title', 'supplier'}),
+    'shipment': frozenset({'reference'}),
+    'program': frozenset({'name'}),
+    'enrollment': frozenset({'contact', 'program'}),
+    'membership': frozenset({'plan_name', 'contact'}),
+    'booking': frozenset({'title', 'contact', 'start_date'}),
 }
 
 REQUIRED_RELATION_FIELDS_BY_OBJECT: dict[str, frozenset[str]] = {
@@ -91,10 +108,14 @@ REQUIRED_RELATION_FIELDS_BY_OBJECT: dict[str, frozenset[str]] = {
     'payment': frozenset({'invoice'}),
     'contract': frozenset({'account', 'contact'}),
     'customer_subscription': frozenset({'account', 'product'}),
+    'purchase': frozenset({'supplier'}),
+    'enrollment': frozenset({'contact', 'program'}),
+    'membership': frozenset({'contact'}),
+    'booking': frozenset({'contact'}),
 }
 
 BOOLEAN_FIELD_KEYS = frozenset({'sms_consent', 'is_active'})
-RELATION_FIELD_KEYS = frozenset({'account', 'contact', 'assignee', 'product', 'warehouse', 'invoice'})
+RELATION_FIELD_KEYS = frozenset({'account', 'contact', 'assignee', 'product', 'warehouse', 'invoice', 'supplier', 'purchase', 'program'})
 
 HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
     'name': ('name', 'full name', 'company name', 'lead name', 'product name', 'campaign name'),
@@ -134,6 +155,24 @@ HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
     'beneficiary_summary': ('beneficiary summary',),
     'claims_notes': ('claims notes',),
     'message_body': ('message body', 'message', 'body'),
+    'contact_name': ('contact person', 'contact name', 'vendor contact'),
+    'supplies': ('supplies', 'products supplied', 'category'),
+    'reference': ('reference', 'tracking', 'waybill', 'shipment reference'),
+    'origin': ('origin', 'from', 'origin location'),
+    'destination': ('destination', 'to', 'destination location'),
+    'order_date': ('order date',),
+    'expected_date': ('expected date', 'eta'),
+    'shipped_at': ('shipped date', 'shipped at'),
+    'delivered_at': ('delivered date', 'delivered at'),
+    'total_amount': ('total amount', 'total amount (ghs)', 'total'),
+    'supplier': ('supplier', 'supplier id', 'supplier name', 'vendor'),
+    'purchase': ('purchase', 'purchase id', 'purchase title', 'po'),
+    'program': ('program', 'program id', 'program name', 'course'),
+    'plan_name': ('plan name', 'plan', 'membership plan'),
+    'resource_name': ('resource', 'resource name', 'room', 'venue'),
+    'capacity': ('capacity', 'max seats'),
+    'fee': ('fee', 'fee (ghs)'),
+    'code': ('code', 'program code'),
 }
 
 _SELECT_RELATED_BY_OBJECT: dict[str, tuple[str, ...]] = {
@@ -148,6 +187,11 @@ _SELECT_RELATED_BY_OBJECT: dict[str, tuple[str, ...]] = {
     'contract': ('account', 'contact'),
     'customer_subscription': ('account', 'product', 'warehouse'),
     'policy': ('account', 'contact', 'product'),
+    'purchase': ('supplier',),
+    'shipment': ('invoice', 'purchase', 'account'),
+    'enrollment': ('contact', 'program'),
+    'membership': ('contact', 'account'),
+    'booking': ('contact', 'account'),
 }
 
 
@@ -520,6 +564,45 @@ def _resolve_optional_fk_by_value(
             raise CrmDomainError(f'Invoice "{cleaned}" was not found.', status_code=400)
         return None
 
+    if field_key == 'supplier':
+        qs = Supplier.objects.filter(workspace=workspace).filter(vis_q)
+        if cleaned.isdigit():
+            match = qs.filter(id=int(cleaned)).first()
+            if match is not None:
+                return match.id
+        name_match = qs.filter(name__iexact=cleaned).first()
+        if name_match is not None:
+            return name_match.id
+        if is_required:
+            raise CrmDomainError(f'Supplier "{cleaned}" was not found.', status_code=400)
+        return None
+
+    if field_key == 'purchase':
+        qs = Purchase.objects.filter(workspace=workspace).filter(vis_q)
+        if cleaned.isdigit():
+            match = qs.filter(id=int(cleaned)).first()
+            if match is not None:
+                return match.id
+        title_match = qs.filter(title__iexact=cleaned).first()
+        if title_match is not None:
+            return title_match.id
+        if is_required:
+            raise CrmDomainError(f'Purchase "{cleaned}" was not found.', status_code=400)
+        return None
+
+    if field_key == 'program':
+        qs = Program.objects.filter(workspace=workspace).filter(vis_q)
+        if cleaned.isdigit():
+            match = qs.filter(id=int(cleaned)).first()
+            if match is not None:
+                return match.id
+        name_match = qs.filter(name__iexact=cleaned).first()
+        if name_match is not None:
+            return name_match.id
+        if is_required:
+            raise CrmDomainError(f'Program "{cleaned}" was not found.', status_code=400)
+        return None
+
     return None
 
 
@@ -618,7 +701,7 @@ def _resolve_custom_relation_cell(workspace, user, field: CustomField, raw_value
             match = qs.filter(id=int(cleaned)).first()
             if match is not None:
                 return match.id
-        for attr in ('name', 'title', 'invoice_number', 'policy_number', 'reason'):
+        for attr in ('name', 'title', 'reference', 'invoice_number', 'policy_number', 'reason'):
             if hasattr(model_cls, attr):
                 matches = list(qs.filter(**{f'{attr}__iexact': cleaned})[:2])
                 if len(matches) == 1:

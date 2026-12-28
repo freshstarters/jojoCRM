@@ -45,7 +45,42 @@ from ..service.lead_conversion_service import (
     convert_lead_record,
     get_lead_conversion_preview,
 )
+from ..service.pack_object_service import (
+    receive_purchase_to_inventory,
+    renew_membership_record,
+)
 from ..service.role_service import build_record_visibility_q
+
+
+@require_http_methods(['POST'])
+def workspace_purchase_receive_view(request, slug: str, record_id: int):
+    """Receive a Purchase into Inventory (atomic) and transition status to Received."""
+    user, workspace, error_response = require_workspace_member(request, slug)
+    if error_response is not None:
+        return error_response
+    try:
+        result = receive_purchase_to_inventory(workspace, user, record_id)
+        return JsonResponse(result, status=200)
+    except CrmDomainError as exc:
+        return JsonResponse({'error': exc.message}, status=exc.status_code)
+
+
+@require_http_methods(['POST'])
+def workspace_membership_renew_view(request, slug: str, record_id: int):
+    """Renew an Active, Expired, or Pending Membership into a linked successor."""
+    user, workspace, error_response = require_workspace_member(request, slug)
+    if error_response is not None:
+        return error_response
+    payload = {}
+    if request.body:
+        payload, parse_error = parse_json_object(request)
+        if parse_error is not None:
+            return parse_error
+    try:
+        result = renew_membership_record(workspace, user, record_id, payload)
+        return JsonResponse(result, status=201)
+    except CrmDomainError as exc:
+        return JsonResponse({'error': exc.message}, status=exc.status_code)
 
 
 @require_GET

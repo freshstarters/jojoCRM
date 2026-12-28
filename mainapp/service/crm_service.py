@@ -18,6 +18,7 @@ from ..models import (
     Activity,
     Appointment,
     AuditLog,
+    Booking,
     Campaign,
     Contact,
     Contract,
@@ -25,6 +26,7 @@ from ..models import (
     CustomTable,
     CustomerSubscription,
     Deal,
+    Enrollment,
     FileAttachment,
     InventoryStock,
     Invoice,
@@ -32,13 +34,18 @@ from ..models import (
     Job,
     Lead,
     LineItem,
+    Membership,
     Payment,
     Pipeline,
     PipelineStage,
     Policy,
     Product,
+    Program,
+    Purchase,
     RecordTag,
     Role,
+    Shipment,
+    Supplier,
     Ticket,
     TicketStatus,
     User,
@@ -288,6 +295,79 @@ SORTABLE_FIELDS_BY_OBJECT: dict[str, dict[str, tuple[str, str | None]]] = {
         'created_at': ('created_at', None),
         'updated_at': ('updated_at', None),
     },
+    'supplier': {
+        'name': ('name', 'name'),
+        'contact_name': ('contact_name', 'contact_name'),
+        'supplies': ('supplies', 'supplies'),
+        'city': ('city', 'city'),
+        'status': ('status', 'status'),
+        'created_at': ('created_at', None),
+        'updated_at': ('updated_at', None),
+    },
+    'purchase': {
+        'title': ('title', 'title'),
+        'supplier': ('supplier__name', 'supplier'),
+        'status': ('status', 'status'),
+        'order_date': ('order_date', 'order_date'),
+        'expected_date': ('expected_date', 'expected_date'),
+        'total_amount': ('total_amount', 'total_amount'),
+        'created_at': ('created_at', None),
+        'updated_at': ('updated_at', None),
+    },
+    'shipment': {
+        'reference': ('reference', 'reference'),
+        'status': ('status', 'status'),
+        'origin': ('origin', 'origin'),
+        'destination': ('destination', 'destination'),
+        'carrier': ('carrier', 'carrier'),
+        'shipped_at': ('shipped_at', 'shipped_at'),
+        'expected_date': ('expected_date', 'expected_date'),
+        'delivered_at': ('delivered_at', 'delivered_at'),
+        'created_at': ('created_at', None),
+        'updated_at': ('updated_at', None),
+    },
+    'program': {
+        'name': ('name', 'name'),
+        'code': ('code', 'code'),
+        'status': ('status', 'status'),
+        'start_date': ('start_date', 'start_date'),
+        'end_date': ('end_date', 'end_date'),
+        'capacity': ('capacity', 'capacity'),
+        'fee': ('fee', 'fee'),
+        'created_at': ('created_at', None),
+        'updated_at': ('updated_at', None),
+    },
+    'enrollment': {
+        'contact': ('contact__name', 'contact'),
+        'program': ('program__name', 'program'),
+        'status': ('status', 'status'),
+        'start_date': ('start_date', 'start_date'),
+        'end_date': ('end_date', 'end_date'),
+        'created_at': ('created_at', None),
+        'updated_at': ('updated_at', None),
+    },
+    'membership': {
+        'plan_name': ('plan_name', 'plan_name'),
+        'contact': ('contact__name', 'contact'),
+        'account': ('account__name', 'account'),
+        'status': ('status', 'status'),
+        'start_date': ('start_date', 'start_date'),
+        'end_date': ('end_date', 'end_date'),
+        'fee': ('fee', 'fee'),
+        'created_at': ('created_at', None),
+        'updated_at': ('updated_at', None),
+    },
+    'booking': {
+        'title': ('title', 'title'),
+        'contact': ('contact__name', 'contact'),
+        'resource_name': ('resource_name', 'resource_name'),
+        'status': ('status', 'status'),
+        'start_date': ('start_date', 'start_date'),
+        'end_date': ('end_date', 'end_date'),
+        'amount': ('amount', 'amount'),
+        'created_at': ('created_at', None),
+        'updated_at': ('updated_at', None),
+    },
 }
 DEFAULT_BOARD_PER_STAGE_LIMIT = 100
 
@@ -330,6 +410,20 @@ OBJECT_KEY_ALIASES: dict[str, str] = {
     'subscriptions': 'customer_subscription',
     'policy': 'policy',
     'policies': 'policy',
+    'supplier': 'supplier',
+    'suppliers': 'supplier',
+    'purchase': 'purchase',
+    'purchases': 'purchase',
+    'shipment': 'shipment',
+    'shipments': 'shipment',
+    'program': 'program',
+    'programs': 'program',
+    'enrollment': 'enrollment',
+    'enrollments': 'enrollment',
+    'membership': 'membership',
+    'memberships': 'membership',
+    'booking': 'booking',
+    'bookings': 'booking',
 }
 
 RECORD_CODE_PREFIXES: dict[str, str] = {
@@ -350,6 +444,13 @@ RECORD_CODE_PREFIXES: dict[str, str] = {
     'contract': 'CTR',
     'customer_subscription': 'SUB',
     'policy': 'POL',
+    'supplier': 'SUP',
+    'purchase': 'PUR',
+    'shipment': 'SHP',
+    'program': 'PRG',
+    'enrollment': 'ENR',
+    'membership': 'MEM',
+    'booking': 'BKG',
 }
 
 CRM_MODELS_BY_KEY = {
@@ -370,6 +471,13 @@ CRM_MODELS_BY_KEY = {
     'contract': Contract,
     'customer_subscription': CustomerSubscription,
     'policy': Policy,
+    'supplier': Supplier,
+    'purchase': Purchase,
+    'shipment': Shipment,
+    'program': Program,
+    'enrollment': Enrollment,
+    'membership': Membership,
+    'booking': Booking,
 }
 
 
@@ -976,10 +1084,20 @@ def _validate_choice(value: str, valid_choices: tuple[str, ...], *, field_name: 
 
 def get_record_label(record, object_key: str) -> str:
     """Return a concise human-readable label for a CRM record."""
-    if object_key in ('account', 'contact', 'lead', 'product', 'campaign'):
+    if object_key in ('account', 'contact', 'lead', 'product', 'campaign', 'supplier', 'program'):
         return record.name
-    if object_key in ('deal', 'job', 'appointment', 'ticket', 'contract'):
+    if object_key in ('deal', 'job', 'appointment', 'ticket', 'contract', 'purchase', 'booking'):
         return record.title
+    if object_key == 'shipment':
+        return record.reference
+    if object_key == 'membership':
+        return record.plan_name
+    if object_key == 'enrollment':
+        con = record.contact.name if getattr(record, 'contact_id', None) and record.contact else ''
+        prg = record.program.name if getattr(record, 'program_id', None) and record.program else ''
+        if con and prg:
+            return f'{con} · {prg}'
+        return con or prg or f'ENR-{record.id}'
     if object_key == 'visit':
         return record.reason
     if object_key == 'policy':
@@ -1849,6 +1967,18 @@ def serialize_crm_record(
                 'notes': record.notes,
             }
         )
+    elif object_key in ('supplier', 'purchase', 'shipment', 'program', 'enrollment', 'membership', 'booking'):
+        from .pack_object_service import serialize_pack_record
+
+        data.update(
+            serialize_pack_record(
+                object_key,
+                record,
+                user=user,
+                workspace=ws,
+                include_lines=bool(include_detail and object_key == 'purchase'),
+            )
+        )
     elif object_key == 'activity':
         summary_visible = _is_field_visible(user, ws, 'activity', 'summary')
         email_payload = {}
@@ -2461,6 +2591,11 @@ def _serialize_linked_records(record, object_key: str, *, user, workspace) -> di
             if prod_ref is not None:
                 linked['product'] = prod_ref
 
+    elif object_key in ('supplier', 'purchase', 'shipment', 'program', 'enrollment', 'membership', 'booking'):
+        from .pack_object_service import build_pack_linked_records
+
+        linked.update(build_pack_linked_records(object_key, record, workspace=workspace, user=user))
+
     from .custom_table_service import get_incoming_custom_record_links
 
     incoming_custom = get_incoming_custom_record_links(workspace, user, object_key, record.id)
@@ -2662,6 +2797,25 @@ def _build_base_queryset(workspace, object_key: str, *, user=None):
         qs = qs.select_related('account', 'product', 'warehouse')
     elif object_key == 'policy':
         qs = qs.select_related('account', 'contact', 'product')
+    elif object_key == 'purchase':
+        qs = qs.select_related('supplier').annotate(line_items_count_ann=Count('line_items', distinct=True))
+    elif object_key == 'shipment':
+        qs = qs.select_related('invoice', 'purchase', 'account')
+    elif object_key == 'program':
+        qs = qs.annotate(
+            enrolled_count_ann=Count('enrollments', distinct=True),
+            active_enrolled_count_ann=Count(
+                'enrollments',
+                filter=Q(enrollments__status=Enrollment.STATUS_ACTIVE),
+                distinct=True,
+            ),
+        )
+    elif object_key == 'enrollment':
+        qs = qs.select_related('contact', 'program')
+    elif object_key == 'membership':
+        qs = qs.select_related('contact', 'account', 'renewed_from')
+    elif object_key == 'booking':
+        qs = qs.select_related('contact', 'account')
     elif object_key == 'activity':
         qs = qs.select_related('assignee', 'audio_file')
     return qs
@@ -3012,6 +3166,54 @@ def list_crm_records(
             qs = qs.filter(contact_id=_parse_fk_id(query_params.get('contact_id'), field_name='Contact'))
         if query_params.get('product_id') and _is_field_visible(user, workspace, 'policy', 'product'):
             qs = qs.filter(product_id=_parse_fk_id(query_params.get('product_id'), field_name='Product'))
+
+    elif object_key in ('supplier', 'purchase', 'shipment', 'program', 'enrollment', 'membership', 'booking'):
+        from .pack_object_service import apply_pack_list_filters
+
+        if q:
+            search_q = Q()
+            if object_key == 'supplier':
+                for fname in ('name', 'contact_name', 'supplies', 'email', 'phone', 'city', 'notes'):
+                    if _is_field_visible(user, workspace, 'supplier', fname):
+                        search_q |= Q(**{f'{fname}__icontains': q})
+            elif object_key == 'purchase':
+                if _is_field_visible(user, workspace, 'purchase', 'title'):
+                    search_q |= Q(title__icontains=q)
+                if _is_field_visible(user, workspace, 'purchase', 'notes'):
+                    search_q |= Q(notes__icontains=q)
+                if _is_field_visible(user, workspace, 'purchase', 'supplier') and _is_field_visible(user, workspace, 'supplier', 'name'):
+                    search_q |= Q(supplier__name__icontains=q)
+            elif object_key == 'shipment':
+                for fname in ('reference', 'origin', 'destination', 'carrier', 'notes'):
+                    if _is_field_visible(user, workspace, 'shipment', fname):
+                        search_q |= Q(**{f'{fname}__icontains': q})
+                if _is_field_visible(user, workspace, 'shipment', 'account') and _is_field_visible(user, workspace, 'account', 'name'):
+                    search_q |= Q(account__name__icontains=q)
+            elif object_key == 'program':
+                for fname in ('name', 'code', 'description', 'notes'):
+                    if _is_field_visible(user, workspace, 'program', fname):
+                        search_q |= Q(**{f'{fname}__icontains': q})
+            elif object_key == 'enrollment':
+                if _is_field_visible(user, workspace, 'enrollment', 'notes'):
+                    search_q |= Q(notes__icontains=q)
+                if _is_field_visible(user, workspace, 'enrollment', 'contact') and _is_field_visible(user, workspace, 'contact', 'name'):
+                    search_q |= Q(contact__name__icontains=q)
+                if _is_field_visible(user, workspace, 'enrollment', 'program') and _is_field_visible(user, workspace, 'program', 'name'):
+                    search_q |= Q(program__name__icontains=q)
+            elif object_key == 'membership':
+                for fname in ('plan_name', 'notes'):
+                    if _is_field_visible(user, workspace, 'membership', fname):
+                        search_q |= Q(**{f'{fname}__icontains': q})
+                if _is_field_visible(user, workspace, 'membership', 'contact') and _is_field_visible(user, workspace, 'contact', 'name'):
+                    search_q |= Q(contact__name__icontains=q)
+            elif object_key == 'booking':
+                for fname in ('title', 'resource_name', 'notes'):
+                    if _is_field_visible(user, workspace, 'booking', fname):
+                        search_q |= Q(**{f'{fname}__icontains': q})
+                if _is_field_visible(user, workspace, 'booking', 'contact') and _is_field_visible(user, workspace, 'contact', 'name'):
+                    search_q |= Q(contact__name__icontains=q)
+            qs = qs.filter(search_q) if search_q else qs.none()
+        qs = apply_pack_list_filters(object_key, qs, query_params, user=user, workspace=workspace)
 
     elif object_key == 'activity':
         if q:
@@ -3421,6 +3623,10 @@ def _compute_list_summary(
                 else {}
             ),
         }
+    if object_key in ('supplier', 'purchase', 'shipment', 'program', 'enrollment', 'membership', 'booking'):
+        from .pack_object_service import compute_pack_list_summary
+
+        return compute_pack_list_summary(object_key, qs)
     if object_key == 'activity':
         completed_vis = _is_field_visible(user, workspace, 'activity', 'is_completed')
         due_vis = _is_field_visible(user, workspace, 'activity', 'due_at')
@@ -4405,6 +4611,36 @@ def create_crm_record(workspace, user, object_key: str, payload: dict) -> dict:
                 claims_notes=claims_notes,
                 notes=notes,
             )
+
+        elif object_key in ('supplier', 'purchase', 'shipment', 'program', 'enrollment', 'membership', 'booking'):
+            from .pack_object_service import (
+                _receive_purchase_locked,
+                build_pack_record_values_for_create,
+                replace_purchase_line_items,
+            )
+
+            field_vals, raw_lines = build_pack_record_values_for_create(
+                object_key, workspace, user, payload
+            )
+            initial_status = field_vals.get('status') if object_key == 'purchase' else None
+            if object_key == 'purchase' and initial_status == Purchase.STATUS_RECEIVED:
+                field_vals['status'] = Purchase.STATUS_DRAFT
+            record = CRM_MODELS_BY_KEY[object_key].objects.create(
+                workspace=workspace,
+                owner=user,
+                created_by=user,
+                visibility=visibility,
+                shared_role=shared_role,
+                **field_vals,
+            )
+            if object_key == 'purchase' and raw_lines:
+                lines_total = replace_purchase_line_items(
+                    record, workspace, user, raw_lines, is_create=True
+                )
+                record.total_amount = lines_total
+                record.save(update_fields=['total_amount', 'updated_at'])
+            if object_key == 'purchase' and initial_status == Purchase.STATUS_RECEIVED:
+                _receive_purchase_locked(record, workspace, user)
 
         elif object_key == 'activity':
             raw_type = _first_present(payload, 'activity_type', 'type')
@@ -5828,6 +6064,16 @@ def update_crm_record(workspace, user, object_key: str, record_id: int, payload:
                     changes,
                 )
 
+        elif object_key in ('supplier', 'purchase', 'shipment', 'program', 'enrollment', 'membership', 'booking'):
+            from .pack_object_service import apply_pack_record_update
+
+            pack_changes = apply_pack_record_update(object_key, record, workspace, user, payload)
+            for fname, (old_v, new_v) in pack_changes.items():
+                old_d = _format_audit_field_value(old_v)
+                new_d = _format_audit_field_value(new_v)
+                if old_d != new_d:
+                    changes.append((fname, old_d, new_d))
+
         elif object_key == 'activity':
             if record.activity_type == Activity.TYPE_EMAIL:
                 raise CrmDomainError(
@@ -6079,6 +6325,10 @@ def delete_crm_record(workspace, user, object_key: str, record_id: int) -> dict:
                 )
         elif object_key == 'product':
             assert_product_can_be_deleted(workspace, record)
+        elif object_key in ('supplier', 'purchase', 'shipment', 'program', 'enrollment', 'membership', 'booking'):
+            from .pack_object_service import assert_pack_record_can_be_deleted
+
+            assert_pack_record_can_be_deleted(object_key, record, workspace)
         elif object_key == 'campaign':
             if record.status == Campaign.STATUS_SENT:
                 raise CrmDomainError(
@@ -6117,6 +6367,21 @@ def delete_crm_record(workspace, user, object_key: str, record_id: int) -> dict:
             if Appointment.objects.filter(workspace=workspace, contact=record).exists():
                 raise CrmDomainError(
                     f'Cannot delete this {contact_label} because one or more Appointments are linked to it.',
+                    status_code=409,
+                )
+            if Booking.objects.filter(workspace=workspace, contact=record).exists():
+                raise CrmDomainError(
+                    f'Cannot delete this {contact_label} because one or more Bookings are linked to it.',
+                    status_code=409,
+                )
+            if Enrollment.objects.filter(workspace=workspace, contact=record).exists():
+                raise CrmDomainError(
+                    f'Cannot delete this {contact_label} because one or more Enrollments are linked to it.',
+                    status_code=409,
+                )
+            if Membership.objects.filter(workspace=workspace, contact=record).exists():
+                raise CrmDomainError(
+                    f'Cannot delete this {contact_label} because one or more Memberships are linked to it.',
                     status_code=409,
                 )
             if Visit.objects.filter(workspace=workspace, contact=record).exists():
@@ -6323,12 +6588,53 @@ def _compute_crm_options(workspace, user) -> dict:
         or _is_enabled_and_readable(user, workspace, 'invoice')
         or _is_enabled_and_readable(user, workspace, 'line_item')
         or _is_enabled_and_readable(user, workspace, 'customer_subscription')
+        or _is_enabled_and_readable(user, workspace, 'purchase')
     ):
         warehouses = [
             serialize_warehouse_ref(wh)
             for wh in Warehouse.objects.filter(workspace=workspace, is_active=True).order_by(
                 '-is_default', 'name', 'id'
             )
+        ]
+
+    suppliers = []
+    if _is_enabled_and_readable(user, workspace, 'supplier'):
+        sup_qs = Supplier.objects.filter(workspace=workspace).filter(
+            build_record_visibility_q(user, workspace)
+        ).order_by('name', 'id')[:250]
+        suppliers = [
+            {'id': s.id, 'name': s.name, 'code': f'SUP-{s.id}'}
+            for s in sup_qs
+        ]
+
+    purchases_opts = []
+    if _is_enabled_and_readable(user, workspace, 'purchase'):
+        pur_qs = Purchase.objects.filter(workspace=workspace).filter(
+            build_record_visibility_q(user, workspace)
+        ).order_by('-order_date', '-id')[:250]
+        purchases_opts = [
+            {'id': p.id, 'name': p.title, 'title': p.title, 'code': f'PUR-{p.id}'}
+            for p in pur_qs
+        ]
+
+    invoices_opts = []
+    if _is_enabled_and_readable(user, workspace, 'invoice'):
+        inv_qs = Invoice.objects.filter(workspace=workspace).filter(
+            build_record_visibility_q(user, workspace)
+        ).order_by('-issue_date', '-id')[:250]
+        invoices_opts = [
+            {'id': inv.id, 'name': inv.invoice_number, 'invoice_number': inv.invoice_number, 'code': f'INV-{inv.id}'}
+            for inv in inv_qs
+        ]
+
+    programs_opts = []
+    if _is_enabled_and_readable(user, workspace, 'program'):
+        prg_qs = Program.objects.filter(workspace=workspace).filter(
+            build_record_visibility_q(user, workspace)
+        ).order_by('name', 'id')[:250]
+        programs_opts = [
+            {'id': p.id, 'name': p.name, 'code': p.code or f'PRG-{p.id}'}
+            for p in prg_qs
         ]
 
     return {
@@ -6343,6 +6649,10 @@ def _compute_crm_options(workspace, user) -> dict:
         'products': products,
         'products_total_count': products_total_count,
         'products_truncated': products_total_count > len(products),
+        'suppliers': suppliers,
+        'purchases': purchases_opts,
+        'invoices': invoices_opts,
+        'programs': programs_opts,
         'warehouses': warehouses,
         'inventory_enabled': inventory_enabled,
         'lead_conversion_available': conversion_cap['conversion_available'],
@@ -6367,6 +6677,13 @@ def _compute_crm_options(workspace, user) -> dict:
             'invoice_statuses': [serialize_invoice_status(s) for s in invoice_statuses],
             'contract_statuses': list(Contract.DEFAULT_STATUSES),
             'policy_statuses': list(Policy.DEFAULT_STATUSES),
+            'supplier_statuses': list(Supplier.DEFAULT_STATUSES),
+            'purchase_statuses': list(Purchase.DEFAULT_STATUSES),
+            'shipment_statuses': list(Shipment.DEFAULT_STATUSES),
+            'program_statuses': list(Program.DEFAULT_STATUSES),
+            'enrollment_statuses': list(Enrollment.DEFAULT_STATUSES),
+            'membership_statuses': list(Membership.DEFAULT_STATUSES),
+            'booking_statuses': list(Booking.DEFAULT_STATUSES),
             'payment_methods': list(Payment.DEFAULT_METHODS),
             'payment_statuses': list(Payment.DEFAULT_STATUSES),
             'job_statuses': list(Job.DEFAULT_STATUSES),
@@ -6456,6 +6773,13 @@ _DASHBOARD_PANE_MAP: dict[str, str] = {
     'visit': 'visits',
     'ticket': 'tickets',
     'campaign': 'campaigns',
+    'supplier': 'suppliers',
+    'purchase': 'purchases',
+    'shipment': 'shipments',
+    'program': 'programs',
+    'enrollment': 'enrollments',
+    'membership': 'memberships',
+    'booking': 'bookings',
 }
 
 
@@ -6885,6 +7209,13 @@ def _compute_workspace_dashboard_summary(
         'customer_subscription',
         'contract',
         'policy',
+        'supplier',
+        'purchase',
+        'shipment',
+        'program',
+        'enrollment',
+        'membership',
+        'booking',
     )
     readable_object_keys = [
         obj_key
@@ -7286,6 +7617,39 @@ def _compute_workspace_dashboard_summary(
                     meta_parts.append(row.status)
                 if _is_field_visible(user, workspace, 'customer_subscription', 'amount'):
                     meta_parts.append(f'GHS {row.amount:.2f}')
+            elif obj_key == 'supplier':
+                if _is_field_visible(user, workspace, 'supplier', 'status'):
+                    meta_parts.append(row.status)
+                if _is_field_visible(user, workspace, 'supplier', 'city') and row.city:
+                    meta_parts.append(row.city)
+            elif obj_key == 'purchase':
+                if _is_field_visible(user, workspace, 'purchase', 'status'):
+                    meta_parts.append(row.status)
+                if _is_field_visible(user, workspace, 'purchase', 'total_amount'):
+                    meta_parts.append(f'GHS {row.total_amount:.2f}')
+            elif obj_key == 'shipment':
+                if _is_field_visible(user, workspace, 'shipment', 'status'):
+                    meta_parts.append(row.status)
+                if _is_field_visible(user, workspace, 'shipment', 'destination') and row.destination:
+                    meta_parts.append(row.destination)
+            elif obj_key == 'program':
+                if _is_field_visible(user, workspace, 'program', 'status'):
+                    meta_parts.append(row.status)
+                if _is_field_visible(user, workspace, 'program', 'code') and row.code:
+                    meta_parts.append(row.code)
+            elif obj_key == 'enrollment':
+                if _is_field_visible(user, workspace, 'enrollment', 'status'):
+                    meta_parts.append(row.status)
+            elif obj_key == 'membership':
+                if _is_field_visible(user, workspace, 'membership', 'status'):
+                    meta_parts.append(row.status)
+                if _is_field_visible(user, workspace, 'membership', 'fee') and row.fee is not None:
+                    meta_parts.append(f'GHS {row.fee:.2f}')
+            elif obj_key == 'booking':
+                if _is_field_visible(user, workspace, 'booking', 'status'):
+                    meta_parts.append(row.status)
+                if _is_field_visible(user, workspace, 'booking', 'start_date') and row.start_date:
+                    meta_parts.append(row.start_date.isoformat())
 
             meta = ' · '.join(meta_parts) or OBJECTS_BY_KEY[obj_key].label
             recent_candidates.append(

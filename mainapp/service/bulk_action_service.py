@@ -39,6 +39,13 @@ STATUS_OBJECTS = (
     'contract',
     'policy',
     'customer_subscription',
+    'supplier',
+    'purchase',
+    'shipment',
+    'program',
+    'enrollment',
+    'membership',
+    'booking',
 )
 
 ASSIGNEE_OBJECTS = ('job', 'appointment', 'visit', 'ticket', 'activity')

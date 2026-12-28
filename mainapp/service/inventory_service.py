@@ -1209,3 +1209,198 @@ def restore_stock_for_invoice(invoice: Invoice, user) -> None:
 
     invoice.stock_deducted = False
     invoice.save(update_fields=['stock_deducted', 'updated_at'])
+
+
+def get_or_ensure_default_active_warehouse(workspace, user=None) -> Warehouse:
+    """Return the workspace's default active warehouse, or create/pick one when missing."""
+    wh = (
+        Warehouse.objects.filter(workspace=workspace, is_default=True, is_active=True)
+        .order_by('id')
+        .first()
+    )
+    if wh is not None:
+        return wh
+    wh = (
+        Warehouse.objects.filter(workspace=workspace, is_active=True)
+        .order_by('-is_default', 'name', 'id')
+        .first()
+    )
+    if wh is not None:
+        return wh
+    has_any_default = Warehouse.objects.filter(workspace=workspace, is_default=True).exists()
+    return Warehouse.objects.create(
+        workspace=workspace,
+        name='Main Warehouse',
+        code='MAIN',
+        location='',
+        is_default=not has_any_default,
+        is_active=True,
+        created_by=user,
+    )
+
+
+def receive_stock_for_purchase(purchase, user) -> bool:
+    """Atomically increment InventoryStock for product-linked Purchase line items.
+
+    Returns True when inventory stock rows were updated and purchase.inventory_received was set.
+    """
+    workspace = purchase.workspace
+    if purchase.inventory_received:
+        return False
+    if not is_inventory_enabled(workspace):
+        return False
+
+    lines = list(
+        LineItem.objects.select_related('product', 'warehouse')
+        .filter(workspace=workspace, purchase=purchase, product__isnull=False)
+        .order_by('position', 'id')
+    )
+    if not lines:
+        return False
+
+    if not user_has_object_right(user, workspace, 'inventory', 'update'):
+        raise CrmDomainError(
+            'Your role does not have update permission for Inventory to receive purchase stock.',
+            status_code=403,
+        )
+
+    default_wh = None
+    grouped: dict[tuple[int, int], dict] = {}
+    for li in lines:
+        qty = (li.quantity or Decimal('0.00')).quantize(Decimal('0.01'))
+        if qty <= Decimal('0.00'):
+            continue
+        wh = li.warehouse
+        if wh is None or not wh.is_active:
+            if default_wh is None:
+                default_wh = get_or_ensure_default_active_warehouse(workspace, user=user)
+            wh = default_wh
+        if li.warehouse_id != wh.id or li.warehouse_name != wh.name:
+            li.warehouse = wh
+            li.warehouse_name = wh.name
+            li.save(update_fields=['warehouse', 'warehouse_name', 'updated_at'])
+        key = (li.product_id, wh.id)
+        entry = grouped.setdefault(
+            key,
+            {'product': li.product, 'warehouse': wh, 'qty': Decimal('0.00')},
+        )
+        entry['qty'] += qty
+
+    if not grouped:
+        return False
+
+    sorted_keys = sorted(grouped.keys(), key=lambda pair: (pair[1], pair[0]))
+    for prod_id, wh_id in sorted_keys:
+        entry = grouped[(prod_id, wh_id)]
+        stock = (
+            InventoryStock.objects.select_for_update()
+            .filter(workspace=workspace, warehouse_id=wh_id, product_id=prod_id)
+            .first()
+        )
+        if stock is None:
+            stock = InventoryStock.objects.create(
+                workspace=workspace,
+                warehouse_id=wh_id,
+                product_id=prod_id,
+                quantity_on_hand=Decimal('0.00'),
+                reorder_level=Decimal('0.00'),
+            )
+        prev_qty = stock.quantity_on_hand
+        stock.quantity_on_hand = (prev_qty + entry['qty']).quantize(Decimal('0.01'))
+        stock.save(update_fields=['quantity_on_hand', 'updated_at'])
+        record_audit_event(
+            workspace=workspace,
+            object_type='inventory',
+            object_id=stock.id,
+            record_label=f'{entry["product"].name} @ {entry["warehouse"].name}',
+            action=AuditLog.ACTION_UPDATE,
+            field_name='quantity_on_hand',
+            previous_value=f'{prev_qty:.2f}',
+            new_value=f'{stock.quantity_on_hand:.2f}',
+            actor_kind=AuditLog.ACTOR_KIND_PERSON,
+            actor_user=user,
+        )
+
+    purchase.inventory_received = True
+    purchase.save(update_fields=['inventory_received', 'updated_at'])
+    return True
+
+
+def reverse_stock_for_purchase(purchase, user) -> None:
+    """Atomically reverse received Purchase line quantities from InventoryStock.
+
+    Blocks with 409 Conflict if reversing would push any warehouse stock below zero.
+    """
+    workspace = purchase.workspace
+    if not purchase.inventory_received:
+        return
+
+    if not user_has_object_right(user, workspace, 'inventory', 'update'):
+        raise CrmDomainError(
+            'Your role does not have update permission for Inventory to reverse received purchase stock.',
+            status_code=403,
+        )
+
+    lines = list(
+        LineItem.objects.select_related('product', 'warehouse')
+        .filter(
+            workspace=workspace,
+            purchase=purchase,
+            product__isnull=False,
+            warehouse__isnull=False,
+        )
+        .order_by('position', 'id')
+    )
+    grouped: dict[tuple[int, int], dict] = {}
+    for li in lines:
+        qty = (li.quantity or Decimal('0.00')).quantize(Decimal('0.01'))
+        if qty <= Decimal('0.00'):
+            continue
+        key = (li.product_id, li.warehouse_id)
+        entry = grouped.setdefault(
+            key,
+            {'product': li.product, 'warehouse': li.warehouse, 'qty': Decimal('0.00')},
+        )
+        entry['qty'] += qty
+
+    sorted_keys = sorted(grouped.keys(), key=lambda pair: (pair[1], pair[0]))
+    locked_stocks: dict[tuple[int, int], InventoryStock] = {}
+    for prod_id, wh_id in sorted_keys:
+        entry = grouped[(prod_id, wh_id)]
+        stock = (
+            InventoryStock.objects.select_for_update()
+            .filter(workspace=workspace, warehouse_id=wh_id, product_id=prod_id)
+            .first()
+        )
+        available = stock.quantity_on_hand if stock is not None else Decimal('0.00')
+        required = entry['qty'].quantize(Decimal('0.01'))
+        if available < required:
+            raise CrmDomainError(
+                f'Cannot cancel purchase "{purchase.title}": reversing {required:.2f} of '
+                f'{entry["product"].name} in {entry["warehouse"].name} would push stock below zero '
+                f'(available {available:.2f}).',
+                status_code=409,
+            )
+        locked_stocks[(prod_id, wh_id)] = stock
+
+    for prod_id, wh_id in sorted_keys:
+        entry = grouped[(prod_id, wh_id)]
+        stock = locked_stocks[(prod_id, wh_id)]
+        prev_qty = stock.quantity_on_hand
+        stock.quantity_on_hand = (prev_qty - entry['qty']).quantize(Decimal('0.01'))
+        stock.save(update_fields=['quantity_on_hand', 'updated_at'])
+        record_audit_event(
+            workspace=workspace,
+            object_type='inventory',
+            object_id=stock.id,
+            record_label=f'{entry["product"].name} @ {entry["warehouse"].name}',
+            action=AuditLog.ACTION_UPDATE,
+            field_name='quantity_on_hand',
+            previous_value=f'{prev_qty:.2f}',
+            new_value=f'{stock.quantity_on_hand:.2f}',
+            actor_kind=AuditLog.ACTOR_KIND_PERSON,
+            actor_user=user,
+        )
+
+    purchase.inventory_received = False
+    purchase.save(update_fields=['inventory_received', 'updated_at'])

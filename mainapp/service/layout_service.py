@@ -416,6 +416,133 @@ BUILTIN_RECORD_SECTIONS: dict[str, list[dict]] = {
             ],
         },
     ],
+    'supplier': [
+        {
+            'id': 'profile',
+            'title': 'Supplier Profile',
+            'fields': [
+                {'key': 'name', 'label': 'Supplier Name'},
+                {'key': 'contact_name', 'label': 'Contact Person'},
+                {'key': 'supplies', 'label': 'Supplies'},
+                {'key': 'status', 'label': 'Status'},
+                {'key': 'city', 'label': 'City'},
+            ],
+        },
+        {
+            'id': 'contact',
+            'title': 'Contact & Notes',
+            'fields': [
+                {'key': 'email', 'label': 'Email'},
+                {'key': 'phone', 'label': 'Phone'},
+                {'key': 'notes', 'label': 'Notes'},
+            ],
+        },
+    ],
+    'purchase': [
+        {
+            'id': 'order',
+            'title': 'Purchase Order',
+            'fields': [
+                {'key': 'title', 'label': 'Purchase Title'},
+                {'key': 'supplier', 'label': 'Supplier'},
+                {'key': 'status', 'label': 'Status'},
+                {'key': 'total_amount', 'label': 'Total Amount (GHS)'},
+                {'key': 'order_date', 'label': 'Order Date'},
+                {'key': 'expected_date', 'label': 'Expected Date'},
+                {'key': 'notes', 'label': 'Notes'},
+            ],
+        },
+    ],
+    'shipment': [
+        {
+            'id': 'logistics',
+            'title': 'Shipment Route & Status',
+            'fields': [
+                {'key': 'reference', 'label': 'Reference'},
+                {'key': 'status', 'label': 'Status'},
+                {'key': 'origin', 'label': 'Origin'},
+                {'key': 'destination', 'label': 'Destination'},
+                {'key': 'carrier', 'label': 'Carrier'},
+            ],
+        },
+        {
+            'id': 'dates_and_links',
+            'title': 'Dates & Links',
+            'fields': [
+                {'key': 'shipped_at', 'label': 'Shipped Date'},
+                {'key': 'expected_date', 'label': 'Expected Date'},
+                {'key': 'delivered_at', 'label': 'Delivered Date'},
+                {'key': 'invoice', 'label': 'Invoice'},
+                {'key': 'purchase', 'label': 'Purchase'},
+                {'key': 'account', 'label': 'Account'},
+                {'key': 'notes', 'label': 'Notes'},
+            ],
+        },
+    ],
+    'program': [
+        {
+            'id': 'details',
+            'title': 'Program Details',
+            'fields': [
+                {'key': 'name', 'label': 'Program Name'},
+                {'key': 'code', 'label': 'Code'},
+                {'key': 'status', 'label': 'Status'},
+                {'key': 'capacity', 'label': 'Capacity'},
+                {'key': 'fee', 'label': 'Fee (GHS)'},
+                {'key': 'start_date', 'label': 'Start Date'},
+                {'key': 'end_date', 'label': 'End Date'},
+                {'key': 'description', 'label': 'Description'},
+                {'key': 'notes', 'label': 'Notes'},
+            ],
+        },
+    ],
+    'enrollment': [
+        {
+            'id': 'details',
+            'title': 'Enrollment Details',
+            'fields': [
+                {'key': 'contact', 'label': 'Contact'},
+                {'key': 'program', 'label': 'Program'},
+                {'key': 'status', 'label': 'Status'},
+                {'key': 'start_date', 'label': 'Start Date'},
+                {'key': 'end_date', 'label': 'End Date'},
+                {'key': 'notes', 'label': 'Notes'},
+            ],
+        },
+    ],
+    'membership': [
+        {
+            'id': 'details',
+            'title': 'Membership Plan',
+            'fields': [
+                {'key': 'plan_name', 'label': 'Plan Name'},
+                {'key': 'contact', 'label': 'Contact'},
+                {'key': 'account', 'label': 'Account'},
+                {'key': 'status', 'label': 'Status'},
+                {'key': 'fee', 'label': 'Fee (GHS)'},
+                {'key': 'start_date', 'label': 'Start Date'},
+                {'key': 'end_date', 'label': 'End Date'},
+                {'key': 'notes', 'label': 'Notes'},
+            ],
+        },
+    ],
+    'booking': [
+        {
+            'id': 'details',
+            'title': 'Booking Details',
+            'fields': [
+                {'key': 'title', 'label': 'Booking Title'},
+                {'key': 'contact', 'label': 'Contact'},
+                {'key': 'account', 'label': 'Account'},
+                {'key': 'resource_name', 'label': 'Resource'},
+                {'key': 'status', 'label': 'Status'},
+                {'key': 'amount', 'label': 'Amount (GHS)'},
+                {'key': 'start_date', 'label': 'Start Date'},
+                {'key': 'end_date', 'label': 'End Date'},
+                {'key': 'notes', 'label': 'Notes'},
+            ],
+        },
+    ],
 }
 
 

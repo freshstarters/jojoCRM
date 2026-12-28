@@ -60,6 +60,13 @@ OBJECT_MODEL_NAMES: dict[str, str] = {
     'customer_subscription': 'CustomerSubscription',
     'policy': 'Policy',
     'inventory': 'InventoryStock',
+    'supplier': 'Supplier',
+    'purchase': 'Purchase',
+    'shipment': 'Shipment',
+    'program': 'Program',
+    'enrollment': 'Enrollment',
+    'membership': 'Membership',
+    'booking': 'Booking',
 }
 
 

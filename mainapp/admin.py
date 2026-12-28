@@ -6,6 +6,7 @@ from .models import (
     Activity,
     Appointment,
     AuditLog,
+    Booking,
     Campaign,
     CampaignMember,
     Contact,
@@ -13,6 +14,7 @@ from .models import (
     CustomerSubscription,
     Deal,
     DuplicateSuggestion,
+    Enrollment,
     ExternalIdentity,
     FileAttachment,
     InventoryStock,
@@ -21,19 +23,24 @@ from .models import (
     Job,
     Lead,
     LineItem,
+    Membership,
     PasskeyCredential,
     Payment,
     Pipeline,
     PipelineStage,
     Policy,
     Product,
+    Program,
+    Purchase,
     RecordTag,
     Role,
+    Shipment,
     SmsMessage,
     SmsWallet,
     SmsWalletTopUp,
     SmsWalletTransaction,
     StockTransfer,
+    Supplier,
     Tag,
     Ticket,
     TicketStatus,
@@ -122,6 +129,13 @@ admin.site.register(CampaignMember)
 admin.site.register(Activity)
 admin.site.register(WhatsAppConnection)
 admin.site.register(Product)
+admin.site.register(Supplier)
+admin.site.register(Purchase)
+admin.site.register(Shipment)
+admin.site.register(Program)
+admin.site.register(Enrollment)
+admin.site.register(Membership)
+admin.site.register(Booking)
 admin.site.register(Warehouse)
 admin.site.register(InventoryStock)
 admin.site.register(StockTransfer)
