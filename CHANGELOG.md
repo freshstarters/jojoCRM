@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] - 2026-12-29
+
+### Added
+- **Workspace Setup Advisor (S7.4)**: Added `workspace_setup_advisor` multi-turn recommendation service and public onboarding endpoint `POST /api/v1/catalog/setup-advisor/` (gated by Ghana check, IP rate limit, CSRF, and fail-closed AI config), workspace dismissal tracking (`0047`), read-only preview for non-admin roles, and confirmation-gated application of recommended business types, catalog tables, and `Contact` labels (`b128d7c`; `mainapp/service/setup_advisor_service.py`, `mainapp/service/ai_assist_service.py`, `mainapp/views/public_views.py`, `mainapp/views/workspace_views.py`, `mainapp/urls.py`).
+- **Remaining 10 Catalog Pack Objects (S7.7)**: Implemented Supply Chain (`Supplier`, `Purchase` with atomic `/records/purchase/<id>/receive/` inventory receipt and cancel reversal, `Shipment`), Education & Hospitality (`Program` with soft Active enrollment capacity, `Enrollment`, `Membership` with `/records/membership/<id>/renew/` lineage, `Booking` with agenda overlap filtering), and Operations & Assets (`Property`, `Vehicle`, `Asset`) models, `LineItem.purchase` support, cross-cutting parity (S2.4 permissions, Global Search, CSV import/export, Saved Views, Bulk Actions, Tags, Files, Activities, Layouts, duplicate-merge reparenting, Automations, AI Assists, Unattended Agent), and idempotent demo seeding (`d4893a8`, `3dc4808`; `mainapp/models/pack_objects.py`, `mainapp/models/commercial.py`, `mainapp/service/pack_object_service.py`, `mainapp/service/pack_objects_seed_service.py`, `mainapp/service/inventory_service.py`, `mainapp/service/crm_service.py`, `mainapp/views/crm_views.py`, `mainapp/urls.py`).
+- **Jojo Chat Conversations API (S7.8)**: Added caller-private `AIConversation` and `AIConversationMessage` models (`AIAssistRun.conversation` `SET_NULL`), server-rebuilt S2.4-validated conversation history with hidden-field stripping and access-revocation redaction, hybrid intent routing across workspace/record assists with candidate disambiguation, and endpoints `/ai/conversations/`, `/ai/conversations/<id>/`, `/context/`, `/messages/`, and `/ai/chat/` (`db8d32a`; `mainapp/models/ai.py`, `mainapp/service/ai_chat_service.py`, `mainapp/service/ai_assist_service.py`, `mainapp/views/ai_views.py`, `mainapp/urls.py`).
+- **Reminder Dismissal Persistence**: Added reminder dismissal model (`0051`), service logic, and `POST /api/v1/workspaces/<slug>/notifications/reminders/ack/` endpoint for dismissing or snoozing due reminders (`2666432`; `mainapp/models/automations.py`, `mainapp/service/notification_service.py`, `mainapp/views/notification_views.py`, `mainapp/urls.py`).
+- **Sprint 7 and Custom Table Icon Demo Seeding**: Added `sprint7_seed_service.py` and custom table icon seed data registered in `MainappConfig.ready()` (`f62a350`, `bcb9db3`; `mainapp/service/sprint7_seed_service.py`, `mainapp/service/sprint5_seed_service.py`, `mainapp/apps.py`, `mainapp/management/commands/seed_demo_data.py`).
+
+### Fixed
+- **Pack Object, CRM, and Setup Advisor Refinements**: Fixed edge cases across `pack_object_service.py`, `crm_service.py`, `setup_advisor_service.py`, and `crm_views.py` (`5875f35`).
+
+### Documentation & Maintenance
+- **Catalog Pack Objects docs, specs, and integration test suites**: Added `docs/CATALOG_PACK_OBJECTS.md`, updated `docs/AI_ASSISTS.md`, `docs/BACKLOG.md`, `docs/PRD.md`, `docs/SCOPE.md`, `docs/BUSINESS_TYPE_AND_PACKS.md`, `docs/CUSTOM_TABLES.md`, `docs/DEMO_SEED_DATA.md`, `docs/THEME_TOKENS.md`, and `CHANGELOG.md`, and added test suites `test_s7_4_setup_advisor.py`, `test_s7_7_batch1_supply.py`, `test_s7_7_batch2_edu_hospitality.py`, `test_s7_7_batch3_ops_assets.py`, and `test_s7_8_jojo_chat_drawer.py` (`b128d7c`, `f62a350`, `d4893a8`, `bcb9db3`, `3dc4808`, `71fb4a2`, `db8d32a`; `docs/`, `mainapp/tests/`).
+
+### Upgrade & Deployment Notes
+- **Database migrations**: Run `python manage.py migrate` to apply migrations `0047` through `0052` (setup advisor dismissal, 10 catalog pack object models, `LineItem.purchase`, reminder dismissal, and `AIConversation`/`AIConversationMessage`).
+
 ## [Unreleased] - 2026-12-25
 
 ### Added
