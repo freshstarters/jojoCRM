@@ -52,12 +52,27 @@ Added to models, `OBJECT_FIELD_SCHEMAS` (default `editable`, governable as `read
 - **Caller-private history**: Each user can view, confirm, or decline only their own `AIAssistRun` records inside the workspace.
 - **Send email fallback**: Follow-up and ticket reply drafts offer **Confirm & Send Email** (via the caller's connected Google/Microsoft mailbox; disabled with a link to **Settings → Mailbox** when disconnected) and **Confirm & Save Note** (when the caller can create Activities).
 
+## Conversational Chat Drawer (S7.8)
+
+Clicking **Jojo** in the topbar opens a right-sidebar frosted `32rem` `<Drawer>` (`JojoChatDrawer`) with three subtabs: **Chat**, **Threads**, and **History**.
+
+- **Server-persisted, caller-private threads**: `AIConversation` and `AIConversationMessage` persist conversations per `(workspace, user)`. Deleting a thread removes the conversation while keeping `AIAssistRun` records intact (`SET_NULL`).
+- **Strict S2.4 re-validation on every follow-up**: `conversation_history` is rebuilt strictly on the server from persisted turns. Any prior message referencing a table or record the caller can no longer read is omitted from LLM context and redacted on read. Hidden fields are always stripped fresh from the database before every prompt.
+- **Hybrid intent routing + explicit composer pills**: Natural-language turns route across `workspace_question`, `paste_to_record`, `duplicate_suggestions`, `workspace_setup_advisor`, and record-level assists. Ambiguous record matches return interactive candidate buttons inside Jojo's bubble instead of guessing. Explicit composer pills (`Ask`, `Paste`, `Draft`, `Duplicates`, `Setup`) remain available for deterministic control.
+- **Pane & record context awareness**: Quick-prompt chips adapt to the active pane and switch to permitted record-level assist chips when a record is attached/pinned. `RecordAiAssistModal` remains available in `RecordInspectorDrawer` with a **Continue in Jojo Chat** action.
+- **Inline confirmation safety**: Every mutating or sending assist renders an inline **Confirm / Decline** card inside the message bubble. Earlier pending cards remain pending while the user asks follow-up questions; threads with open pending cards display a pending badge in **Threads**.
+
 ## API Endpoints
 
-- `GET /api/v1/workspaces/<slug>/ai/assists/`
+- `GET /api/v1/workspaces/<slug>/ai/assists/` (includes permission-scoped `quick_prompts`, `follow_up_objects`, and `pinnable_objects`)
 - `POST /api/v1/workspaces/<slug>/ai/assists/run/`
 - `POST /api/v1/workspaces/<slug>/ai/assists/<run_id>/confirm/`
 - `POST /api/v1/workspaces/<slug>/ai/assists/<run_id>/decline/`
+- `GET /POST /api/v1/workspaces/<slug>/ai/conversations/`
+- `GET /DELETE /api/v1/workspaces/<slug>/ai/conversations/<conversation_id>/`
+- `PATCH /api/v1/workspaces/<slug>/ai/conversations/<conversation_id>/context/`
+- `POST /api/v1/workspaces/<slug>/ai/conversations/<conversation_id>/messages/`
+- `POST /api/v1/workspaces/<slug>/ai/chat/`
 - `POST /api/v1/catalog/setup-advisor/` (onboarding `/signup`, gated by Ghana connection check `403`, IP rate limit `429`, CSRF token, and fail-closed AI config `503`)
 
 For the unattended agent automation action (`S7.3`), see [UNATTENDED_AGENT.md](UNATTENDED_AGENT.md).

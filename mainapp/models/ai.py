@@ -60,6 +60,13 @@ class AIAssistRun(models.Model):
         on_delete=models.CASCADE,
         related_name='ai_assist_runs',
     )
+    conversation = models.ForeignKey(
+        'mainapp.AIConversation',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='assist_runs',
+    )
     assist_type = models.CharField(max_length=48, choices=ASSIST_TYPE_CHOICES, db_index=True)
     object_key = models.CharField(max_length=80, blank=True, default='', db_index=True)
     record_id = models.PositiveBigIntegerField(null=True, blank=True)
@@ -286,3 +293,76 @@ class UnattendedAgentRun(models.Model):
             f"UnattendedAgentRun({self.object_key}#{self.record_id} "
             f"[{self.status}] rule={self.rule_name})"
         )
+
+
+class AIConversation(models.Model):
+    """Caller-private multi-turn Jojo conversational chat thread (S7.8)."""
+
+    workspace = models.ForeignKey(
+        'mainapp.Workspace',
+        on_delete=models.CASCADE,
+        related_name='ai_conversations',
+    )
+    user = models.ForeignKey(
+        'mainapp.User',
+        on_delete=models.CASCADE,
+        related_name='ai_conversations',
+    )
+    title = models.CharField(max_length=160, blank=True, default='New chat')
+    pinned_object_key = models.CharField(max_length=80, blank=True, default='')
+    pinned_record_id = models.PositiveBigIntegerField(null=True, blank=True)
+    pinned_record_label = models.CharField(max_length=255, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-updated_at', '-id']
+        indexes = [
+            models.Index(
+                fields=['workspace', 'user', '-updated_at'],
+                name='ai_conv_ws_user_dt_idx',
+            ),
+        ]
+
+    def __str__(self):
+        return f"AIConversation({self.id}: {self.title}) - ws={self.workspace_id} user={self.user_id}"
+
+
+class AIConversationMessage(models.Model):
+    """Single message turn inside a caller-private Jojo conversation (S7.8)."""
+
+    ROLE_USER = 'user'
+    ROLE_ASSISTANT = 'assistant'
+    ROLE_CHOICES = [
+        (ROLE_USER, 'User'),
+        (ROLE_ASSISTANT, 'Assistant'),
+    ]
+
+    conversation = models.ForeignKey(
+        'mainapp.AIConversation',
+        on_delete=models.CASCADE,
+        related_name='messages',
+    )
+    role = models.CharField(max_length=16, choices=ROLE_CHOICES)
+    content = models.TextField(blank=True, default='')
+    assist_run = models.ForeignKey(
+        'mainapp.AIAssistRun',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='chat_messages',
+    )
+    metadata = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at', 'id']
+        indexes = [
+            models.Index(
+                fields=['conversation', 'created_at', 'id'],
+                name='ai_msg_conv_dt_idx',
+            ),
+        ]
+
+    def __str__(self):
+        return f"AIConversationMessage({self.role}, conv={self.conversation_id})"

@@ -1,4 +1,10 @@
-from .ai import AIAssistRun, DuplicateSuggestion, UnattendedAgentRun
+from .ai import (
+    AIAssistRun,
+    AIConversation,
+    AIConversationMessage,
+    DuplicateSuggestion,
+    UnattendedAgentRun,
+)
 from .automations import (
     AutomationExecution,
     AutomationRule,
@@ -91,6 +97,8 @@ from .whatsapp import WhatsAppConnection
 
 __all__ = [
     'AIAssistRun',
+    'AIConversation',
+    'AIConversationMessage',
     'Account',
     'Activity',
     'Appointment',

@@ -111,6 +111,8 @@ from .subscription_service import (
 MAX_PASTE_TEXT_LENGTH = 12000
 MAX_QUESTION_LENGTH = 1000
 MAX_INSTRUCTION_LENGTH = 2000
+MAX_CHAT_HISTORY_TURNS = 10
+MAX_CHAT_HISTORY_TEXT_LENGTH = 1000
 MAX_QA_TABLES = 6
 MAX_QA_ROWS_PER_TABLE = 25
 MAX_DUPLICATE_CANDIDATES = 12
@@ -532,6 +534,115 @@ def _serialize_run(run: AIAssistRun) -> dict[str, Any]:
     }
 
 
+def _sanitize_chat_history(raw_history: Any) -> list[dict[str, str]]:
+    if not isinstance(raw_history, list):
+        return []
+    cleaned: list[dict[str, str]] = []
+    for item in raw_history[-MAX_CHAT_HISTORY_TURNS:]:
+        if not isinstance(item, dict):
+            continue
+        role = str(item.get('role') or '').strip().lower()
+        if role not in ('user', 'assistant'):
+            continue
+        content = str(item.get('content') or '').strip()
+        if not content:
+            continue
+        cleaned.append({'role': role, 'content': content[:MAX_CHAT_HISTORY_TEXT_LENGTH]})
+    return cleaned
+
+
+def _build_quick_prompts(
+    workspace: Workspace,
+    user,
+    enabled_keys: set[str],
+    readable_custom: list[CustomTable],
+) -> list[dict[str, str]]:
+    prompts: list[dict[str, str]] = []
+    if _is_readable(user, workspace, 'deal', enabled_keys):
+        prompts.append({
+            'id': 'open_deals',
+            'label': 'Summarize open deals',
+            'prompt': 'Summarize my open deals and highlight the highest-value opportunities.',
+            'assist_type': AIAssistRun.ASSIST_WORKSPACE_QUESTION,
+            'pane_hint': 'deals',
+        })
+    if _is_readable(user, workspace, 'invoice', enabled_keys):
+        prompts.append({
+            'id': 'overdue_invoices',
+            'label': 'Overdue invoices',
+            'prompt': 'Which invoices are overdue or still waiting for payment?',
+            'assist_type': AIAssistRun.ASSIST_WORKSPACE_QUESTION,
+            'pane_hint': 'invoicing',
+        })
+    if _is_readable(user, workspace, 'ticket', enabled_keys):
+        prompts.append({
+            'id': 'urgent_tickets',
+            'label': 'Open support tickets',
+            'prompt': 'Summarize open support tickets and flag any urgent or frustrated customers.',
+            'assist_type': AIAssistRun.ASSIST_WORKSPACE_QUESTION,
+            'pane_hint': 'tickets',
+        })
+    if _is_readable(user, workspace, 'lead', enabled_keys):
+        prompts.append({
+            'id': 'top_leads',
+            'label': 'Top leads to follow up',
+            'prompt': 'Which leads look strongest and need a follow-up next?',
+            'assist_type': AIAssistRun.ASSIST_WORKSPACE_QUESTION,
+            'pane_hint': 'leads',
+        })
+    if _is_readable(user, workspace, 'account', enabled_keys):
+        prompts.append({
+            'id': 'recent_accounts',
+            'label': 'Recent accounts',
+            'prompt': 'Give me a quick overview of our recently updated accounts.',
+            'assist_type': AIAssistRun.ASSIST_WORKSPACE_QUESTION,
+            'pane_hint': 'accounts',
+        })
+    if _is_readable(user, workspace, 'contact', enabled_keys):
+        contact_label = _object_label(workspace, 'contact')
+        prompts.append({
+            'id': 'recent_contacts',
+            'label': f'Recent {contact_label.lower()}s',
+            'prompt': f'Summarize our most recently added {contact_label.lower()} records.',
+            'assist_type': AIAssistRun.ASSIST_WORKSPACE_QUESTION,
+            'pane_hint': 'contacts',
+        })
+    if _is_readable(user, workspace, 'contract', enabled_keys):
+        prompts.append({
+            'id': 'contracts_renewal',
+            'label': 'Contracts to review',
+            'prompt': 'Which contracts are active or coming up for renewal?',
+            'assist_type': AIAssistRun.ASSIST_WORKSPACE_QUESTION,
+            'pane_hint': 'contracts',
+        })
+    if _is_readable(user, workspace, 'customer_subscription', enabled_keys):
+        prompts.append({
+            'id': 'sub_risk',
+            'label': 'Subscription risk',
+            'prompt': 'Which customer subscriptions may be at risk of cancellation?',
+            'assist_type': AIAssistRun.ASSIST_WORKSPACE_QUESTION,
+            'pane_hint': 'invoicing',
+        })
+    if _is_readable(user, workspace, 'campaign', enabled_keys):
+        prompts.append({
+            'id': 'campaign_overview',
+            'label': 'Active campaigns',
+            'prompt': 'Summarize our recent and active campaigns.',
+            'assist_type': AIAssistRun.ASSIST_WORKSPACE_QUESTION,
+            'pane_hint': 'campaigns',
+        })
+    if readable_custom:
+        first_ct = readable_custom[0]
+        prompts.append({
+            'id': f'custom_{first_ct.object_key}',
+            'label': f'Summarize {first_ct.name}',
+            'prompt': f'Summarize recent records in {first_ct.name}.',
+            'assist_type': AIAssistRun.ASSIST_WORKSPACE_QUESTION,
+            'pane_hint': first_ct.object_key,
+        })
+    return prompts[:10]
+
+
 def get_ai_assists_overview(workspace: Workspace, user) -> dict[str, Any]:
     """Return Jojo provider status, permitted assists, paste targets, mailbox status, and caller-private history."""
     enabled_keys = _get_enabled_table_keys(workspace)
@@ -693,6 +804,14 @@ def get_ai_assists_overview(workspace: Workspace, user) -> dict[str, Any]:
         'assistant_name': 'Jojo',
         'provider': get_ai_provider_metadata(),
         'assists': assists,
+        'quick_prompts': _build_quick_prompts(workspace, user, enabled_keys, readable_custom),
+        'follow_up_objects': [
+            {'object_key': k, 'label': _object_label(workspace, k)} for k in followup_objects
+        ],
+        'pinnable_objects': [
+            {'object_key': k, 'label': _object_label(workspace, k)}
+            for k in (readable_standard + [t.object_key for t in readable_custom])
+        ],
         'paste_targets': paste_targets,
         'duplicate_objects': [
             {'object_key': k, 'label': _object_label(workspace, k)} for k in duplicate_objects
@@ -1454,6 +1573,8 @@ def _run_workspace_question(workspace, user, payload, enabled_keys) -> tuple[str
     if len(question) > MAX_QUESTION_LENGTH:
         raise CrmDomainError(f'Question must be {MAX_QUESTION_LENGTH} characters or fewer.', status_code=400)
 
+    conversation_history = _sanitize_chat_history(payload.get('conversation_history'))
+
     # Collect readable schemas (standard + custom tables)
     candidate_objects: list[str] = [
         k for k in (
@@ -1482,16 +1603,22 @@ def _run_workspace_question(workspace, user, payload, enabled_keys) -> tuple[str
     ]
 
     # Step 1: Select relevant readable objects and optional search terms
+    step1_payload: dict[str, Any] = {
+        'question': question,
+        'tables': schema_catalog,
+    }
+    if conversation_history:
+        step1_payload['conversation_history'] = conversation_history
+
     step1 = _call_jojo(
         (
-            'Step 1 of Workspace Q&A: Given the user question and the list of readable tables (with visible field labels), '
-            'select up to 6 most relevant object_key values and optional short search keywords to query. '
+            'Step 1 of Workspace Q&A: Given the user question, optional prior conversation_history, '
+            'and the list of readable tables (with visible field labels), select up to 6 most relevant '
+            'object_key values and optional short search keywords to query. Use conversation_history only '
+            'to resolve follow-up references like "they", "those deals", or "that account". '
             'Return JSON: {"selected_objects": string[], "search_terms": string[]}.'
         ),
-        {
-            'question': question,
-            'tables': schema_catalog,
-        },
+        step1_payload,
         temperature=0.0,
         max_output_tokens=512,
     )
@@ -1565,12 +1692,24 @@ def _run_workspace_question(workspace, user, payload, enabled_keys) -> tuple[str
                 }
         else:
             res = list_crm_records(
-                workspace, user, obj_key, {'page': 1, 'page_size': MAX_QA_ROWS_PER_TABLE, **({'q': primary_search} if primary_search else {})}
+                workspace,
+                user,
+                obj_key,
+                query_params={'q': primary_search} if primary_search else {},
+                page=1,
+                page_size=MAX_QA_ROWS_PER_TABLE,
             )
-            items = res.get('records') or []
+            items = res.get('results') or res.get('records') or []
             if not items and primary_search:
-                res = list_crm_records(workspace, user, obj_key, {'page': 1, 'page_size': MAX_QA_ROWS_PER_TABLE})
-                items = res.get('records') or []
+                res = list_crm_records(
+                    workspace,
+                    user,
+                    obj_key,
+                    query_params={},
+                    page=1,
+                    page_size=MAX_QA_ROWS_PER_TABLE,
+                )
+                items = res.get('results') or res.get('records') or []
             total_visible = int((res.get('pagination') or {}).get('total_count') or res.get('total_count') or len(items))
             for item in items[:MAX_QA_ROWS_PER_TABLE]:
                 stripped = _strip_record_for_llm(item, object_key=obj_key, user=user, workspace=workspace)
@@ -1591,17 +1730,23 @@ def _run_workspace_question(workspace, user, payload, enabled_keys) -> tuple[str
             'rows': rows_for_llm,
         }
 
+    step2_payload: dict[str, Any] = {
+        'question': question,
+        'workspace_data': context_tables,
+    }
+    if conversation_history:
+        step2_payload['conversation_history'] = conversation_history
+
     step2 = _call_jojo(
         (
             'Answer the user question strictly using the provided visible workspace records and counts. '
+            'Use conversation_history only to resolve follow-up references; never invent or repeat hidden fields '
+            'or records not present in workspace_data. '
             'Mention clearly if you are summarizing a sample subset (when total_visible_records > sample_count). '
             'For citations, include only valid "object_key:id" strings that exist in the provided rows. '
             'Return JSON: {"answer": string, "key_findings": string[], "citation_keys": string[]}.'
         ),
-        {
-            'question': question,
-            'workspace_data': context_tables,
-        },
+        step2_payload,
     )
     s2 = step2['data']
     raw_cites = s2.get('citation_keys') if isinstance(s2.get('citation_keys'), list) else []
@@ -1625,7 +1770,11 @@ def _run_workspace_question(workspace, user, payload, enabled_keys) -> tuple[str
     }
     return (
         AIAssistRun.STATUS_COMPLETED,
-        {'question': question, 'tables_queried': selected_objects},
+        {
+            'question': question,
+            'tables_queried': selected_objects,
+            'history_turns': len(conversation_history),
+        },
         result,
         {},
         {'provider': step2['provider'], 'model': step2['model'], 'object_key': '', 'record_id': None, 'record_label': question[:120]},
@@ -1775,8 +1924,8 @@ def _run_paste_to_record(workspace, user, payload, enabled_keys) -> tuple[str, d
     )
 
 
-def run_ai_assist(workspace: Workspace, user, payload: dict[str, Any]) -> dict[str, Any]:
-    """Execute one of the 13 S7.1 Jojo on-demand assists and persist a caller-private AIAssistRun."""
+def run_ai_assist(workspace: Workspace, user, payload: dict[str, Any], *, conversation=None) -> dict[str, Any]:
+    """Execute one of the Jojo on-demand assists and persist a caller-private AIAssistRun."""
     _rate_limit_check(workspace, user)
     try:
         ensure_ai_provider_configured()
@@ -1811,6 +1960,7 @@ def run_ai_assist(workspace: Workspace, user, payload: dict[str, Any]) -> dict[s
     run = AIAssistRun.objects.create(
         workspace=workspace,
         user=user,
+        conversation=conversation,
         assist_type=assist_type,
         object_key=meta.get('object_key') or '',
         record_id=meta.get('record_id'),

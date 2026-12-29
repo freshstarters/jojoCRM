@@ -13,6 +13,11 @@ from .views.ai_views import (
     workspace_ai_assist_decline_view,
     workspace_ai_assist_run_view,
     workspace_ai_assists_view,
+    workspace_ai_chat_view,
+    workspace_ai_conversation_context_view,
+    workspace_ai_conversation_detail_view,
+    workspace_ai_conversation_messages_view,
+    workspace_ai_conversations_view,
     workspace_record_agent_runs_view,
 )
 from .views.duplicate_views import (
@@ -940,6 +945,31 @@ urlpatterns = [
         'workspaces/<slug:slug>/ai/assists/<int:run_id>/decline/',
         workspace_ai_assist_decline_view,
         name='workspace_ai_assist_decline',
+    ),
+    path(
+        'workspaces/<slug:slug>/ai/conversations/',
+        workspace_ai_conversations_view,
+        name='workspace_ai_conversations',
+    ),
+    path(
+        'workspaces/<slug:slug>/ai/conversations/<int:conversation_id>/',
+        workspace_ai_conversation_detail_view,
+        name='workspace_ai_conversation_detail',
+    ),
+    path(
+        'workspaces/<slug:slug>/ai/conversations/<int:conversation_id>/context/',
+        workspace_ai_conversation_context_view,
+        name='workspace_ai_conversation_context',
+    ),
+    path(
+        'workspaces/<slug:slug>/ai/conversations/<int:conversation_id>/messages/',
+        workspace_ai_conversation_messages_view,
+        name='workspace_ai_conversation_messages',
+    ),
+    path(
+        'workspaces/<slug:slug>/ai/chat/',
+        workspace_ai_chat_view,
+        name='workspace_ai_chat',
     ),
     path(
         'workspaces/<slug:slug>/records/<str:object_key>/<int:record_id>/agent-runs/',
