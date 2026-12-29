@@ -1717,9 +1717,34 @@ def execute_automation_rule(
     object_key: str = '',
     schedule_dedupe_key: str = '',
 ) -> AutomationExecution:
+    from .seat_billing_service import WORKSPACE_UNPAID_MESSAGE, is_workspace_unpaid
+
     start = time.monotonic()
     now = timezone.now()
     record_label = _get_record_display_label(record, object_key) if record else ''
+
+    if is_workspace_unpaid(rule.workspace):
+        ex = AutomationExecution.objects.create(
+            workspace=rule.workspace,
+            rule=rule,
+            triggered_at=now,
+            trigger_type=rule.trigger_type,
+            trigger_object_type=object_key,
+            trigger_object_id=record.id if record else None,
+            trigger_record_label=record_label,
+            schedule_dedupe_key=schedule_dedupe_key,
+            matched_branch=AutomationExecution.BRANCH_NONE,
+            status=AutomationExecution.STATUS_REFUSED,
+            action_results=[],
+            error_message=WORKSPACE_UNPAID_MESSAGE,
+            duration_ms=int((time.monotonic() - start) * 1000),
+        )
+        AutomationRule.objects.filter(pk=rule.pk).update(
+            last_run_at=now,
+            last_run_status=ex.status,
+            run_count=F('run_count') + 1,
+        )
+        return ex
 
     acting_user, refusal_reason = _resolve_acting_user(rule)
     if acting_user is None:
@@ -1896,9 +1921,13 @@ def trigger_record_automations(
     previous_values: dict | None = None,
 ) -> None:
     """Synchronously evaluate matching record-triggered automations (never raises to caller)."""
+    from .seat_billing_service import is_workspace_unpaid
+
     if _get_depth() >= MAX_AUTOMATION_DEPTH:
         return
     if workspace is None or record is None or not object_key:
+        return
+    if is_workspace_unpaid(workspace):
         return
 
     try:
@@ -1941,9 +1970,13 @@ def trigger_low_stock_automations(
     new_qty: Decimal,
 ) -> None:
     """Fire low_stock automations when stock crosses at or below reorder_level (or <= 0)."""
+    from .seat_billing_service import is_workspace_unpaid
+
     if _get_depth() >= MAX_AUTOMATION_DEPTH:
         return
     if workspace is None or stock is None or not is_inventory_enabled(workspace):
+        return
+    if is_workspace_unpaid(workspace):
         return
 
     try:
@@ -2012,8 +2045,17 @@ def run_scheduled_automations(
 
     executed = 0
     skipped = 0
+    unpaid_workspaces_cache: dict[int, bool] = {}
+
+    from .seat_billing_service import is_workspace_unpaid
 
     for rule in rules_qs.order_by('id'):
+        ws_id = rule.workspace_id
+        if ws_id not in unpaid_workspaces_cache:
+            unpaid_workspaces_cache[ws_id] = is_workspace_unpaid(rule.workspace)
+        if unpaid_workspaces_cache[ws_id]:
+            skipped += 1
+            continue
         if rule.trigger_type == AutomationRule.TRIGGER_DAILY_SCHEDULE:
             dedupe_key = f'daily:{target_date.isoformat()}'
             if AutomationExecution.objects.filter(rule=rule, schedule_dedupe_key=dedupe_key).exists():
@@ -2114,6 +2156,9 @@ def list_automation_target_records(workspace: Workspace, user, rule_id: int, lim
 
 
 def run_rule_manually(workspace: Workspace, user, rule_id: int, payload: dict | None = None) -> dict:
+    from .seat_billing_service import require_workspace_writable
+
+    require_workspace_writable(workspace)
     require_automations_switch(user, workspace)
     rule = AutomationRule.objects.select_related(
         'workspace', 'owner', 'run_as_role', 'shared_role'

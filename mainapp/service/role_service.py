@@ -1048,6 +1048,8 @@ def compute_user_permissions_version(user, workspace) -> str:
     """Compute a lightweight version token that changes immediately on role or permission edits."""
     if not user or workspace is None:
         return ''
+    from .seat_billing_service import is_workspace_unpaid
+
     is_owner = is_workspace_owner(user, workspace)
     role = getattr(user, 'role', None)
     role_id = role.id if role is not None else 0
@@ -1057,7 +1059,8 @@ def compute_user_permissions_version(user, workspace) -> str:
         else 0
     )
     session_ver = getattr(user, 'session_version', 1)
-    return f'o{int(is_owner)}:r{role_id}:u{role_updated_us}:s{session_ver}'
+    is_unpaid = int(is_workspace_unpaid(workspace))
+    return f'o{int(is_owner)}:r{role_id}:u{role_updated_us}:s{session_ver}:b{is_unpaid}'
 
 
 def build_record_visibility_q(user, workspace, *, prefix: str = '') -> Q:

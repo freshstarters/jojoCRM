@@ -67,6 +67,82 @@ MOMO_PROVIDER_LABELS = {
     WorkspaceSeatSubscription.MOMO_AIRTELTIGO: 'AirtelTigo',
 }
 SEAT_BILLING_REF_PREFIX = 'seat_'
+WORKSPACE_UNPAID_CODE = 'workspace_unpaid'
+WORKSPACE_UNPAID_MESSAGE = (
+    'This workspace is unpaid and currently in read-only mode. '
+    'Complete a seat billing payment in Settings > Billing to restore editing, '
+    'sending, automations, scripts, and AI features.'
+)
+
+
+def is_workspace_unpaid(workspace: Workspace | None, *, auto_expire: bool = True, now: datetime | None = None) -> bool:
+    """Return True if the workspace seat subscription is unpaid (lazily expiring non-renewing periods)."""
+    if workspace is None or not getattr(workspace, 'id', None):
+        return False
+    sub = WorkspaceSeatSubscription.objects.filter(workspace=workspace).only(
+        'id',
+        'workspace_id',
+        'status',
+        'auto_renew',
+        'payment_method',
+        'current_period_end',
+    ).first()
+    if sub is None:
+        return False
+    if sub.status == WorkspaceSeatSubscription.STATUS_UNPAID:
+        return True
+    if not auto_expire:
+        return False
+
+    current_time = now or timezone.now()
+    if (
+        sub.status == WorkspaceSeatSubscription.STATUS_ACTIVE
+        and (not sub.auto_renew or sub.payment_method != WorkspaceSeatSubscription.METHOD_CARD)
+        and sub.current_period_end is not None
+        and sub.current_period_end <= current_time
+    ):
+        with transaction.atomic():
+            locked = WorkspaceSeatSubscription.objects.select_for_update().filter(pk=sub.pk).first()
+            if (
+                locked is not None
+                and locked.status == WorkspaceSeatSubscription.STATUS_ACTIVE
+                and (not locked.auto_renew or locked.payment_method != WorkspaceSeatSubscription.METHOD_CARD)
+                and locked.current_period_end is not None
+                and locked.current_period_end <= current_time
+            ):
+                prev_status = locked.status
+                locked.status = WorkspaceSeatSubscription.STATUS_UNPAID
+                locked.save(update_fields=['status', 'updated_at'])
+                record_audit_event(
+                    workspace=workspace,
+                    object_type='seat_subscription',
+                    object_id=locked.id,
+                    record_label=workspace.name,
+                    action=AuditLog.ACTION_UPDATE,
+                    field_name='status',
+                    previous_value=prev_status,
+                    new_value=locked.status,
+                    actor_kind=AuditLog.ACTOR_KIND_PROVIDER,
+                    actor_label='Seat Billing Expiry Check',
+                )
+                return True
+            return locked is not None and locked.status == WorkspaceSeatSubscription.STATUS_UNPAID
+    return False
+
+
+def workspace_unpaid_payload() -> dict:
+    """Standard JSON body returned with HTTP 402 when an unpaid workspace rejects a mutation."""
+    return {
+        'error': WORKSPACE_UNPAID_MESSAGE,
+        'code': WORKSPACE_UNPAID_CODE,
+        'workspace_read_only': True,
+    }
+
+
+def require_workspace_writable(workspace: Workspace | None) -> None:
+    """Raise HTTP 402 CrmDomainError when the workspace is unpaid and read-only."""
+    if is_workspace_unpaid(workspace):
+        raise CrmDomainError(WORKSPACE_UNPAID_MESSAGE, status_code=402)
 
 
 def _parse_optional_positive_decimal(raw_value) -> Decimal | None:
@@ -403,6 +479,7 @@ def serialize_seat_billing_payment(payment: SeatBillingPayment) -> dict:
 
 def serialize_seat_billing_summary(workspace: Workspace, *, is_owner: bool = False) -> dict:
     """Compact summary included in auth/workspace session payloads."""
+    is_unpaid = is_workspace_unpaid(workspace)
     sub = get_or_create_seat_subscription(workspace)
     active_seats = count_active_seats(workspace)
     can_view_tab = bool(is_owner or not sub.hide_billing_from_non_owners)
@@ -413,6 +490,8 @@ def serialize_seat_billing_summary(workspace: Workspace, *, is_owner: bool = Fal
     )
     return {
         'status': sub.status,
+        'is_unpaid': is_unpaid,
+        'read_only': is_unpaid,
         'billing_interval': sub.billing_interval,
         'payment_method': sub.payment_method,
         'mobile_money_provider': sub.mobile_money_provider,
@@ -432,6 +511,7 @@ def serialize_seat_billing_summary(workspace: Workspace, *, is_owner: bool = Fal
 
 def get_seat_billing_overview(workspace: Workspace, user) -> dict:
     """Return full billing overview for Owner, or restricted read-only view for non-Owners."""
+    is_unpaid = is_workspace_unpaid(workspace)
     sub = get_or_create_seat_subscription(workspace)
     is_owner = is_workspace_owner(user, workspace)
 
@@ -470,6 +550,8 @@ def get_seat_billing_overview(workspace: Workspace, user) -> dict:
 
     base_subscription = {
         'status': sub.status,
+        'is_unpaid': is_unpaid,
+        'read_only': is_unpaid,
         'billing_interval': sub.billing_interval,
         'payment_method': sub.payment_method,
         'mobile_money_provider': sub.mobile_money_provider,

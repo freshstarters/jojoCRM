@@ -32,7 +32,11 @@ from ..service.role_service import (
     ensure_workspace_default_roles,
     user_can_manage_users_and_roles,
 )
-from ..service.seat_billing_service import record_active_seat_high_water_mark
+from ..service.seat_billing_service import (
+    is_workspace_unpaid,
+    record_active_seat_high_water_mark,
+    workspace_unpaid_payload,
+)
 
 SINGLE_WORKSPACE_ERROR_MESSAGE = (
     "This email address already belongs to a workspace and cannot create or join a second workspace."
@@ -380,6 +384,9 @@ def invite_accept_view(request):
             )
             if token_error is not None:
                 return token_error
+
+            if is_workspace_unpaid(invite.workspace):
+                return JsonResponse(workspace_unpaid_payload(), status=402)
 
             candidate_user = User(
                 email=invite.email,

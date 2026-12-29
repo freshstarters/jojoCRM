@@ -19,7 +19,28 @@ jojoCRM charges workspaces per **active seat** in **GHS** through **Paystack**. 
 - **No card numbers stored**: Card numbers (PAN) and CVVs stay at Paystack. jojoCRM stores only subscription status, opaque Paystack codes (`paystack_customer_code`, `paystack_authorization_code`, `paystack_subscription_code`), and masked display metadata (`card_brand`, `card_last4`, `card_exp_month`, `card_exp_year`).
 - **Non-Owner visibility toggle**: Visible read-only (status + active seats only; no card details, history, or actions) by default (`hide_billing_from_non_owners=False`). When enabled by the Owner, the Billing tab is hidden from non-Owners and `GET /billing/` returns `403` for non-Owners.
 
-> Note: Enforcement of the read-only unpaid workspace state belongs to **S8.2** and is intentionally separate from S8.1.
+> Note: Enforcement of the read-only unpaid workspace state is documented below under **Unpaid Workspace Read-Only Mode (S8.2)**.
+
+---
+
+## Unpaid Workspace Read-Only Mode (S8.2)
+
+When a card charge fails or a prepaid period ends without a new payment, the workspace enters `status = 'unpaid'` (including lazy expiration on request if `auto_renew=False` or `payment_method != 'card'` and `current_period_end <= now`, writing an `AuditLog` entry).
+
+- **Allowed while unpaid**:
+  - Sign-in and all safe read requests (`GET`, `HEAD`, `OPTIONS`), including viewing records, dashboard, search, audit history, CSV exports, PDF exports, and file downloads.
+  - Auth and personal account security routes (`/login/`, `/logout/`, `/csrf/`, `/password-reset/*`, `/auth/*`, `/account/*`).
+  - Personal light/dark appearance toggle (`PATCH /api/v1/workspaces/<slug>/theme/personal/`).
+  - Seat billing endpoints (`/api/v1/workspaces/<slug>/billing/*`) so the Owner can complete payment and lift the restriction.
+  - External webhooks (`/api/v1/webhooks/*`, including Paystack).
+- **Refused with HTTP `402 Payment Required` (`code: "workspace_unpaid"`, `workspace_read_only: true`)**:
+  - All other mutating workspace HTTP requests (create, edit, delete, bulk actions, CSV import, email/SMS/WhatsApp/campaign sends, automations, scripts, AI assists, Jojo chat, invites, role/member/pack/settings edits, saved views, notifications, SMS wallet, and workspace-scoped mailbox mutations).
+  - Pending invite acceptance (`POST /api/v1/invites/accept/`).
+  - Non-HTTP/background execution in `automation_service`, `script_sandbox_service`, `unattended_agent_service`, `ai_assist_service`, `ai_chat_service`, and `subscription_service` (`run_due`).
+- **Frontend UI & live sync**:
+  - Persistent `UnpaidWorkspaceBanner` displays on every workspace pane with a direct **Open Billing** CTA (for Owners and non-Owners when Billing is visible) or a **Contact your workspace Owner** note when Billing is hidden. On **Settings > Billing**, the CTA is replaced with *"Complete payment below to restore full access."*
+  - Create, edit, delete, import, bulk-action, send, automation, script, and Jojo controls stay visible in a disabled state with an unpaid tooltip while viewing and exporting stay enabled.
+  - `X-Permissions-Version` includes the unpaid flag (`:b{0|1}`); any stale-tab `402` immediately flips the UI into read-only mode, and completing a Paystack card payment or mobile-money prepay restores `status = 'active'`, removes the banner, and re-enables editing immediately.
 
 ---
 

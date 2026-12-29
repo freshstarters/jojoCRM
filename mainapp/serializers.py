@@ -87,6 +87,7 @@ def serialize_workspace_and_user(workspace: Workspace, user: User) -> dict:
             'unattended_agent': is_owner,
         }
     )
+    seat_billing_summary = serialize_seat_billing_summary(workspace, is_owner=is_owner)
     permissions_version = compute_user_permissions_version(user, workspace)
 
     return {
@@ -107,6 +108,7 @@ def serialize_workspace_and_user(workspace: Workspace, user: User) -> dict:
         'permissions_version': permissions_version,
         'permissions': {
             'is_owner': is_owner,
+            'workspace_read_only': bool(seat_billing_summary.get('is_unpaid')),
             'can_manage_invites': can_manage_users,
             'can_manage_users_and_roles': can_manage_users,
             'can_manage_packs': can_manage_catalog,
@@ -122,7 +124,7 @@ def serialize_workspace_and_user(workspace: Workspace, user: User) -> dict:
             'permissions_version': permissions_version,
         },
         'mailbox_connection': serialize_mailbox_connection(user),
-        'seat_billing': serialize_seat_billing_summary(workspace, is_owner=is_owner),
+        'seat_billing': seat_billing_summary,
         'theme': serialize_theme_bundle(workspace, user),
     }
 

@@ -1212,6 +1212,10 @@ def run_record_script_fields(
     user=None,
 ) -> bool:
     """Evaluate all script fields on a CustomRecord and persist computed values & metadata."""
+    from .seat_billing_service import is_workspace_unpaid
+
+    if is_workspace_unpaid(workspace):
+        return False
     field_list = fields if fields is not None else list(table.fields.all())
     script_fields = [f for f in field_list if f.field_type == CustomField.TYPE_SCRIPT]
     if not script_fields:

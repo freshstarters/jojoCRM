@@ -343,6 +343,9 @@ def _get_caller_conversation(workspace: Workspace, user, conversation_id: int) -
 
 
 def create_conversation(workspace: Workspace, user, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    from .seat_billing_service import require_workspace_writable
+
+    require_workspace_writable(workspace)
     data = payload or {}
     pinned_obj, pinned_id, pinned_label = _validate_pinned_record(
         workspace,
@@ -548,6 +551,9 @@ def send_chat_message(
     payload: dict[str, Any],
 ) -> dict[str, Any]:
     """Send a multi-turn message (or explicit assist mode) inside a caller-private Jojo conversation."""
+    from .seat_billing_service import require_workspace_writable
+
+    require_workspace_writable(workspace)
     _rate_limit_check(workspace, user)
     try:
         ensure_ai_provider_configured()

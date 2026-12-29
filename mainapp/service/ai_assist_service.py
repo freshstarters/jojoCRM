@@ -1926,6 +1926,9 @@ def _run_paste_to_record(workspace, user, payload, enabled_keys) -> tuple[str, d
 
 def run_ai_assist(workspace: Workspace, user, payload: dict[str, Any], *, conversation=None) -> dict[str, Any]:
     """Execute one of the Jojo on-demand assists and persist a caller-private AIAssistRun."""
+    from .seat_billing_service import require_workspace_writable
+
+    require_workspace_writable(workspace)
     _rate_limit_check(workspace, user)
     try:
         ensure_ai_provider_configured()
@@ -1987,7 +1990,9 @@ def _get_caller_pending_run(workspace: Workspace, user, run_id: int) -> AIAssist
 def confirm_ai_assist_run(workspace: Workspace, user, run_id: int, overrides: dict[str, Any] | None = None) -> dict[str, Any]:
     """Execute a pending Jojo assist proposal only after explicit user confirmation."""
     from django.db import transaction
+    from .seat_billing_service import require_workspace_writable
 
+    require_workspace_writable(workspace)
     with transaction.atomic():
         # Check pack-management permission up front for setup advisor runs (even if status differs)
         candidate = AIAssistRun.objects.filter(workspace=workspace, user=user, id=run_id).first()

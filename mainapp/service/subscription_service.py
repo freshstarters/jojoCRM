@@ -930,6 +930,9 @@ def generate_subscription_draft_invoice(workspace, user, subscription_id: int, p
 
 def run_due_subscription_intervals(workspace, user, *, as_of: date | None = None) -> dict:
     """Generate one Draft invoice for every visible Active subscription due on or before as_of."""
+    from .seat_billing_service import require_workspace_writable
+
+    require_workspace_writable(workspace)
     ensure_object_permission(user, workspace, OBJECT_KEY, 'update')
     ensure_object_permission(user, workspace, 'invoice', 'create')
     ensure_workspace_invoice_statuses(workspace, require_enabled=True)
@@ -967,6 +970,11 @@ def run_due_for_all_workspaces(*, as_of: date | None = None, workspace_slug: str
     summary = {'workspaces': 0, 'generated': 0, 'skipped': 0}
     for workspace in qs:
         from .commercial_service import is_table_enabled
+        from .seat_billing_service import is_workspace_unpaid
+
+        if is_workspace_unpaid(workspace):
+            summary['skipped'] += 1
+            continue
 
         if not (
             is_table_enabled(workspace, OBJECT_KEY) and is_table_enabled(workspace, 'invoice')

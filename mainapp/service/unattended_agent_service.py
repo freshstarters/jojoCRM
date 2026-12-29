@@ -848,6 +848,24 @@ def execute_unattended_agent_action(
     if email_sender_mode not in ('connected_mailbox', 'transactional'):
         email_sender_mode = 'connected_mailbox'
 
+    # 0. Unpaid workspace read-only enforcement
+    from .seat_billing_service import WORKSPACE_UNPAID_MESSAGE, is_workspace_unpaid
+
+    if is_workspace_unpaid(workspace):
+        return _persist_agent_refusal(
+            rule=rule,
+            execution=execution,
+            acting_user=acting_user,
+            object_key=object_key,
+            record=record,
+            instruction=instruction,
+            allowed_objects=allowed_objects,
+            allow_send_email=allow_send_email,
+            category='billing',
+            reason=WORKSPACE_UNPAID_MESSAGE,
+            duration_ms=int((time.monotonic() - start) * 1000),
+        )
+
     # 1. Runtime switch verification
     if not user_has_role_switch(acting_user, workspace, 'unattended_agent'):
         return _persist_agent_refusal(

@@ -1621,6 +1621,9 @@ def delete_custom_record(workspace, user, table_key: str, record_id: int) -> dic
 @transaction.atomic
 def run_custom_table_script_action(workspace, user, table_key: str, payload: dict) -> dict:
     """Test-run a script expression on a record or re-run all script fields on a record."""
+    from .seat_billing_service import require_workspace_writable
+
+    require_workspace_writable(workspace)
     _ensure_script_switch(user, workspace)
     table = _get_table_or_404(workspace, table_key)
     _ensure_record_right(user, workspace, table, 'read')
