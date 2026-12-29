@@ -42,6 +42,7 @@ from .role_service import (
     FIELD_RIGHT_EDITABLE,
     FIELD_RIGHT_HIDDEN,
     get_field_right,
+    get_user_field_rights,
     user_can_see_record,
     user_has_object_right,
 )
@@ -668,45 +669,65 @@ def serialize_pack_record(
     raise CrmDomainError('Unsupported pack object.', status_code=404)
 
 
-def compute_pack_list_summary(object_key: str, qs) -> dict:
-    status_rows = qs.values('status').annotate(cnt=Count('id'))
-    status_counts = {row['status']: row['cnt'] for row in status_rows if row['status']}
-    summary: dict = {'status_counts': status_counts}
+def compute_pack_list_summary(object_key: str, qs, *, user=None, workspace=None) -> dict:
+    def _can_see(field_key: str) -> bool:
+        if user is None or workspace is None:
+            return True
+        return get_field_right(user, workspace, object_key, field_key) != FIELD_RIGHT_HIDDEN
+
+    summary: dict = {'status_counts': {}}
+    if _can_see('status'):
+        status_rows = qs.values('status').annotate(cnt=Count('id'))
+        summary['status_counts'] = {row['status']: row['cnt'] for row in status_rows if row['status']}
     if object_key == 'purchase':
-        totals = qs.aggregate(total_value=Sum('total_amount'))
-        summary['total_amount'] = f'{(totals["total_value"] or Decimal("0.00")):.2f}'
-        summary['received_count'] = qs.filter(status=Purchase.STATUS_RECEIVED).count()
+        if _can_see('total_amount'):
+            totals = qs.aggregate(total_value=Sum('total_amount'))
+            summary['total_amount'] = f'{(totals["total_value"] or Decimal("0.00")):.2f}'
+        if _can_see('status'):
+            summary['received_count'] = qs.filter(status=Purchase.STATUS_RECEIVED).count()
     elif object_key == 'shipment':
-        summary['in_transit_count'] = qs.filter(status=Shipment.STATUS_IN_TRANSIT).count()
-        summary['delivered_count'] = qs.filter(status=Shipment.STATUS_DELIVERED).count()
+        if _can_see('status'):
+            summary['in_transit_count'] = qs.filter(status=Shipment.STATUS_IN_TRANSIT).count()
+            summary['delivered_count'] = qs.filter(status=Shipment.STATUS_DELIVERED).count()
     elif object_key == 'supplier':
-        summary['active_count'] = qs.filter(status=Supplier.STATUS_ACTIVE).count()
+        if _can_see('status'):
+            summary['active_count'] = qs.filter(status=Supplier.STATUS_ACTIVE).count()
     elif object_key == 'program':
-        summary['active_count'] = qs.filter(status=Program.STATUS_ACTIVE).count()
-        summary['completed_count'] = qs.filter(status=Program.STATUS_COMPLETED).count()
+        if _can_see('status'):
+            summary['active_count'] = qs.filter(status=Program.STATUS_ACTIVE).count()
+            summary['completed_count'] = qs.filter(status=Program.STATUS_COMPLETED).count()
     elif object_key == 'enrollment':
-        summary['active_count'] = qs.filter(status=Enrollment.STATUS_ACTIVE).count()
-        summary['pending_count'] = qs.filter(status=Enrollment.STATUS_PENDING).count()
+        if _can_see('status'):
+            summary['active_count'] = qs.filter(status=Enrollment.STATUS_ACTIVE).count()
+            summary['pending_count'] = qs.filter(status=Enrollment.STATUS_PENDING).count()
     elif object_key == 'membership':
-        totals = qs.aggregate(total_fee=Sum('fee'))
-        summary['active_count'] = qs.filter(status=Membership.STATUS_ACTIVE).count()
-        summary['total_fee'] = f'{(totals["total_fee"] or Decimal("0.00")):.2f}'
+        if _can_see('status'):
+            summary['active_count'] = qs.filter(status=Membership.STATUS_ACTIVE).count()
+        if _can_see('fee'):
+            totals = qs.aggregate(total_fee=Sum('fee'))
+            summary['total_fee'] = f'{(totals["total_fee"] or Decimal("0.00")):.2f}'
     elif object_key == 'booking':
-        totals = qs.aggregate(total_amount=Sum('amount'))
-        summary['confirmed_count'] = qs.filter(status=Booking.STATUS_CONFIRMED).count()
-        summary['checked_in_count'] = qs.filter(status=Booking.STATUS_CHECKED_IN).count()
-        summary['total_amount'] = f'{(totals["total_amount"] or Decimal("0.00")):.2f}'
+        if _can_see('status'):
+            summary['confirmed_count'] = qs.filter(status=Booking.STATUS_CONFIRMED).count()
+            summary['checked_in_count'] = qs.filter(status=Booking.STATUS_CHECKED_IN).count()
+        if _can_see('amount'):
+            totals = qs.aggregate(total_amount=Sum('amount'))
+            summary['total_amount'] = f'{(totals["total_amount"] or Decimal("0.00")):.2f}'
     elif object_key == 'vehicle':
-        summary['active_count'] = qs.filter(status=Vehicle.STATUS_ACTIVE).count()
-        summary['maintenance_count'] = qs.filter(status=Vehicle.STATUS_MAINTENANCE).count()
+        if _can_see('status'):
+            summary['active_count'] = qs.filter(status=Vehicle.STATUS_ACTIVE).count()
+            summary['maintenance_count'] = qs.filter(status=Vehicle.STATUS_MAINTENANCE).count()
     elif object_key == 'property':
-        summary['available_count'] = qs.filter(status=Property.STATUS_AVAILABLE).count()
-        summary['occupied_count'] = qs.filter(status=Property.STATUS_OCCUPIED).count()
+        if _can_see('status'):
+            summary['available_count'] = qs.filter(status=Property.STATUS_AVAILABLE).count()
+            summary['occupied_count'] = qs.filter(status=Property.STATUS_OCCUPIED).count()
     elif object_key == 'asset':
-        totals = qs.aggregate(total_value=Sum('value'))
-        summary['active_count'] = qs.filter(status=Asset.STATUS_ACTIVE).count()
-        summary['in_use_count'] = qs.filter(status=Asset.STATUS_IN_USE).count()
-        summary['total_value'] = f'{(totals["total_value"] or Decimal("0.00")):.2f}'
+        if _can_see('status'):
+            summary['active_count'] = qs.filter(status=Asset.STATUS_ACTIVE).count()
+            summary['in_use_count'] = qs.filter(status=Asset.STATUS_IN_USE).count()
+        if _can_see('value'):
+            totals = qs.aggregate(total_value=Sum('value'))
+            summary['total_value'] = f'{(totals["total_value"] or Decimal("0.00")):.2f}'
     return summary
 
 
@@ -787,8 +808,19 @@ def apply_pack_list_filters(object_key: str, qs, params: dict, *, user, workspac
     return qs
 
 
+def _serialize_linked_contact(contact, *, workspace, user) -> dict:
+    c_rights = get_user_field_rights(user, workspace, 'contact')
+    data = {'id': contact.id, 'name': contact.name}
+    if c_rights.get('email') != FIELD_RIGHT_HIDDEN:
+        data['email'] = contact.email
+    if c_rights.get('phone') != FIELD_RIGHT_HIDDEN:
+        data['phone'] = contact.phone
+    return data
+
+
 def build_pack_linked_records(object_key: str, record, *, workspace, user) -> dict:
     links: dict = {}
+    parent_rights = get_user_field_rights(user, workspace, object_key)
     if object_key == 'supplier':
         if user_has_object_right(user, workspace, 'purchase', 'read'):
             purchases = list(
@@ -807,7 +839,13 @@ def build_pack_linked_records(object_key: str, record, *, workspace, user) -> di
                     for p in visible
                 ]
     elif object_key == 'purchase':
-        if record.supplier_id and record.supplier and user_can_see_record(user, workspace, record.supplier):
+        if (
+            parent_rights.get('supplier') != FIELD_RIGHT_HIDDEN
+            and user_has_object_right(user, workspace, 'supplier', 'read')
+            and record.supplier_id
+            and record.supplier
+            and user_can_see_record(user, workspace, record.supplier)
+        ):
             links['supplier'] = {
                 'id': record.supplier.id,
                 'name': record.supplier.name,
@@ -831,19 +869,37 @@ def build_pack_linked_records(object_key: str, record, *, workspace, user) -> di
                     for s in visible
                 ]
     elif object_key == 'shipment':
-        if record.account_id and record.account and user_can_see_record(user, workspace, record.account):
+        if (
+            parent_rights.get('account') != FIELD_RIGHT_HIDDEN
+            and user_has_object_right(user, workspace, 'account', 'read')
+            and record.account_id
+            and record.account
+            and user_can_see_record(user, workspace, record.account)
+        ):
             links['account'] = {
                 'id': record.account.id,
                 'name': record.account.name,
                 'city': record.account.city,
             }
-        if record.invoice_id and record.invoice and user_can_see_record(user, workspace, record.invoice):
+        if (
+            parent_rights.get('invoice') != FIELD_RIGHT_HIDDEN
+            and user_has_object_right(user, workspace, 'invoice', 'read')
+            and record.invoice_id
+            and record.invoice
+            and user_can_see_record(user, workspace, record.invoice)
+        ):
             links['invoice'] = {
                 'id': record.invoice.id,
                 'invoice_number': record.invoice.invoice_number,
                 'status': record.invoice.status,
             }
-        if record.purchase_id and record.purchase and user_can_see_record(user, workspace, record.purchase):
+        if (
+            parent_rights.get('purchase') != FIELD_RIGHT_HIDDEN
+            and user_has_object_right(user, workspace, 'purchase', 'read')
+            and record.purchase_id
+            and record.purchase
+            and user_can_see_record(user, workspace, record.purchase)
+        ):
             links['purchase'] = {
                 'id': record.purchase.id,
                 'title': record.purchase.title,
@@ -868,14 +924,21 @@ def build_pack_linked_records(object_key: str, record, *, workspace, user) -> di
                     for e in visible
                 ]
     elif object_key == 'enrollment':
-        if record.contact_id and record.contact and user_can_see_record(user, workspace, record.contact):
-            links['contact'] = {
-                'id': record.contact.id,
-                'name': record.contact.name,
-                'email': record.contact.email,
-                'phone': record.contact.phone,
-            }
-        if record.program_id and record.program and user_can_see_record(user, workspace, record.program):
+        if (
+            parent_rights.get('contact') != FIELD_RIGHT_HIDDEN
+            and user_has_object_right(user, workspace, 'contact', 'read')
+            and record.contact_id
+            and record.contact
+            and user_can_see_record(user, workspace, record.contact)
+        ):
+            links['contact'] = _serialize_linked_contact(record.contact, workspace=workspace, user=user)
+        if (
+            parent_rights.get('program') != FIELD_RIGHT_HIDDEN
+            and user_has_object_right(user, workspace, 'program', 'read')
+            and record.program_id
+            and record.program
+            and user_can_see_record(user, workspace, record.program)
+        ):
             links['program'] = {
                 'id': record.program.id,
                 'name': record.program.name,
@@ -883,14 +946,21 @@ def build_pack_linked_records(object_key: str, record, *, workspace, user) -> di
                 'status': record.program.status,
             }
     elif object_key == 'membership':
-        if record.contact_id and record.contact and user_can_see_record(user, workspace, record.contact):
-            links['contact'] = {
-                'id': record.contact.id,
-                'name': record.contact.name,
-                'email': record.contact.email,
-                'phone': record.contact.phone,
-            }
-        if record.account_id and record.account and user_can_see_record(user, workspace, record.account):
+        if (
+            parent_rights.get('contact') != FIELD_RIGHT_HIDDEN
+            and user_has_object_right(user, workspace, 'contact', 'read')
+            and record.contact_id
+            and record.contact
+            and user_can_see_record(user, workspace, record.contact)
+        ):
+            links['contact'] = _serialize_linked_contact(record.contact, workspace=workspace, user=user)
+        if (
+            parent_rights.get('account') != FIELD_RIGHT_HIDDEN
+            and user_has_object_right(user, workspace, 'account', 'read')
+            and record.account_id
+            and record.account
+            and user_can_see_record(user, workspace, record.account)
+        ):
             links['account'] = {
                 'id': record.account.id,
                 'name': record.account.name,
@@ -917,14 +987,21 @@ def build_pack_linked_records(object_key: str, record, *, workspace, user) -> di
                 for r in visible_renewals
             ]
     elif object_key in ('booking', 'vehicle', 'property', 'asset'):
-        if record.contact_id and record.contact and user_can_see_record(user, workspace, record.contact):
-            links['contact'] = {
-                'id': record.contact.id,
-                'name': record.contact.name,
-                'email': record.contact.email,
-                'phone': record.contact.phone,
-            }
-        if record.account_id and record.account and user_can_see_record(user, workspace, record.account):
+        if (
+            parent_rights.get('contact') != FIELD_RIGHT_HIDDEN
+            and user_has_object_right(user, workspace, 'contact', 'read')
+            and record.contact_id
+            and record.contact
+            and user_can_see_record(user, workspace, record.contact)
+        ):
+            links['contact'] = _serialize_linked_contact(record.contact, workspace=workspace, user=user)
+        if (
+            parent_rights.get('account') != FIELD_RIGHT_HIDDEN
+            and user_has_object_right(user, workspace, 'account', 'read')
+            and record.account_id
+            and record.account
+            and user_can_see_record(user, workspace, record.account)
+        ):
             links['account'] = {
                 'id': record.account.id,
                 'name': record.account.name,
@@ -1503,14 +1580,15 @@ def apply_pack_record_update(object_key: str, record, workspace, user, payload: 
             if record.contact_id != new_con.id:
                 changes['contact'] = (record.contact_id, new_con.id)
                 record.contact = new_con
-        if 'account_id' in payload or 'account' in payload or 'contact_id' in payload or 'contact' in payload:
-            raw_acc = (
-                payload.get('account_id') if 'account_id' in payload else payload.get('account')
-                if ('account_id' in payload or 'account' in payload)
-                else record.account_id
-            )
+        if 'account_id' in payload or 'account' in payload:
+            raw_acc = payload.get('account_id') if 'account_id' in payload else payload.get('account')
             acc_obj = _resolve_account(workspace, user, raw_acc) if raw_acc not in (None, '') else None
             resolved_acc = _validate_contact_account_pair(new_con, acc_obj, workspace)
+            if record.account_id != (resolved_acc.id if resolved_acc else None):
+                changes['account'] = (record.account_id, resolved_acc.id if resolved_acc else None)
+                record.account = resolved_acc
+        elif 'contact_id' in payload or 'contact' in payload:
+            resolved_acc = _validate_contact_account_pair(new_con, record.account, workspace)
             if record.account_id != (resolved_acc.id if resolved_acc else None):
                 changes['account'] = (record.account_id, resolved_acc.id if resolved_acc else None)
                 record.account = resolved_acc
@@ -1546,14 +1624,15 @@ def apply_pack_record_update(object_key: str, record, workspace, user, payload: 
             if record.contact_id != new_con.id:
                 changes['contact'] = (record.contact_id, new_con.id)
                 record.contact = new_con
-        if 'account_id' in payload or 'account' in payload or 'contact_id' in payload or 'contact' in payload:
-            raw_acc = (
-                payload.get('account_id') if 'account_id' in payload else payload.get('account')
-                if ('account_id' in payload or 'account' in payload)
-                else record.account_id
-            )
+        if 'account_id' in payload or 'account' in payload:
+            raw_acc = payload.get('account_id') if 'account_id' in payload else payload.get('account')
             acc_obj = _resolve_account(workspace, user, raw_acc) if raw_acc not in (None, '') else None
             resolved_acc = _validate_contact_account_pair(new_con, acc_obj, workspace)
+            if record.account_id != (resolved_acc.id if resolved_acc else None):
+                changes['account'] = (record.account_id, resolved_acc.id if resolved_acc else None)
+                record.account = resolved_acc
+        elif 'contact_id' in payload or 'contact' in payload:
+            resolved_acc = _validate_contact_account_pair(new_con, record.account, workspace)
             if record.account_id != (resolved_acc.id if resolved_acc else None):
                 changes['account'] = (record.account_id, resolved_acc.id if resolved_acc else None)
                 record.account = resolved_acc
@@ -1624,14 +1703,15 @@ def apply_pack_record_update(object_key: str, record, workspace, user, payload: 
                 changes['contact'] = (record.contact_id, new_con.id if new_con else None)
                 record.contact = new_con
 
-        if 'account_id' in payload or 'account' in payload or 'contact_id' in payload or 'contact' in payload:
-            raw_acc = (
-                payload.get('account_id') if 'account_id' in payload else payload.get('account')
-                if ('account_id' in payload or 'account' in payload)
-                else record.account_id
-            )
+        if 'account_id' in payload or 'account' in payload:
+            raw_acc = payload.get('account_id') if 'account_id' in payload else payload.get('account')
             acc_obj = _resolve_account(workspace, user, raw_acc) if raw_acc not in (None, '') else None
             resolved_acc = _validate_contact_account_pair(new_con, acc_obj, workspace)
+            if record.account_id != (resolved_acc.id if resolved_acc else None):
+                changes['account'] = (record.account_id, resolved_acc.id if resolved_acc else None)
+                record.account = resolved_acc
+        elif 'contact_id' in payload or 'contact' in payload:
+            resolved_acc = _validate_contact_account_pair(new_con, record.account, workspace)
             if record.account_id != (resolved_acc.id if resolved_acc else None):
                 changes['account'] = (record.account_id, resolved_acc.id if resolved_acc else None)
                 record.account = resolved_acc
@@ -1729,6 +1809,12 @@ def renew_membership_record(workspace, user, membership_id: int, payload: dict |
     ensure_object_permission(user, workspace, 'membership', 'read')
     ensure_object_permission(user, workspace, 'membership', 'create')
     ensure_object_permission(user, workspace, 'membership', 'update')
+
+    if get_field_right(user, workspace, 'membership', 'status') != FIELD_RIGHT_EDITABLE:
+        raise CrmDomainError('Your role cannot update Membership status.', status_code=403)
+    for override_key in ('plan_name', 'start_date', 'end_date', 'fee', 'notes'):
+        if override_key in payload and get_field_right(user, workspace, 'membership', override_key) != FIELD_RIGHT_EDITABLE:
+            raise CrmDomainError(f'Your role cannot edit Membership field "{override_key}".', status_code=403)
 
     today = timezone.localdate()
     with transaction.atomic():

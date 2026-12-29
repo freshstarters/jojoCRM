@@ -3784,7 +3784,7 @@ def _compute_list_summary(
     if object_key in ('supplier', 'purchase', 'shipment', 'program', 'enrollment', 'membership', 'booking', 'vehicle', 'property', 'asset'):
         from .pack_object_service import compute_pack_list_summary
 
-        return compute_pack_list_summary(object_key, qs)
+        return compute_pack_list_summary(object_key, qs, user=user, workspace=workspace)
     if object_key == 'activity':
         completed_vis = _is_field_visible(user, workspace, 'activity', 'is_completed')
         due_vis = _is_field_visible(user, workspace, 'activity', 'due_at')

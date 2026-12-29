@@ -277,7 +277,7 @@ def workspace_record_activities_view(request, slug: str, object_key: str, record
                 .exists()
             )
         if not exists:
-            return JsonResponse({'error': 'Target record not found.'}, status_code=404)
+            return JsonResponse({'error': 'Target record not found.'}, status=404)
 
         if request.method == 'GET':
             page, page_error = parse_positive_int(

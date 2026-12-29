@@ -535,15 +535,18 @@ def apply_workspace_setup_recommendations(
 
     apply_contact_label = bool(ov.get('apply_contact_label', False))
     next_contact_label = None
-    if apply_contact_label or ('contact_label' in ov and ov.get('contact_label') is not None):
+    if apply_contact_label or (
+        'apply_contact_label' not in ov
+        and 'contact_label' in ov
+        and ov.get('contact_label') is not None
+    ):
         raw_cl = ov.get('contact_label')
         if raw_cl is None:
             raw_cl = proposed_action.get('recommended_contact_label')
         cleaned_cl = _clean_text(raw_cl, MAX_CONTACT_LABEL_LENGTH)
         if not cleaned_cl:
             raise CrmDomainError('Contact label cannot be empty.', status_code=400)
-        if apply_contact_label or 'contact_label' in ov:
-            next_contact_label = cleaned_cl
+        next_contact_label = cleaned_cl
 
     applied_changes: list[str] = []
     enabled_tables: list[str] = []
