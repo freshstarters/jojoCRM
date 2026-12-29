@@ -499,6 +499,80 @@ def _compute_reminders(user, workspace, pref: UserNotificationPreference, *, now
     return reminders
 
 
+def _filter_acknowledged_reminders(user, workspace, reminders: list[dict], *, now) -> list[dict]:
+    if not reminders:
+        return []
+    from ..models import ReminderDismissal
+
+    ids = [r['id'] for r in reminders if r.get('id')]
+    dismissals = {
+        d.reminder_id: d
+        for d in ReminderDismissal.objects.filter(
+            workspace=workspace,
+            user=user,
+            reminder_id__in=ids,
+        )
+    }
+    if not dismissals:
+        return reminders
+
+    kept: list[dict] = []
+    for rem in reminders:
+        dis = dismissals.get(rem.get('id'))
+        if dis is None:
+            kept.append(rem)
+            continue
+        rem_due_key = str(rem.get('due_date') or '')
+        if dis.due_date_key != rem_due_key:
+            # Record date changed since dismissal/snooze — resurface reminder.
+            kept.append(rem)
+            continue
+        if dis.action == ReminderDismissal.ACTION_DISMISSED:
+            continue
+        if dis.action == ReminderDismissal.ACTION_SNOOZED and dis.snoozed_until and dis.snoozed_until > now:
+            continue
+        kept.append(rem)
+    return kept
+
+
+def acknowledge_reminder(user, workspace, payload: dict) -> dict:
+    from ..models import ReminderDismissal
+
+    reminder_id = str(payload.get('reminder_id') or '').strip()
+    if not reminder_id or len(reminder_id) > 128:
+        raise CrmDomainError('Valid reminder_id is required.', status_code=400)
+
+    action = str(payload.get('action') or 'dismiss').strip().lower()
+    due_date_key = str(payload.get('due_date') or '').strip()[:32]
+    now = timezone.now()
+
+    if action == 'snooze':
+        try:
+            snooze_days = int(payload.get('snooze_days') or 1)
+        except (TypeError, ValueError):
+            snooze_days = 1
+        snooze_days = max(1, min(snooze_days, 30))
+        model_action = ReminderDismissal.ACTION_SNOOZED
+        snoozed_until = now + timedelta(days=snooze_days)
+    elif action == 'dismiss':
+        model_action = ReminderDismissal.ACTION_DISMISSED
+        snoozed_until = None
+    else:
+        raise CrmDomainError('Action must be "dismiss" or "snooze".', status_code=400)
+
+    ReminderDismissal.objects.update_or_create(
+        workspace=workspace,
+        user=user,
+        reminder_id=reminder_id,
+        defaults={
+            'due_date_key': due_date_key,
+            'action': model_action,
+            'snoozed_until': snoozed_until,
+        },
+    )
+    return get_notification_center_payload(user, workspace)
+
+
 def get_notification_center_payload(user, workspace, *, as_of=None) -> dict:
     pref = get_or_create_notification_preferences(user, workspace)
     notifications_qs = InAppNotification.objects.filter(
@@ -512,7 +586,13 @@ def get_notification_center_payload(user, workspace, *, as_of=None) -> dict:
         for item in notifications_qs[:MAX_IN_APP_NOTIFICATIONS]
     ]
     mailbox_alerts = _compute_mailbox_alerts(user)
-    reminders = _compute_reminders(user, workspace, pref, now=as_of)
+    effective_now = as_of or timezone.now()
+    reminders = _filter_acknowledged_reminders(
+        user,
+        workspace,
+        _compute_reminders(user, workspace, pref, now=effective_now),
+        now=effective_now,
+    )
 
     return {
         'notifications': notifications,

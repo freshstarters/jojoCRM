@@ -268,3 +268,45 @@ class UserNotificationPreference(models.Model):
 
     def __str__(self) -> str:
         return f'Notification preferences for user {self.user_id}'
+
+
+class ReminderDismissal(models.Model):
+    """Per-user persisted dismiss/snooze acknowledgement for computed notification reminders."""
+
+    ACTION_DISMISSED = 'dismissed'
+    ACTION_SNOOZED = 'snoozed'
+    ACTION_CHOICES = [
+        (ACTION_DISMISSED, 'Dismissed'),
+        (ACTION_SNOOZED, 'Snoozed'),
+    ]
+
+    workspace = models.ForeignKey(
+        'mainapp.Workspace',
+        on_delete=models.CASCADE,
+        related_name='reminder_dismissals',
+    )
+    user = models.ForeignKey(
+        'mainapp.User',
+        on_delete=models.CASCADE,
+        related_name='reminder_dismissals',
+    )
+    reminder_id = models.CharField(max_length=128)
+    due_date_key = models.CharField(max_length=32, blank=True, default='')
+    action = models.CharField(max_length=16, choices=ACTION_CHOICES, default=ACTION_DISMISSED)
+    snoozed_until = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['workspace', 'user', 'reminder_id'],
+                name='unique_reminder_dismissal_per_user',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['workspace', 'user'], name='idx_rem_dis_ws_user'),
+        ]
+
+    def __str__(self) -> str:
+        return f'{self.reminder_id} ({self.action}) for user {self.user_id}'

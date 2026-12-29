@@ -178,6 +178,7 @@ from .views.automation_views import (
 )
 from .views.notification_views import (
     workspace_notification_dismiss_view,
+    workspace_reminder_ack_view,
     workspace_notification_preferences_view,
     workspace_notification_read_view,
     workspace_notifications_read_all_view,
@@ -922,6 +923,11 @@ urlpatterns = [
         'workspaces/<slug:slug>/notifications/<int:notification_id>/dismiss/',
         workspace_notification_dismiss_view,
         name='workspace_notification_dismiss',
+    ),
+    path(
+        'workspaces/<slug:slug>/notifications/reminders/ack/',
+        workspace_reminder_ack_view,
+        name='workspace_reminder_ack',
     ),
     path('workspaces/<slug:slug>/ai/assists/', workspace_ai_assists_view, name='workspace_ai_assists'),
     path('workspaces/<slug:slug>/ai/assists/run/', workspace_ai_assist_run_view, name='workspace_ai_assist_run'),

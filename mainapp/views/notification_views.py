@@ -4,6 +4,7 @@ from django.views.decorators.http import require_http_methods
 from ..helpers.crm_errors import CrmDomainError
 from ..helpers.request_helpers import parse_json_object, require_workspace_member
 from ..service.notification_service import (
+    acknowledge_reminder,
     dismiss_notification,
     get_notification_center_payload,
     get_or_create_notification_preferences,
@@ -85,5 +86,21 @@ def workspace_notification_preferences_view(request, slug: str):
             {'preferences': update_notification_preferences(user, workspace, payload)},
             status=200,
         )
+    except CrmDomainError as exc:
+        return JsonResponse({'error': exc.message}, status=exc.status_code)
+
+
+@require_http_methods(['POST'])
+def workspace_reminder_ack_view(request, slug: str):
+    user, workspace, error_response = require_workspace_member(request, slug)
+    if error_response is not None:
+        return error_response
+
+    payload, parse_error = parse_json_object(request)
+    if parse_error is not None:
+        return parse_error
+
+    try:
+        return JsonResponse(acknowledge_reminder(user, workspace, payload), status=200)
     except CrmDomainError as exc:
         return JsonResponse({'error': exc.message}, status=exc.status_code)

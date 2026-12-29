@@ -3,6 +3,7 @@ from .automations import (
     AutomationExecution,
     AutomationRule,
     InAppNotification,
+    ReminderDismissal,
     UserNotificationPreference,
 )
 from .core import (
@@ -151,6 +152,7 @@ __all__ = [
     'User',
     'UserAppearancePreference',
     'UserManager',
+    'ReminderDismissal',
     'UserNotificationPreference',
     'Vehicle',
     'Visit',
