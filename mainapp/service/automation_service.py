@@ -32,6 +32,7 @@ from ..models import (
     Account,
     Activity,
     Appointment,
+    Asset,
     AuditLog,
     AutomationExecution,
     AutomationRule,
@@ -55,12 +56,14 @@ from ..models import (
     Policy,
     Product,
     Program,
+    Property,
     Purchase,
     Role,
     Shipment,
     Supplier,
     Ticket,
     User,
+    Vehicle,
     Visit,
     Workspace,
     WorkspaceTable,
@@ -190,6 +193,9 @@ STARTER_MODEL_BY_KEY = {
     'enrollment': Enrollment,
     'membership': Membership,
     'booking': Booking,
+    'vehicle': Vehicle,
+    'property': Property,
+    'asset': Asset,
 }
 
 _thread_state = threading.local()

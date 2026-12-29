@@ -320,3 +320,164 @@ class Booking(WorkspaceRecordBase):
 
     def __str__(self):
         return f"{self.title} ({self.workspace_id})"
+
+
+class Vehicle(WorkspaceRecordBase):
+    """Tracked vehicle with registration identity, type, status, assignee, and optional links."""
+
+    OBJECT_KEY = 'vehicle'
+
+    STATUS_ACTIVE = 'Active'
+    STATUS_IN_SERVICE = 'In Service'
+    STATUS_MAINTENANCE = 'Maintenance'
+    STATUS_INACTIVE = 'Inactive'
+    DEFAULT_STATUSES = (STATUS_ACTIVE, STATUS_IN_SERVICE, STATUS_MAINTENANCE, STATUS_INACTIVE)
+
+    name = models.CharField(max_length=255)
+    registration_number = models.CharField(max_length=80, blank=True, default='')
+    vehicle_type = models.CharField(max_length=80, blank=True, default='')
+    status = models.CharField(max_length=32, default=STATUS_ACTIVE)
+    assignee = models.ForeignKey(
+        'mainapp.User',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='assigned_vehicles',
+    )
+    account = models.ForeignKey(
+        'mainapp.Account',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='vehicles',
+    )
+    contact = models.ForeignKey(
+        'mainapp.Contact',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='vehicles',
+    )
+    notes = models.TextField(blank=True, default='')
+
+    class Meta:
+        ordering = ['name', '-id']
+        indexes = [
+            models.Index(fields=['workspace', 'name'], name='veh_ws_name_idx'),
+            models.Index(fields=['workspace', 'status', '-updated_at'], name='veh_ws_stat_upd_idx'),
+            models.Index(fields=['workspace', 'account'], name='veh_ws_acc_idx'),
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.workspace_id})"
+
+
+class Property(WorkspaceRecordBase):
+    """Tracked site or unit with address, city, type, status, assignee, and optional links."""
+
+    OBJECT_KEY = 'property'
+
+    STATUS_AVAILABLE = 'Available'
+    STATUS_OCCUPIED = 'Occupied'
+    STATUS_UNDER_CONSTRUCTION = 'Under Construction'
+    STATUS_MAINTENANCE = 'Maintenance'
+    STATUS_SOLD = 'Sold'
+    DEFAULT_STATUSES = (
+        STATUS_AVAILABLE,
+        STATUS_OCCUPIED,
+        STATUS_UNDER_CONSTRUCTION,
+        STATUS_MAINTENANCE,
+        STATUS_SOLD,
+    )
+
+    name = models.CharField(max_length=255)
+    address = models.CharField(max_length=255, blank=True, default='')
+    city = models.CharField(max_length=120, blank=True, default='')
+    property_type = models.CharField(max_length=80, blank=True, default='')
+    status = models.CharField(max_length=32, default=STATUS_AVAILABLE)
+    assignee = models.ForeignKey(
+        'mainapp.User',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='assigned_properties',
+    )
+    account = models.ForeignKey(
+        'mainapp.Account',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='properties',
+    )
+    contact = models.ForeignKey(
+        'mainapp.Contact',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='properties',
+    )
+    notes = models.TextField(blank=True, default='')
+
+    class Meta:
+        ordering = ['name', '-id']
+        indexes = [
+            models.Index(fields=['workspace', 'name'], name='prp_ws_name_idx'),
+            models.Index(fields=['workspace', 'status', '-updated_at'], name='prp_ws_stat_upd_idx'),
+            models.Index(fields=['workspace', 'account'], name='prp_ws_acc_idx'),
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.workspace_id})"
+
+
+class Asset(WorkspaceRecordBase):
+    """Tracked owned item with serial/tag number, category, status, location, value, and assignee."""
+
+    OBJECT_KEY = 'asset'
+
+    STATUS_ACTIVE = 'Active'
+    STATUS_IN_USE = 'In Use'
+    STATUS_MAINTENANCE = 'Maintenance'
+    STATUS_RETIRED = 'Retired'
+    DEFAULT_STATUSES = (STATUS_ACTIVE, STATUS_IN_USE, STATUS_MAINTENANCE, STATUS_RETIRED)
+
+    name = models.CharField(max_length=255)
+    serial_number = models.CharField(max_length=120, blank=True, default='')
+    category = models.CharField(max_length=120, blank=True, default='')
+    status = models.CharField(max_length=32, default=STATUS_ACTIVE)
+    location = models.CharField(max_length=160, blank=True, default='')
+    purchase_date = models.DateField(null=True, blank=True)
+    value = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    assignee = models.ForeignKey(
+        'mainapp.User',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='assigned_assets',
+    )
+    account = models.ForeignKey(
+        'mainapp.Account',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='assets',
+    )
+    contact = models.ForeignKey(
+        'mainapp.Contact',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='assets',
+    )
+    notes = models.TextField(blank=True, default='')
+
+    class Meta:
+        ordering = ['name', '-id']
+        indexes = [
+            models.Index(fields=['workspace', 'name'], name='ast_ws_name_idx'),
+            models.Index(fields=['workspace', 'status', '-updated_at'], name='ast_ws_stat_upd_idx'),
+            models.Index(fields=['workspace', 'account'], name='ast_ws_acc_idx'),
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.workspace_id})"

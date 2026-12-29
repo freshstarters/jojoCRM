@@ -13,6 +13,7 @@ from django.utils.dateparse import parse_date
 from ..helpers.crm_errors import CrmDomainError
 from ..models import (
     Account,
+    Asset,
     AuditLog,
     Booking,
     Contact,
@@ -21,9 +22,12 @@ from ..models import (
     LineItem,
     Membership,
     Program,
+    Property,
     Purchase,
     Shipment,
     Supplier,
+    User,
+    Vehicle,
     WorkspaceTable,
 )
 from .audit_service import record_audit_event
@@ -44,7 +48,30 @@ from .role_service import (
 
 BATCH1_PACK_OBJECT_KEYS: tuple[str, ...] = ('supplier', 'purchase', 'shipment')
 BATCH2_PACK_OBJECT_KEYS: tuple[str, ...] = ('program', 'enrollment', 'membership', 'booking')
-PACK_OBJECT_KEYS: tuple[str, ...] = BATCH1_PACK_OBJECT_KEYS + BATCH2_PACK_OBJECT_KEYS
+BATCH3_PACK_OBJECT_KEYS: tuple[str, ...] = ('vehicle', 'property', 'asset')
+PACK_OBJECT_KEYS: tuple[str, ...] = BATCH1_PACK_OBJECT_KEYS + BATCH2_PACK_OBJECT_KEYS + BATCH3_PACK_OBJECT_KEYS
+
+VEHICLE_STATUS_TONES: dict[str, str] = {
+    'Active': 'success',
+    'In Service': 'info',
+    'Maintenance': 'warn',
+    'Inactive': 'neutral',
+}
+
+PROPERTY_STATUS_TONES: dict[str, str] = {
+    'Available': 'success',
+    'Occupied': 'info',
+    'Under Construction': 'warn',
+    'Maintenance': 'warn',
+    'Sold': 'neutral',
+}
+
+ASSET_STATUS_TONES: dict[str, str] = {
+    'Active': 'success',
+    'In Use': 'info',
+    'Maintenance': 'warn',
+    'Retired': 'neutral',
+}
 
 SUPPLIER_STATUS_TONES: dict[str, str] = {
     'Active': 'success',
@@ -288,6 +315,29 @@ def _serialize_program_ref(workspace, user, program: Program | None) -> dict | N
         'id': program.id,
         'code': f'PRG-{program.id}',
         'name': program.name if can_read else f'PRG-{program.id}',
+    }
+
+
+def _resolve_assignee(workspace, raw_value) -> User | None:
+    uid = _extract_fk_id(raw_value, field_label='Assignee')
+    if uid is None:
+        return None
+    member = User.objects.filter(workspace=workspace, id=uid, is_active=True).first()
+    if member is None:
+        raise CrmDomainError('Assignee not found in this workspace.', status_code=404)
+    return member
+
+
+def _serialize_assignee_ref(member: User | None) -> dict | None:
+    if member is None:
+        return None
+    full_name = ''
+    if hasattr(member, 'get_full_name'):
+        full_name = (member.get_full_name() or '').strip()
+    return {
+        'id': member.id,
+        'email': getattr(member, 'email', ''),
+        'display_name': full_name or getattr(member, 'email', ''),
     }
 
 
@@ -557,6 +607,64 @@ def serialize_pack_record(
             'amount': f'{record.amount:.2f}' if record.amount is not None else None,
             'notes': record.notes,
         }
+    if object_key == 'vehicle':
+        asg_ref = _serialize_assignee_ref(record.assignee)
+        acc_ref = _serialize_account_ref(workspace, user, record.account)
+        con_ref = _serialize_contact_ref_simple(workspace, user, record.contact)
+        return {
+            'name': record.name,
+            'registration_number': record.registration_number,
+            'vehicle_type': record.vehicle_type,
+            'status': record.status,
+            'status_tone': VEHICLE_STATUS_TONES.get(record.status, 'neutral'),
+            'assignee_id': asg_ref['id'] if asg_ref else None,
+            'assignee': asg_ref,
+            'account_id': acc_ref['id'] if acc_ref else None,
+            'account': acc_ref,
+            'contact_id': con_ref['id'] if con_ref else None,
+            'contact': con_ref,
+            'notes': record.notes,
+        }
+    if object_key == 'property':
+        asg_ref = _serialize_assignee_ref(record.assignee)
+        acc_ref = _serialize_account_ref(workspace, user, record.account)
+        con_ref = _serialize_contact_ref_simple(workspace, user, record.contact)
+        return {
+            'name': record.name,
+            'address': record.address,
+            'city': record.city,
+            'property_type': record.property_type,
+            'status': record.status,
+            'status_tone': PROPERTY_STATUS_TONES.get(record.status, 'neutral'),
+            'assignee_id': asg_ref['id'] if asg_ref else None,
+            'assignee': asg_ref,
+            'account_id': acc_ref['id'] if acc_ref else None,
+            'account': acc_ref,
+            'contact_id': con_ref['id'] if con_ref else None,
+            'contact': con_ref,
+            'notes': record.notes,
+        }
+    if object_key == 'asset':
+        asg_ref = _serialize_assignee_ref(record.assignee)
+        acc_ref = _serialize_account_ref(workspace, user, record.account)
+        con_ref = _serialize_contact_ref_simple(workspace, user, record.contact)
+        return {
+            'name': record.name,
+            'serial_number': record.serial_number,
+            'category': record.category,
+            'status': record.status,
+            'status_tone': ASSET_STATUS_TONES.get(record.status, 'neutral'),
+            'location': record.location,
+            'purchase_date': record.purchase_date.isoformat() if record.purchase_date else None,
+            'value': f'{record.value:.2f}' if record.value is not None else None,
+            'assignee_id': asg_ref['id'] if asg_ref else None,
+            'assignee': asg_ref,
+            'account_id': acc_ref['id'] if acc_ref else None,
+            'account': acc_ref,
+            'contact_id': con_ref['id'] if con_ref else None,
+            'contact': con_ref,
+            'notes': record.notes,
+        }
     raise CrmDomainError('Unsupported pack object.', status_code=404)
 
 
@@ -588,6 +696,17 @@ def compute_pack_list_summary(object_key: str, qs) -> dict:
         summary['confirmed_count'] = qs.filter(status=Booking.STATUS_CONFIRMED).count()
         summary['checked_in_count'] = qs.filter(status=Booking.STATUS_CHECKED_IN).count()
         summary['total_amount'] = f'{(totals["total_amount"] or Decimal("0.00")):.2f}'
+    elif object_key == 'vehicle':
+        summary['active_count'] = qs.filter(status=Vehicle.STATUS_ACTIVE).count()
+        summary['maintenance_count'] = qs.filter(status=Vehicle.STATUS_MAINTENANCE).count()
+    elif object_key == 'property':
+        summary['available_count'] = qs.filter(status=Property.STATUS_AVAILABLE).count()
+        summary['occupied_count'] = qs.filter(status=Property.STATUS_OCCUPIED).count()
+    elif object_key == 'asset':
+        totals = qs.aggregate(total_value=Sum('value'))
+        summary['active_count'] = qs.filter(status=Asset.STATUS_ACTIVE).count()
+        summary['in_use_count'] = qs.filter(status=Asset.STATUS_IN_USE).count()
+        summary['total_value'] = f'{(totals["total_value"] or Decimal("0.00")):.2f}'
     return summary
 
 
@@ -654,6 +773,17 @@ def apply_pack_list_filters(object_key: str, qs, params: dict, *, user, workspac
                 qs = qs.filter(start_date__lte=range_end)
             if range_start is not None:
                 qs = qs.filter(Q(end_date__gte=range_start) | Q(end_date__isnull=True, start_date__gte=range_start))
+    elif object_key in ('vehicle', 'property', 'asset'):
+        qs = qs.select_related('assignee', 'account', 'contact')
+        asg_id = _extract_fk_id(params.get('assignee_id'), field_label='Assignee')
+        if asg_id is not None and get_field_right(user, workspace, object_key, 'assignee') != FIELD_RIGHT_HIDDEN:
+            qs = qs.filter(assignee_id=asg_id)
+        acc_id = _extract_fk_id(params.get('account_id'), field_label='Account')
+        if acc_id is not None and get_field_right(user, workspace, object_key, 'account') != FIELD_RIGHT_HIDDEN:
+            qs = qs.filter(account_id=acc_id)
+        con_id = _extract_fk_id(params.get('contact_id'), field_label='Contact')
+        if con_id is not None and get_field_right(user, workspace, object_key, 'contact') != FIELD_RIGHT_HIDDEN:
+            qs = qs.filter(contact_id=con_id)
     return qs
 
 
@@ -786,7 +916,7 @@ def build_pack_linked_records(object_key: str, record, *, workspace, user) -> di
                 }
                 for r in visible_renewals
             ]
-    elif object_key == 'booking':
+    elif object_key in ('booking', 'vehicle', 'property', 'asset'):
         if record.contact_id and record.contact and user_can_see_record(user, workspace, record.contact):
             links['contact'] = {
                 'id': record.contact.id,
@@ -1044,6 +1174,81 @@ def build_pack_record_values_for_create(object_key: str, workspace, user, payloa
                     default=Booking.STATUS_CONFIRMED,
                 ),
                 'amount': amount,
+                'notes': str(payload.get('notes') or '').strip(),
+            },
+            None,
+        )
+
+    if object_key == 'vehicle':
+        name = str(payload.get('name') or '').strip()
+        if not name:
+            raise CrmDomainError('Vehicle name is required.', status_code=400)
+        raw_con = payload.get('contact_id') if 'contact_id' in payload else payload.get('contact')
+        contact = _resolve_contact(workspace, user, raw_con, required=False)
+        raw_acc = payload.get('account_id') if 'account_id' in payload else payload.get('account')
+        account = _validate_contact_account_pair(contact, _resolve_account(workspace, user, raw_acc), workspace)
+        raw_asg = payload.get('assignee_id') if 'assignee_id' in payload else payload.get('assignee')
+        return (
+            {
+                'name': name[:255],
+                'registration_number': str(payload.get('registration_number') or '').strip()[:80],
+                'vehicle_type': str(payload.get('vehicle_type') or '').strip()[:80],
+                'status': _normalize_choice(payload.get('status'), allowed=Vehicle.DEFAULT_STATUSES, field_label='Status', default=Vehicle.STATUS_ACTIVE),
+                'assignee': _resolve_assignee(workspace, raw_asg),
+                'account': account,
+                'contact': contact,
+                'notes': str(payload.get('notes') or '').strip(),
+            },
+            None,
+        )
+
+    if object_key == 'property':
+        name = str(payload.get('name') or '').strip()
+        if not name:
+            raise CrmDomainError('Property name is required.', status_code=400)
+        raw_con = payload.get('contact_id') if 'contact_id' in payload else payload.get('contact')
+        contact = _resolve_contact(workspace, user, raw_con, required=False)
+        raw_acc = payload.get('account_id') if 'account_id' in payload else payload.get('account')
+        account = _validate_contact_account_pair(contact, _resolve_account(workspace, user, raw_acc), workspace)
+        raw_asg = payload.get('assignee_id') if 'assignee_id' in payload else payload.get('assignee')
+        return (
+            {
+                'name': name[:255],
+                'address': str(payload.get('address') or '').strip()[:255],
+                'city': str(payload.get('city') or '').strip()[:120],
+                'property_type': str(payload.get('property_type') or '').strip()[:80],
+                'status': _normalize_choice(payload.get('status'), allowed=Property.DEFAULT_STATUSES, field_label='Status', default=Property.STATUS_AVAILABLE),
+                'assignee': _resolve_assignee(workspace, raw_asg),
+                'account': account,
+                'contact': contact,
+                'notes': str(payload.get('notes') or '').strip(),
+            },
+            None,
+        )
+
+    if object_key == 'asset':
+        name = str(payload.get('name') or '').strip()
+        if not name:
+            raise CrmDomainError('Asset name is required.', status_code=400)
+        raw_con = payload.get('contact_id') if 'contact_id' in payload else payload.get('contact')
+        contact = _resolve_contact(workspace, user, raw_con, required=False)
+        raw_acc = payload.get('account_id') if 'account_id' in payload else payload.get('account')
+        account = _validate_contact_account_pair(contact, _resolve_account(workspace, user, raw_acc), workspace)
+        raw_asg = payload.get('assignee_id') if 'assignee_id' in payload else payload.get('assignee')
+        val_raw = payload.get('value')
+        value = _parse_decimal(val_raw, field_label='Value', default=None) if val_raw not in (None, '') else None
+        return (
+            {
+                'name': name[:255],
+                'serial_number': str(payload.get('serial_number') or '').strip()[:120],
+                'category': str(payload.get('category') or '').strip()[:120],
+                'status': _normalize_choice(payload.get('status'), allowed=Asset.DEFAULT_STATUSES, field_label='Status', default=Asset.STATUS_ACTIVE),
+                'location': str(payload.get('location') or '').strip()[:160],
+                'purchase_date': _parse_optional_date(payload.get('purchase_date'), field_label='Purchase date'),
+                'value': value,
+                'assignee': _resolve_assignee(workspace, raw_asg),
+                'account': account,
+                'contact': contact,
                 'notes': str(payload.get('notes') or '').strip(),
             },
             None,
@@ -1369,6 +1574,68 @@ def apply_pack_record_update(object_key: str, record, workspace, user, payload: 
             amt_raw = payload.get('amount')
             amount = _parse_decimal(amt_raw, field_label='Amount', default=None) if amt_raw not in (None, '') else None
             _set_attr('amount', amount)
+        if 'notes' in payload:
+            _set_attr('notes', str(payload.get('notes') or '').strip())
+        return changes
+
+    if object_key in ('vehicle', 'property', 'asset'):
+        if 'name' in payload:
+            name = str(payload.get('name') or '').strip()
+            if not name:
+                raise CrmDomainError(f'{object_key.title()} name is required.', status_code=400)
+            _set_attr('name', name[:255])
+        if object_key == 'vehicle':
+            for fname, max_len in (('registration_number', 80), ('vehicle_type', 80)):
+                if fname in payload:
+                    _set_attr(fname, str(payload.get(fname) or '').strip()[:max_len])
+            if 'status' in payload:
+                _set_attr('status', _normalize_choice(payload.get('status'), allowed=Vehicle.DEFAULT_STATUSES, field_label='Status'))
+        elif object_key == 'property':
+            for fname, max_len in (('address', 255), ('city', 120), ('property_type', 80)):
+                if fname in payload:
+                    _set_attr(fname, str(payload.get(fname) or '').strip()[:max_len])
+            if 'status' in payload:
+                _set_attr('status', _normalize_choice(payload.get('status'), allowed=Property.DEFAULT_STATUSES, field_label='Status'))
+        elif object_key == 'asset':
+            for fname, max_len in (('serial_number', 120), ('category', 120), ('location', 160)):
+                if fname in payload:
+                    _set_attr(fname, str(payload.get(fname) or '').strip()[:max_len])
+            if 'purchase_date' in payload:
+                _set_attr('purchase_date', _parse_optional_date(payload.get('purchase_date'), field_label='Purchase date'))
+            if 'value' in payload:
+                val_raw = payload.get('value')
+                value = _parse_decimal(val_raw, field_label='Value', default=None) if val_raw not in (None, '') else None
+                _set_attr('value', value)
+            if 'status' in payload:
+                _set_attr('status', _normalize_choice(payload.get('status'), allowed=Asset.DEFAULT_STATUSES, field_label='Status'))
+
+        if 'assignee_id' in payload or 'assignee' in payload:
+            raw_asg = payload.get('assignee_id') if 'assignee_id' in payload else payload.get('assignee')
+            new_asg = _resolve_assignee(workspace, raw_asg)
+            if record.assignee_id != (new_asg.id if new_asg else None):
+                changes['assignee'] = (record.assignee_id, new_asg.id if new_asg else None)
+                record.assignee = new_asg
+
+        new_con = record.contact
+        if 'contact_id' in payload or 'contact' in payload:
+            raw_con = payload.get('contact_id') if 'contact_id' in payload else payload.get('contact')
+            new_con = _resolve_contact(workspace, user, raw_con, required=False)
+            if record.contact_id != (new_con.id if new_con else None):
+                changes['contact'] = (record.contact_id, new_con.id if new_con else None)
+                record.contact = new_con
+
+        if 'account_id' in payload or 'account' in payload or 'contact_id' in payload or 'contact' in payload:
+            raw_acc = (
+                payload.get('account_id') if 'account_id' in payload else payload.get('account')
+                if ('account_id' in payload or 'account' in payload)
+                else record.account_id
+            )
+            acc_obj = _resolve_account(workspace, user, raw_acc) if raw_acc not in (None, '') else None
+            resolved_acc = _validate_contact_account_pair(new_con, acc_obj, workspace)
+            if record.account_id != (resolved_acc.id if resolved_acc else None):
+                changes['account'] = (record.account_id, resolved_acc.id if resolved_acc else None)
+                record.account = resolved_acc
+
         if 'notes' in payload:
             _set_attr('notes', str(payload.get('notes') or '').strip())
         return changes

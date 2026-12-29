@@ -17,6 +17,7 @@ from ..models import (
     Account,
     Activity,
     Appointment,
+    Asset,
     AuditLog,
     Booking,
     Campaign,
@@ -41,6 +42,7 @@ from ..models import (
     Policy,
     Product,
     Program,
+    Property,
     Purchase,
     RecordTag,
     Role,
@@ -49,6 +51,7 @@ from ..models import (
     Ticket,
     TicketStatus,
     User,
+    Vehicle,
     Visit,
     Warehouse,
     WorkspaceRecordBase,
@@ -368,6 +371,39 @@ SORTABLE_FIELDS_BY_OBJECT: dict[str, dict[str, tuple[str, str | None]]] = {
         'created_at': ('created_at', None),
         'updated_at': ('updated_at', None),
     },
+    'vehicle': {
+        'name': ('name', 'name'),
+        'registration_number': ('registration_number', 'registration_number'),
+        'vehicle_type': ('vehicle_type', 'vehicle_type'),
+        'status': ('status', 'status'),
+        'assignee': ('assignee__email', 'assignee'),
+        'account': ('account__name', 'account'),
+        'created_at': ('created_at', None),
+        'updated_at': ('updated_at', None),
+    },
+    'property': {
+        'name': ('name', 'name'),
+        'address': ('address', 'address'),
+        'city': ('city', 'city'),
+        'property_type': ('property_type', 'property_type'),
+        'status': ('status', 'status'),
+        'assignee': ('assignee__email', 'assignee'),
+        'account': ('account__name', 'account'),
+        'created_at': ('created_at', None),
+        'updated_at': ('updated_at', None),
+    },
+    'asset': {
+        'name': ('name', 'name'),
+        'serial_number': ('serial_number', 'serial_number'),
+        'category': ('category', 'category'),
+        'status': ('status', 'status'),
+        'location': ('location', 'location'),
+        'value': ('value', 'value'),
+        'assignee': ('assignee__email', 'assignee'),
+        'account': ('account__name', 'account'),
+        'created_at': ('created_at', None),
+        'updated_at': ('updated_at', None),
+    },
 }
 DEFAULT_BOARD_PER_STAGE_LIMIT = 100
 
@@ -424,6 +460,12 @@ OBJECT_KEY_ALIASES: dict[str, str] = {
     'memberships': 'membership',
     'booking': 'booking',
     'bookings': 'booking',
+    'vehicle': 'vehicle',
+    'vehicles': 'vehicle',
+    'property': 'property',
+    'properties': 'property',
+    'asset': 'asset',
+    'assets': 'asset',
 }
 
 RECORD_CODE_PREFIXES: dict[str, str] = {
@@ -451,6 +493,9 @@ RECORD_CODE_PREFIXES: dict[str, str] = {
     'enrollment': 'ENR',
     'membership': 'MEM',
     'booking': 'BKG',
+    'vehicle': 'VEH',
+    'property': 'PRP',
+    'asset': 'AST',
 }
 
 CRM_MODELS_BY_KEY = {
@@ -478,6 +523,9 @@ CRM_MODELS_BY_KEY = {
     'enrollment': Enrollment,
     'membership': Membership,
     'booking': Booking,
+    'vehicle': Vehicle,
+    'property': Property,
+    'asset': Asset,
 }
 
 
@@ -1084,7 +1132,7 @@ def _validate_choice(value: str, valid_choices: tuple[str, ...], *, field_name: 
 
 def get_record_label(record, object_key: str) -> str:
     """Return a concise human-readable label for a CRM record."""
-    if object_key in ('account', 'contact', 'lead', 'product', 'campaign', 'supplier', 'program'):
+    if object_key in ('account', 'contact', 'lead', 'product', 'campaign', 'supplier', 'program', 'vehicle', 'property', 'asset'):
         return record.name
     if object_key in ('deal', 'job', 'appointment', 'ticket', 'contract', 'purchase', 'booking'):
         return record.title
@@ -1967,7 +2015,7 @@ def serialize_crm_record(
                 'notes': record.notes,
             }
         )
-    elif object_key in ('supplier', 'purchase', 'shipment', 'program', 'enrollment', 'membership', 'booking'):
+    elif object_key in ('supplier', 'purchase', 'shipment', 'program', 'enrollment', 'membership', 'booking', 'vehicle', 'property', 'asset'):
         from .pack_object_service import serialize_pack_record
 
         data.update(
@@ -2440,6 +2488,48 @@ def _serialize_linked_records(record, object_key: str, *, user, workspace) -> di
                 _linked_ticket_item(t)
                 for t in record.tickets.select_related('ticket_status').filter(workspace=workspace).filter(vis_q).order_by('-updated_at', '-id')[:50]
             ]
+        if _is_enabled_and_readable(user, workspace, 'shipment'):
+            shps = record.shipments.filter(workspace=workspace).filter(vis_q).order_by('-updated_at', '-id')[:25]
+            if shps:
+                linked['shipments'] = [
+                    {'id': s.id, 'reference': s.reference, 'status': s.status, 'destination': s.destination}
+                    for s in shps
+                ]
+        if _is_enabled_and_readable(user, workspace, 'booking'):
+            bkgs = record.bookings.filter(workspace=workspace).filter(vis_q).order_by('-start_date', '-id')[:25]
+            if bkgs:
+                linked['bookings'] = [
+                    {'id': b.id, 'title': b.title, 'status': b.status, 'start_date': b.start_date.isoformat() if b.start_date else None}
+                    for b in bkgs
+                ]
+        if _is_enabled_and_readable(user, workspace, 'membership'):
+            mems = record.memberships.filter(workspace=workspace).filter(vis_q).order_by('-start_date', '-id')[:25]
+            if mems:
+                linked['memberships'] = [
+                    {'id': m.id, 'plan_name': m.plan_name, 'status': m.status, 'end_date': m.end_date.isoformat() if m.end_date else None}
+                    for m in mems
+                ]
+        if _is_enabled_and_readable(user, workspace, 'vehicle'):
+            vehs = record.vehicles.filter(workspace=workspace).filter(vis_q).order_by('name', '-id')[:25]
+            if vehs:
+                linked['vehicles'] = [
+                    {'id': v.id, 'name': v.name, 'status': v.status, 'registration_number': v.registration_number}
+                    for v in vehs
+                ]
+        if _is_enabled_and_readable(user, workspace, 'property'):
+            prps = record.properties.filter(workspace=workspace).filter(vis_q).order_by('name', '-id')[:25]
+            if prps:
+                linked['properties'] = [
+                    {'id': p.id, 'name': p.name, 'status': p.status, 'city': p.city}
+                    for p in prps
+                ]
+        if _is_enabled_and_readable(user, workspace, 'asset'):
+            asts = record.assets.filter(workspace=workspace).filter(vis_q).order_by('name', '-id')[:25]
+            if asts:
+                linked['assets'] = [
+                    {'id': a.id, 'name': a.name, 'status': a.status, 'serial_number': a.serial_number}
+                    for a in asts
+                ]
 
     elif object_key == 'contact':
         _attach_source_leads(linked, record, user=user, workspace=workspace)
@@ -2495,6 +2585,53 @@ def _serialize_linked_records(record, object_key: str, *, user, workspace) -> di
                 .distinct()
                 .order_by('-updated_at', '-id')[:50]
             ]
+        if _is_enabled_and_readable(user, workspace, 'enrollment'):
+            enrs = record.enrollments.select_related('program').filter(workspace=workspace).filter(vis_q).order_by('-start_date', '-id')[:25]
+            if enrs:
+                linked['enrollments'] = [
+                    {
+                        'id': e.id,
+                        'label': e.program.name if e.program_id and e.program else f'ENR-{e.id}',
+                        'status': e.status,
+                        'start_date': e.start_date.isoformat() if e.start_date else None,
+                    }
+                    for e in enrs
+                ]
+        if _is_enabled_and_readable(user, workspace, 'membership'):
+            mems = record.memberships.filter(workspace=workspace).filter(vis_q).order_by('-start_date', '-id')[:25]
+            if mems:
+                linked['memberships'] = [
+                    {'id': m.id, 'plan_name': m.plan_name, 'status': m.status, 'end_date': m.end_date.isoformat() if m.end_date else None}
+                    for m in mems
+                ]
+        if _is_enabled_and_readable(user, workspace, 'booking'):
+            bkgs = record.bookings.filter(workspace=workspace).filter(vis_q).order_by('-start_date', '-id')[:25]
+            if bkgs:
+                linked['bookings'] = [
+                    {'id': b.id, 'title': b.title, 'status': b.status, 'start_date': b.start_date.isoformat() if b.start_date else None}
+                    for b in bkgs
+                ]
+        if _is_enabled_and_readable(user, workspace, 'vehicle'):
+            vehs = record.vehicles.filter(workspace=workspace).filter(vis_q).order_by('name', '-id')[:25]
+            if vehs:
+                linked['vehicles'] = [
+                    {'id': v.id, 'name': v.name, 'status': v.status, 'registration_number': v.registration_number}
+                    for v in vehs
+                ]
+        if _is_enabled_and_readable(user, workspace, 'property'):
+            prps = record.properties.filter(workspace=workspace).filter(vis_q).order_by('name', '-id')[:25]
+            if prps:
+                linked['properties'] = [
+                    {'id': p.id, 'name': p.name, 'status': p.status, 'city': p.city}
+                    for p in prps
+                ]
+        if _is_enabled_and_readable(user, workspace, 'asset'):
+            asts = record.assets.filter(workspace=workspace).filter(vis_q).order_by('name', '-id')[:25]
+            if asts:
+                linked['assets'] = [
+                    {'id': a.id, 'name': a.name, 'status': a.status, 'serial_number': a.serial_number}
+                    for a in asts
+                ]
 
     elif object_key == 'lead':
         if record.converted_account_id and _is_enabled_and_readable(user, workspace, 'account'):
@@ -2550,6 +2687,13 @@ def _serialize_linked_records(record, object_key: str, *, user, workspace) -> di
             and _is_enabled_and_readable(user, workspace, 'customer_subscription')
         ):
             linked['customer_subscription'] = _linked_subscription_item(record.source_subscription)
+        if object_key == 'invoice' and _is_enabled_and_readable(user, workspace, 'shipment'):
+            shps = record.shipments.filter(workspace=workspace).filter(vis_q).order_by('-updated_at', '-id')[:25]
+            if shps:
+                linked['shipments'] = [
+                    {'id': s.id, 'reference': s.reference, 'status': s.status, 'destination': s.destination}
+                    for s in shps
+                ]
         if record.account_id and _is_enabled_and_readable(user, workspace, 'account'):
             acc_ref = _serialize_account_ref(record.account, user=user, workspace=workspace)
             if acc_ref is not None:
@@ -2591,7 +2735,7 @@ def _serialize_linked_records(record, object_key: str, *, user, workspace) -> di
             if prod_ref is not None:
                 linked['product'] = prod_ref
 
-    elif object_key in ('supplier', 'purchase', 'shipment', 'program', 'enrollment', 'membership', 'booking'):
+    elif object_key in ('supplier', 'purchase', 'shipment', 'program', 'enrollment', 'membership', 'booking', 'vehicle', 'property', 'asset'):
         from .pack_object_service import build_pack_linked_records
 
         linked.update(build_pack_linked_records(object_key, record, workspace=workspace, user=user))
@@ -2816,6 +2960,8 @@ def _build_base_queryset(workspace, object_key: str, *, user=None):
         qs = qs.select_related('contact', 'account', 'renewed_from')
     elif object_key == 'booking':
         qs = qs.select_related('contact', 'account')
+    elif object_key in ('vehicle', 'property', 'asset'):
+        qs = qs.select_related('assignee', 'account', 'contact')
     elif object_key == 'activity':
         qs = qs.select_related('assignee', 'audio_file')
     return qs
@@ -3167,7 +3313,7 @@ def list_crm_records(
         if query_params.get('product_id') and _is_field_visible(user, workspace, 'policy', 'product'):
             qs = qs.filter(product_id=_parse_fk_id(query_params.get('product_id'), field_name='Product'))
 
-    elif object_key in ('supplier', 'purchase', 'shipment', 'program', 'enrollment', 'membership', 'booking'):
+    elif object_key in ('supplier', 'purchase', 'shipment', 'program', 'enrollment', 'membership', 'booking', 'vehicle', 'property', 'asset'):
         from .pack_object_service import apply_pack_list_filters
 
         if q:
@@ -3212,6 +3358,18 @@ def list_crm_records(
                         search_q |= Q(**{f'{fname}__icontains': q})
                 if _is_field_visible(user, workspace, 'booking', 'contact') and _is_field_visible(user, workspace, 'contact', 'name'):
                     search_q |= Q(contact__name__icontains=q)
+            elif object_key == 'vehicle':
+                for fname in ('name', 'registration_number', 'vehicle_type', 'notes'):
+                    if _is_field_visible(user, workspace, 'vehicle', fname):
+                        search_q |= Q(**{f'{fname}__icontains': q})
+            elif object_key == 'property':
+                for fname in ('name', 'address', 'city', 'property_type', 'notes'):
+                    if _is_field_visible(user, workspace, 'property', fname):
+                        search_q |= Q(**{f'{fname}__icontains': q})
+            elif object_key == 'asset':
+                for fname in ('name', 'serial_number', 'category', 'location', 'notes'):
+                    if _is_field_visible(user, workspace, 'asset', fname):
+                        search_q |= Q(**{f'{fname}__icontains': q})
             qs = qs.filter(search_q) if search_q else qs.none()
         qs = apply_pack_list_filters(object_key, qs, query_params, user=user, workspace=workspace)
 
@@ -3623,7 +3781,7 @@ def _compute_list_summary(
                 else {}
             ),
         }
-    if object_key in ('supplier', 'purchase', 'shipment', 'program', 'enrollment', 'membership', 'booking'):
+    if object_key in ('supplier', 'purchase', 'shipment', 'program', 'enrollment', 'membership', 'booking', 'vehicle', 'property', 'asset'):
         from .pack_object_service import compute_pack_list_summary
 
         return compute_pack_list_summary(object_key, qs)
@@ -4612,7 +4770,7 @@ def create_crm_record(workspace, user, object_key: str, payload: dict) -> dict:
                 notes=notes,
             )
 
-        elif object_key in ('supplier', 'purchase', 'shipment', 'program', 'enrollment', 'membership', 'booking'):
+        elif object_key in ('supplier', 'purchase', 'shipment', 'program', 'enrollment', 'membership', 'booking', 'vehicle', 'property', 'asset'):
             from .pack_object_service import (
                 _receive_purchase_locked,
                 build_pack_record_values_for_create,
@@ -6064,7 +6222,7 @@ def update_crm_record(workspace, user, object_key: str, record_id: int, payload:
                     changes,
                 )
 
-        elif object_key in ('supplier', 'purchase', 'shipment', 'program', 'enrollment', 'membership', 'booking'):
+        elif object_key in ('supplier', 'purchase', 'shipment', 'program', 'enrollment', 'membership', 'booking', 'vehicle', 'property', 'asset'):
             from .pack_object_service import apply_pack_record_update
 
             pack_changes = apply_pack_record_update(object_key, record, workspace, user, payload)
@@ -6325,7 +6483,7 @@ def delete_crm_record(workspace, user, object_key: str, record_id: int) -> dict:
                 )
         elif object_key == 'product':
             assert_product_can_be_deleted(workspace, record)
-        elif object_key in ('supplier', 'purchase', 'shipment', 'program', 'enrollment', 'membership', 'booking'):
+        elif object_key in ('supplier', 'purchase', 'shipment', 'program', 'enrollment', 'membership', 'booking', 'vehicle', 'property', 'asset'):
             from .pack_object_service import assert_pack_record_can_be_deleted
 
             assert_pack_record_can_be_deleted(object_key, record, workspace)
@@ -6684,6 +6842,9 @@ def _compute_crm_options(workspace, user) -> dict:
             'enrollment_statuses': list(Enrollment.DEFAULT_STATUSES),
             'membership_statuses': list(Membership.DEFAULT_STATUSES),
             'booking_statuses': list(Booking.DEFAULT_STATUSES),
+            'vehicle_statuses': list(Vehicle.DEFAULT_STATUSES),
+            'property_statuses': list(Property.DEFAULT_STATUSES),
+            'asset_statuses': list(Asset.DEFAULT_STATUSES),
             'payment_methods': list(Payment.DEFAULT_METHODS),
             'payment_statuses': list(Payment.DEFAULT_STATUSES),
             'job_statuses': list(Job.DEFAULT_STATUSES),
@@ -6780,6 +6941,9 @@ _DASHBOARD_PANE_MAP: dict[str, str] = {
     'enrollment': 'enrollments',
     'membership': 'memberships',
     'booking': 'bookings',
+    'vehicle': 'vehicles',
+    'property': 'properties',
+    'asset': 'assets',
 }
 
 
@@ -7216,6 +7380,9 @@ def _compute_workspace_dashboard_summary(
         'enrollment',
         'membership',
         'booking',
+        'vehicle',
+        'property',
+        'asset',
     )
     readable_object_keys = [
         obj_key
@@ -7650,6 +7817,21 @@ def _compute_workspace_dashboard_summary(
                     meta_parts.append(row.status)
                 if _is_field_visible(user, workspace, 'booking', 'start_date') and row.start_date:
                     meta_parts.append(row.start_date.isoformat())
+            elif obj_key == 'vehicle':
+                if _is_field_visible(user, workspace, 'vehicle', 'status'):
+                    meta_parts.append(row.status)
+                if _is_field_visible(user, workspace, 'vehicle', 'registration_number') and row.registration_number:
+                    meta_parts.append(row.registration_number)
+            elif obj_key == 'property':
+                if _is_field_visible(user, workspace, 'property', 'status'):
+                    meta_parts.append(row.status)
+                if _is_field_visible(user, workspace, 'property', 'city') and row.city:
+                    meta_parts.append(row.city)
+            elif obj_key == 'asset':
+                if _is_field_visible(user, workspace, 'asset', 'status'):
+                    meta_parts.append(row.status)
+                if _is_field_visible(user, workspace, 'asset', 'location') and row.location:
+                    meta_parts.append(row.location)
 
             meta = ' · '.join(meta_parts) or OBJECTS_BY_KEY[obj_key].label
             recent_candidates.append(

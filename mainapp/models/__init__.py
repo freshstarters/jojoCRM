@@ -65,13 +65,16 @@ from .layouts import (
     RecordLayout,
 )
 from .pack_objects import (
+    Asset,
     Booking,
     Enrollment,
     Membership,
     Program,
+    Property,
     Purchase,
     Shipment,
     Supplier,
+    Vehicle,
 )
 from .sms import (
     SmsMessage,
@@ -90,6 +93,7 @@ __all__ = [
     'Account',
     'Activity',
     'Appointment',
+    'Asset',
     'AuditLog',
     'AutomationExecution',
     'AutomationRule',
@@ -126,6 +130,7 @@ __all__ = [
     'Policy',
     'Product',
     'Program',
+    'Property',
     'Purchase',
     'RecordLayout',
     'RecordTag',
@@ -147,6 +152,7 @@ __all__ = [
     'UserAppearancePreference',
     'UserManager',
     'UserNotificationPreference',
+    'Vehicle',
     'Visit',
     'Warehouse',
     'Workspace',

@@ -14,6 +14,7 @@ from ..models import (
     Account,
     Activity,
     Appointment,
+    Asset,
     AuditLog,
     Booking,
     CampaignMember,
@@ -32,11 +33,13 @@ from ..models import (
     Lead,
     Membership,
     Policy,
+    Property,
     RecordTag,
     Shipment,
     SmsMessage,
     Ticket,
     UnattendedAgentRun,
+    Vehicle,
     Visit,
     WorkspaceRecordBase,
 )
@@ -375,6 +378,9 @@ def _repoint_all_relations(workspace, object_key: str, duplicate_id: int, surviv
             ('shipments', Shipment, 'account_id'),
             ('memberships', Membership, 'account_id'),
             ('bookings', Booking, 'account_id'),
+            ('vehicles', Vehicle, 'account_id'),
+            ('properties', Property, 'account_id'),
+            ('assets', Asset, 'account_id'),
         ):
             updated = model_cls.objects.filter(
                 workspace=workspace, **{field_name: duplicate_id}
@@ -395,6 +401,9 @@ def _repoint_all_relations(workspace, object_key: str, duplicate_id: int, surviv
             ('enrollments', Enrollment, 'contact_id'),
             ('memberships', Membership, 'contact_id'),
             ('bookings', Booking, 'contact_id'),
+            ('vehicles', Vehicle, 'contact_id'),
+            ('properties', Property, 'contact_id'),
+            ('assets', Asset, 'contact_id'),
         ):
             updated = model_cls.objects.filter(
                 workspace=workspace, **{field_name: duplicate_id}

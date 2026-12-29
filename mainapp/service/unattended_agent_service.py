@@ -50,6 +50,7 @@ from ..models import (
     Account,
     Activity,
     Appointment,
+    Asset,
     AuditLog,
     AutomationExecution,
     AutomationRule,
@@ -68,12 +69,14 @@ from ..models import (
     Lead,
     MailboxConnection,
     Product,
+    Property,
     Purchase,
     Shipment,
     Supplier,
     Ticket,
     UnattendedAgentRun,
     User,
+    Vehicle,
     Visit,
     Workspace,
     WorkspaceTable,
@@ -173,6 +176,9 @@ ALLOWED_AGENT_STARTER_OBJECTS = (
     'enrollment',
     'membership',
     'booking',
+    'vehicle',
+    'property',
+    'asset',
 )
 
 AGENT_STARTER_MODELS = {
@@ -194,6 +200,9 @@ AGENT_STARTER_MODELS = {
     'enrollment': Enrollment,
     'membership': Membership,
     'booking': Booking,
+    'vehicle': Vehicle,
+    'property': Property,
+    'asset': Asset,
 }
 
 _SAFE_META_KEYS = frozenset({

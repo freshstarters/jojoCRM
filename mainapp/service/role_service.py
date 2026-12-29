@@ -8,6 +8,7 @@ from ..models import (
     Account,
     Activity,
     Appointment,
+    Asset,
     AuditLog,
     Booking,
     Campaign,
@@ -28,11 +29,13 @@ from ..models import (
     Policy,
     Product,
     Program,
+    Property,
     Purchase,
     Role,
     Shipment,
     Supplier,
     Ticket,
+    Vehicle,
     Visit,
 )
 from .audit_service import record_audit_event
@@ -99,6 +102,9 @@ S2_4_CONFIGURABLE_OBJECT_KEYS: tuple[str, ...] = (
     'enrollment',
     'membership',
     'booking',
+    'vehicle',
+    'property',
+    'asset',
 )
 CUSTOM_TABLE_OBJECT_KEY = 'custom_table'
 ALL_OBJECT_KEYS: tuple[str, ...] = tuple(obj.key for obj in ALL_OBJECTS) + (CUSTOM_TABLE_OBJECT_KEY,)
@@ -441,6 +447,40 @@ OBJECT_FIELD_SCHEMAS: dict[str, tuple[FieldSchema, ...]] = {
         FieldSchema('amount', 'Amount (GHS)', ('amount',), ('amount',)),
         FieldSchema('notes', 'Notes', ('notes',), ('notes',)),
     ),
+    'vehicle': (
+        FieldSchema('name', 'Vehicle name', ('name',), ('name',)),
+        FieldSchema('registration_number', 'Registration number', ('registration_number',), ('registration_number',)),
+        FieldSchema('vehicle_type', 'Vehicle type', ('vehicle_type',), ('vehicle_type',)),
+        FieldSchema('status', 'Status', ('status',), ('status',)),
+        FieldSchema('assignee', 'Assignee', ('assignee_id', 'assignee'), ('assignee_id', 'assignee')),
+        FieldSchema('account', 'Account', ('account_id', 'account'), ('account_id', 'account')),
+        FieldSchema('contact', 'Contact', ('contact_id', 'contact'), ('contact_id', 'contact'), uses_contact_label=True),
+        FieldSchema('notes', 'Notes', ('notes',), ('notes',)),
+    ),
+    'property': (
+        FieldSchema('name', 'Property name', ('name',), ('name',)),
+        FieldSchema('address', 'Address', ('address',), ('address',)),
+        FieldSchema('city', 'City', ('city',), ('city',)),
+        FieldSchema('property_type', 'Property type', ('property_type',), ('property_type',)),
+        FieldSchema('status', 'Status', ('status',), ('status',)),
+        FieldSchema('assignee', 'Assignee', ('assignee_id', 'assignee'), ('assignee_id', 'assignee')),
+        FieldSchema('account', 'Account', ('account_id', 'account'), ('account_id', 'account')),
+        FieldSchema('contact', 'Contact', ('contact_id', 'contact'), ('contact_id', 'contact'), uses_contact_label=True),
+        FieldSchema('notes', 'Notes', ('notes',), ('notes',)),
+    ),
+    'asset': (
+        FieldSchema('name', 'Asset name', ('name',), ('name',)),
+        FieldSchema('serial_number', 'Serial number', ('serial_number',), ('serial_number',)),
+        FieldSchema('category', 'Category', ('category',), ('category',)),
+        FieldSchema('status', 'Status', ('status',), ('status',)),
+        FieldSchema('location', 'Location', ('location',), ('location',)),
+        FieldSchema('purchase_date', 'Purchase date', ('purchase_date',), ('purchase_date',)),
+        FieldSchema('value', 'Value (GHS)', ('value',), ('value',)),
+        FieldSchema('assignee', 'Assignee', ('assignee_id', 'assignee'), ('assignee_id', 'assignee')),
+        FieldSchema('account', 'Account', ('account_id', 'account'), ('account_id', 'account')),
+        FieldSchema('contact', 'Contact', ('contact_id', 'contact'), ('contact_id', 'contact'), uses_contact_label=True),
+        FieldSchema('notes', 'Notes', ('notes',), ('notes',)),
+    ),
 }
 
 PRIMARY_LABEL_FIELD_BY_OBJECT: dict[str, str] = {
@@ -468,6 +508,9 @@ PRIMARY_LABEL_FIELD_BY_OBJECT: dict[str, str] = {
     'enrollment': 'id',
     'membership': 'plan_name',
     'booking': 'title',
+    'vehicle': 'name',
+    'property': 'name',
+    'asset': 'name',
 }
 
 _SHARED_RECORD_MODELS = (
@@ -495,6 +538,9 @@ _SHARED_RECORD_MODELS = (
     ('enrollment', Enrollment),
     ('membership', Membership),
     ('booking', Booking),
+    ('vehicle', Vehicle),
+    ('property', Property),
+    ('asset', Asset),
 )
 
 

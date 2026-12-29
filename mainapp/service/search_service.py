@@ -10,6 +10,7 @@ from ..models import (
     Account,
     Activity,
     Appointment,
+    Asset,
     Booking,
     Contact,
     CustomField,
@@ -21,10 +22,12 @@ from ..models import (
     Lead,
     Membership,
     Program,
+    Property,
     Purchase,
     Shipment,
     Supplier,
     Ticket,
+    Vehicle,
     WorkspaceTable,
 )
 from .catalog_service import ensure_workspace_catalog
@@ -88,6 +91,9 @@ SEARCH_OBJECT_REGISTRY: tuple[SearchObjectSpec, ...] = (
     SearchObjectSpec('enrollment', 'enrollments', 'ENR'),
     SearchObjectSpec('membership', 'memberships', 'MEM'),
     SearchObjectSpec('booking', 'bookings', 'BKG'),
+    SearchObjectSpec('vehicle', 'vehicles', 'VEH'),
+    SearchObjectSpec('property', 'properties', 'PRP'),
+    SearchObjectSpec('asset', 'assets', 'AST'),
     SearchObjectSpec('activity', 'activities', 'ACT'),
 )
 
@@ -548,6 +554,33 @@ def _build_object_search_queryset(
             enabled_keys=enabled_keys, readable_keys=readable_keys, query_text=query_text,
         )
 
+    elif object_key == 'vehicle':
+        for field in ('name', 'registration_number', 'vehicle_type', 'status', 'notes'):
+            if _is_field_visible(user, workspace, 'vehicle', field):
+                search_q |= Q(**{f'{field}__icontains': query_text})
+        search_q |= _build_related_name_q(
+            workspace, user, owner_object_key='vehicle', rel_field='account', target_object_key='account',
+            enabled_keys=enabled_keys, readable_keys=readable_keys, query_text=query_text,
+        )
+
+    elif object_key == 'property':
+        for field in ('name', 'address', 'city', 'property_type', 'status', 'notes'):
+            if _is_field_visible(user, workspace, 'property', field):
+                search_q |= Q(**{f'{field}__icontains': query_text})
+        search_q |= _build_related_name_q(
+            workspace, user, owner_object_key='property', rel_field='account', target_object_key='account',
+            enabled_keys=enabled_keys, readable_keys=readable_keys, query_text=query_text,
+        )
+
+    elif object_key == 'asset':
+        for field in ('name', 'serial_number', 'category', 'location', 'status', 'notes'):
+            if _is_field_visible(user, workspace, 'asset', field):
+                search_q |= Q(**{f'{field}__icontains': query_text})
+        search_q |= _build_related_name_q(
+            workspace, user, owner_object_key='asset', rel_field='account', target_object_key='account',
+            enabled_keys=enabled_keys, readable_keys=readable_keys, query_text=query_text,
+        )
+
     elif object_key == 'customer_subscription':
         for field in ('interval', 'status', 'notes'):
             if _is_field_visible(user, workspace, 'customer_subscription', field):
@@ -944,6 +977,33 @@ def _serialize_search_hit(
             badge = record.status
             badge_tone = 'success' if record.status == 'Checked In' else 'info' if record.status == 'Confirmed' else 'warn' if record.status == 'Pending' else 'danger' if record.status == 'Cancelled' else 'neutral'
 
+    elif object_key == 'vehicle':
+        if _is_field_visible(user, workspace, 'vehicle', 'registration_number') and record.registration_number:
+            subtitle_parts.append(record.registration_number)
+        if _is_field_visible(user, workspace, 'vehicle', 'vehicle_type') and record.vehicle_type:
+            subtitle_parts.append(record.vehicle_type)
+        if _is_field_visible(user, workspace, 'vehicle', 'status') and record.status:
+            badge = record.status
+            badge_tone = 'success' if record.status == 'Active' else 'info' if record.status == 'In Service' else 'warn' if record.status == 'Maintenance' else 'neutral'
+
+    elif object_key == 'property':
+        if _is_field_visible(user, workspace, 'property', 'city') and record.city:
+            subtitle_parts.append(record.city)
+        if _is_field_visible(user, workspace, 'property', 'property_type') and record.property_type:
+            subtitle_parts.append(record.property_type)
+        if _is_field_visible(user, workspace, 'property', 'status') and record.status:
+            badge = record.status
+            badge_tone = 'success' if record.status == 'Available' else 'info' if record.status == 'Occupied' else 'warn' if record.status in ('Under Construction', 'Maintenance') else 'neutral'
+
+    elif object_key == 'asset':
+        if _is_field_visible(user, workspace, 'asset', 'serial_number') and record.serial_number:
+            subtitle_parts.append(record.serial_number)
+        if _is_field_visible(user, workspace, 'asset', 'location') and record.location:
+            subtitle_parts.append(record.location)
+        if _is_field_visible(user, workspace, 'asset', 'status') and record.status:
+            badge = record.status
+            badge_tone = 'success' if record.status == 'Active' else 'info' if record.status == 'In Use' else 'warn' if record.status == 'Maintenance' else 'neutral'
+
     elif object_key == 'supplier':
         if _is_field_visible(user, workspace, 'supplier', 'supplies') and record.supplies:
             subtitle_parts.append(record.supplies)
@@ -1017,6 +1077,33 @@ def _serialize_search_hit(
             badge = record.status
             badge_tone = 'success' if record.status == 'Checked In' else 'info' if record.status == 'Confirmed' else 'warn' if record.status == 'Pending' else 'danger' if record.status == 'Cancelled' else 'neutral'
 
+    elif object_key == 'vehicle':
+        if _is_field_visible(user, workspace, 'vehicle', 'registration_number') and record.registration_number:
+            subtitle_parts.append(record.registration_number)
+        if _is_field_visible(user, workspace, 'vehicle', 'vehicle_type') and record.vehicle_type:
+            subtitle_parts.append(record.vehicle_type)
+        if _is_field_visible(user, workspace, 'vehicle', 'status') and record.status:
+            badge = record.status
+            badge_tone = 'success' if record.status == 'Active' else 'info' if record.status == 'In Service' else 'warn' if record.status == 'Maintenance' else 'neutral'
+
+    elif object_key == 'property':
+        if _is_field_visible(user, workspace, 'property', 'city') and record.city:
+            subtitle_parts.append(record.city)
+        if _is_field_visible(user, workspace, 'property', 'property_type') and record.property_type:
+            subtitle_parts.append(record.property_type)
+        if _is_field_visible(user, workspace, 'property', 'status') and record.status:
+            badge = record.status
+            badge_tone = 'success' if record.status == 'Available' else 'info' if record.status == 'Occupied' else 'warn' if record.status in ('Under Construction', 'Maintenance') else 'neutral'
+
+    elif object_key == 'asset':
+        if _is_field_visible(user, workspace, 'asset', 'serial_number') and record.serial_number:
+            subtitle_parts.append(record.serial_number)
+        if _is_field_visible(user, workspace, 'asset', 'location') and record.location:
+            subtitle_parts.append(record.location)
+        if _is_field_visible(user, workspace, 'asset', 'status') and record.status:
+            badge = record.status
+            badge_tone = 'success' if record.status == 'Active' else 'info' if record.status == 'In Use' else 'warn' if record.status == 'Maintenance' else 'neutral'
+
     elif object_key == 'shipment':
         if _is_field_visible(user, workspace, 'shipment', 'origin') and record.origin:
             dest = record.destination if _is_field_visible(user, workspace, 'shipment', 'destination') else ''
@@ -1079,6 +1166,33 @@ def _serialize_search_hit(
         if _is_field_visible(user, workspace, 'booking', 'status') and record.status:
             badge = record.status
             badge_tone = 'success' if record.status == 'Checked In' else 'info' if record.status == 'Confirmed' else 'warn' if record.status == 'Pending' else 'danger' if record.status == 'Cancelled' else 'neutral'
+
+    elif object_key == 'vehicle':
+        if _is_field_visible(user, workspace, 'vehicle', 'registration_number') and record.registration_number:
+            subtitle_parts.append(record.registration_number)
+        if _is_field_visible(user, workspace, 'vehicle', 'vehicle_type') and record.vehicle_type:
+            subtitle_parts.append(record.vehicle_type)
+        if _is_field_visible(user, workspace, 'vehicle', 'status') and record.status:
+            badge = record.status
+            badge_tone = 'success' if record.status == 'Active' else 'info' if record.status == 'In Service' else 'warn' if record.status == 'Maintenance' else 'neutral'
+
+    elif object_key == 'property':
+        if _is_field_visible(user, workspace, 'property', 'city') and record.city:
+            subtitle_parts.append(record.city)
+        if _is_field_visible(user, workspace, 'property', 'property_type') and record.property_type:
+            subtitle_parts.append(record.property_type)
+        if _is_field_visible(user, workspace, 'property', 'status') and record.status:
+            badge = record.status
+            badge_tone = 'success' if record.status == 'Available' else 'info' if record.status == 'Occupied' else 'warn' if record.status in ('Under Construction', 'Maintenance') else 'neutral'
+
+    elif object_key == 'asset':
+        if _is_field_visible(user, workspace, 'asset', 'serial_number') and record.serial_number:
+            subtitle_parts.append(record.serial_number)
+        if _is_field_visible(user, workspace, 'asset', 'location') and record.location:
+            subtitle_parts.append(record.location)
+        if _is_field_visible(user, workspace, 'asset', 'status') and record.status:
+            badge = record.status
+            badge_tone = 'success' if record.status == 'Active' else 'info' if record.status == 'In Use' else 'warn' if record.status == 'Maintenance' else 'neutral'
 
     elif object_key == 'customer_subscription':
         acc_name = _visible_account_name(
@@ -1466,6 +1580,9 @@ _QUICK_CREATE_OBJECTS: tuple[tuple[str, str, str, str], ...] = (
     ('enrollment', 'Enrollment', 'enrollments', 'contact'),
     ('membership', 'Membership', 'memberships', 'plan_name'),
     ('booking', 'Booking', 'bookings', 'title'),
+    ('vehicle', 'Vehicle', 'vehicles', 'name'),
+    ('property', 'Property', 'properties', 'name'),
+    ('asset', 'Asset', 'assets', 'name'),
 )
 
 

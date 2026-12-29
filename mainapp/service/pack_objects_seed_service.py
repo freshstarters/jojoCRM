@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from ..models import (
     Account,
+    Asset,
     Booking,
     Contact,
     Enrollment,
@@ -17,9 +18,11 @@ from ..models import (
     Membership,
     Product,
     Program,
+    Property,
     Purchase,
     Shipment,
     Supplier,
+    Vehicle,
     Warehouse,
     WorkspaceRecordBase,
     WorkspaceTable,
@@ -43,7 +46,18 @@ def seed_pack_objects_batch1(ctx: DemoSeedContext) -> dict:
     enabled = _enabled_tables(workspace)
     today = timezone.localdate()
     city = ctx.profile.city if getattr(ctx, 'profile', None) else 'Accra'
-    counts = {'suppliers': 0, 'purchases': 0, 'shipments': 0, 'programs': 0, 'enrollments': 0, 'memberships': 0, 'bookings': 0}
+    counts = {
+        'suppliers': 0,
+        'purchases': 0,
+        'shipments': 0,
+        'programs': 0,
+        'enrollments': 0,
+        'memberships': 0,
+        'bookings': 0,
+        'vehicles': 0,
+        'properties': 0,
+        'assets': 0,
+    }
 
     suppliers: list[Supplier] = []
     if 'supplier' in enabled:
@@ -368,6 +382,84 @@ def seed_pack_objects_batch1(ctx: DemoSeedContext) -> dict:
             )
             if created:
                 counts['bookings'] += 1
+
+    first_acc = Account.objects.filter(workspace=workspace).order_by('id').first()
+
+    if 'vehicle' in enabled:
+        veh_specs = [
+            ('Isuzu NPR Delivery Truck', 'GT-4821-24', 'Truck', Vehicle.STATUS_ACTIVE, 'Assigned to Tema-Accra corridor deliveries.'),
+            ('Toyota Hiace Service Van', 'GR-7310-23', 'Van', Vehicle.STATUS_IN_SERVICE, 'Regular technician dispatch van.'),
+        ]
+        for name, reg, v_type, status, notes in veh_specs:
+            _, created = Vehicle.objects.get_or_create(
+                workspace=workspace,
+                name=name,
+                defaults={
+                    'owner': ctx.owner,
+                    'created_by': ctx.owner,
+                    'visibility': WorkspaceRecordBase.VISIBILITY_WORKSPACE,
+                    'registration_number': reg,
+                    'vehicle_type': v_type,
+                    'status': status,
+                    'assignee': ctx.staff,
+                    'account': first_acc,
+                    'notes': notes,
+                },
+            )
+            if created:
+                counts['vehicles'] += 1
+
+    if 'property' in enabled:
+        prp_specs = [
+            ('Airport City Block B — Unit 4', '12 Patrice Lumumba Rd', 'Accra', 'Commercial', Property.STATUS_OCCUPIED, 'Leased commercial suite.'),
+            ('East Legon Phase 2 Plot', 'Plot 19, Boundary Rd', 'Accra', 'Residential', Property.STATUS_AVAILABLE, 'Ready for site viewings.'),
+        ]
+        for name, address, p_city, p_type, status, notes in prp_specs:
+            _, created = Property.objects.get_or_create(
+                workspace=workspace,
+                name=name,
+                defaults={
+                    'owner': ctx.owner,
+                    'created_by': ctx.owner,
+                    'visibility': WorkspaceRecordBase.VISIBILITY_WORKSPACE,
+                    'address': address,
+                    'city': p_city,
+                    'property_type': p_type,
+                    'status': status,
+                    'assignee': ctx.staff,
+                    'account': first_acc,
+                    'notes': notes,
+                },
+            )
+            if created:
+                counts['properties'] += 1
+
+    if 'asset' in enabled:
+        ast_specs = [
+            ('Perkins 60kVA Generator', 'PRK-2024-881', 'Power Equipment', Asset.STATUS_IN_USE, f'{city} Main Office', today - timedelta(days=240), Decimal('48000.00'), 'Scheduled for oil service next month.'),
+            ('MacBook Pro 16" (Operations)', 'APPL-GH-402', 'IT Hardware', Asset.STATUS_ACTIVE, f'{city} HQ', today - timedelta(days=90), Decimal('28500.00'), 'Issued to operations lead.'),
+        ]
+        for name, serial, category, status, location, purchase_date, value, notes in ast_specs:
+            _, created = Asset.objects.get_or_create(
+                workspace=workspace,
+                name=name,
+                defaults={
+                    'owner': ctx.owner,
+                    'created_by': ctx.owner,
+                    'visibility': WorkspaceRecordBase.VISIBILITY_WORKSPACE,
+                    'serial_number': serial,
+                    'category': category,
+                    'status': status,
+                    'location': location,
+                    'purchase_date': purchase_date,
+                    'value': value,
+                    'assignee': ctx.staff,
+                    'account': first_acc,
+                    'notes': notes,
+                },
+            )
+            if created:
+                counts['assets'] += 1
 
     return counts
 

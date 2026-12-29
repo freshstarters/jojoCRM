@@ -46,9 +46,12 @@ STATUS_OBJECTS = (
     'enrollment',
     'membership',
     'booking',
+    'vehicle',
+    'property',
+    'asset',
 )
 
-ASSIGNEE_OBJECTS = ('job', 'appointment', 'visit', 'ticket', 'activity')
+ASSIGNEE_OBJECTS = ('job', 'appointment', 'visit', 'ticket', 'activity', 'vehicle', 'property', 'asset')
 
 
 def _parse_record_ids(raw_ids) -> list[int]:

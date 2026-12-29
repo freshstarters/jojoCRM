@@ -69,6 +69,9 @@ CSV_SUPPORTED_OBJECT_KEYS: tuple[str, ...] = (
     'enrollment',
     'membership',
     'booking',
+    'vehicle',
+    'property',
+    'asset',
 )
 
 # Fields that are not scalar/FK CSV columns (managed via dedicated endpoints).
@@ -100,6 +103,9 @@ REQUIRED_FIELDS_BY_OBJECT: dict[str, frozenset[str]] = {
     'enrollment': frozenset({'contact', 'program'}),
     'membership': frozenset({'plan_name', 'contact'}),
     'booking': frozenset({'title', 'contact', 'start_date'}),
+    'vehicle': frozenset({'name'}),
+    'property': frozenset({'name'}),
+    'asset': frozenset({'name'}),
 }
 
 REQUIRED_RELATION_FIELDS_BY_OBJECT: dict[str, frozenset[str]] = {
@@ -173,6 +179,11 @@ HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
     'capacity': ('capacity', 'max seats'),
     'fee': ('fee', 'fee (ghs)'),
     'code': ('code', 'program code'),
+    'registration_number': ('registration', 'registration number', 'plate', 'vin'),
+    'vehicle_type': ('vehicle type', 'type'),
+    'property_type': ('property type', 'unit type'),
+    'serial_number': ('serial', 'serial number', 'asset tag'),
+    'purchase_date': ('purchase date', 'acquired date'),
 }
 
 _SELECT_RELATED_BY_OBJECT: dict[str, tuple[str, ...]] = {
@@ -192,6 +203,9 @@ _SELECT_RELATED_BY_OBJECT: dict[str, tuple[str, ...]] = {
     'enrollment': ('contact', 'program'),
     'membership': ('contact', 'account'),
     'booking': ('contact', 'account'),
+    'vehicle': ('assignee', 'account', 'contact'),
+    'property': ('assignee', 'account', 'contact'),
+    'asset': ('assignee', 'account', 'contact'),
 }
 
 

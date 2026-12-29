@@ -543,6 +543,58 @@ BUILTIN_RECORD_SECTIONS: dict[str, list[dict]] = {
             ],
         },
     ],
+    'vehicle': [
+        {
+            'id': 'details',
+            'title': 'Vehicle Details',
+            'fields': [
+                {'key': 'name', 'label': 'Vehicle Name'},
+                {'key': 'registration_number', 'label': 'Registration Number'},
+                {'key': 'vehicle_type', 'label': 'Vehicle Type'},
+                {'key': 'status', 'label': 'Status'},
+                {'key': 'assignee', 'label': 'Driver / Assignee'},
+                {'key': 'account', 'label': 'Account'},
+                {'key': 'contact', 'label': 'Contact'},
+                {'key': 'notes', 'label': 'Notes'},
+            ],
+        },
+    ],
+    'property': [
+        {
+            'id': 'details',
+            'title': 'Property Details',
+            'fields': [
+                {'key': 'name', 'label': 'Property Name'},
+                {'key': 'address', 'label': 'Address'},
+                {'key': 'city', 'label': 'City'},
+                {'key': 'property_type', 'label': 'Property Type'},
+                {'key': 'status', 'label': 'Status'},
+                {'key': 'assignee', 'label': 'Site Manager / Assignee'},
+                {'key': 'account', 'label': 'Account'},
+                {'key': 'contact', 'label': 'Contact'},
+                {'key': 'notes', 'label': 'Notes'},
+            ],
+        },
+    ],
+    'asset': [
+        {
+            'id': 'details',
+            'title': 'Asset Details',
+            'fields': [
+                {'key': 'name', 'label': 'Asset Name'},
+                {'key': 'serial_number', 'label': 'Serial Number'},
+                {'key': 'category', 'label': 'Category'},
+                {'key': 'status', 'label': 'Status'},
+                {'key': 'location', 'label': 'Location'},
+                {'key': 'purchase_date', 'label': 'Purchase Date'},
+                {'key': 'value', 'label': 'Value (GHS)'},
+                {'key': 'assignee', 'label': 'Custodian / Assignee'},
+                {'key': 'account', 'label': 'Account'},
+                {'key': 'contact', 'label': 'Contact'},
+                {'key': 'notes', 'label': 'Notes'},
+            ],
+        },
+    ],
 }
 
 

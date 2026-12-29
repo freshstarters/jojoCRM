@@ -5,6 +5,7 @@ from .models import (
     Account,
     Activity,
     Appointment,
+    Asset,
     AuditLog,
     Booking,
     Campaign,
@@ -31,6 +32,7 @@ from .models import (
     Policy,
     Product,
     Program,
+    Property,
     Purchase,
     RecordTag,
     Role,
@@ -46,6 +48,7 @@ from .models import (
     TicketStatus,
     UnattendedAgentRun,
     User,
+    Vehicle,
     Visit,
     Warehouse,
     WhatsAppConnection,
@@ -136,6 +139,9 @@ admin.site.register(Program)
 admin.site.register(Enrollment)
 admin.site.register(Membership)
 admin.site.register(Booking)
+admin.site.register(Vehicle)
+admin.site.register(Property)
+admin.site.register(Asset)
 admin.site.register(Warehouse)
 admin.site.register(InventoryStock)
 admin.site.register(StockTransfer)

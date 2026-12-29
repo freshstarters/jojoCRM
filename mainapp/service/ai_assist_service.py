@@ -42,6 +42,7 @@ from ..models import (
     Account,
     Activity,
     Appointment,
+    Asset,
     AuditLog,
     Booking,
     Campaign,
@@ -58,10 +59,12 @@ from ..models import (
     Membership,
     Product,
     Program,
+    Property,
     Purchase,
     Shipment,
     Supplier,
     Ticket,
+    Vehicle,
     Workspace,
     WorkspaceTable,
 )
@@ -131,6 +134,9 @@ PASTE_TARGET_STANDARD_OBJECTS: tuple[str, ...] = (
     'enrollment',
     'membership',
     'booking',
+    'vehicle',
+    'property',
+    'asset',
 )
 
 RECORD_SUMMARY_OBJECTS: tuple[str, ...] = ('account', 'contact', 'deal', 'ticket')
@@ -342,6 +348,12 @@ def _field_choice_options(object_key: str, field_key: str) -> list[str]:
         return list(Membership.DEFAULT_STATUSES)
     if object_key == 'booking' and field_key == 'status':
         return list(Booking.DEFAULT_STATUSES)
+    if object_key == 'vehicle' and field_key == 'status':
+        return list(Vehicle.DEFAULT_STATUSES)
+    if object_key == 'property' and field_key == 'status':
+        return list(Property.DEFAULT_STATUSES)
+    if object_key == 'asset' and field_key == 'status':
+        return list(Asset.DEFAULT_STATUSES)
     return []
 
 
@@ -533,6 +545,7 @@ def get_ai_assists_overview(workspace: Workspace, user) -> dict[str, Any]:
             'invoice', 'payment', 'product', 'policy', 'visit',
             'supplier', 'purchase', 'shipment',
             'program', 'enrollment', 'membership', 'booking',
+            'vehicle', 'property', 'asset',
         )
         if _is_readable(user, workspace, k, enabled_keys)
     ]
@@ -1449,6 +1462,7 @@ def _run_workspace_question(workspace, user, payload, enabled_keys) -> tuple[str
             'invoice', 'payment', 'product', 'policy', 'visit',
             'supplier', 'purchase', 'shipment',
             'program', 'enrollment', 'membership', 'booking',
+            'vehicle', 'property', 'asset',
         )
         if _is_readable(user, workspace, k, enabled_keys)
     ]

@@ -46,3 +46,20 @@ Tracks full backend and frontend implementation for the remaining 10 catalog pac
 - Added `program`, `enrollment`, `membership`, and `booking` configs in `src/utils/catalogPackConfigs.js` and exported `ProgramsPane`, `EnrollmentsPane`, `MembershipsPane`, and `BookingsPane` in `src/screens/CatalogPackPanes.jsx`.
 - Extended `ScheduleAgendaView.jsx` for date-only overlapping `booking` rows (`List` / `Day` / `Week` subtabs).
 - Added **Enroll {contactLabel}** shortcut on `Program` and pre-filled **Renew Membership** modal on `Membership` in `CatalogPackPane.jsx`.
+
+## Batch 3 — Operations & Assets Pack (`vehicle`, `property`, `asset`) + Final Parity
+
+### Models & Migrations
+- [`mainapp/models/pack_objects.py`](../mainapp/models/pack_objects.py):
+  - `Vehicle`: `name` (required), `registration_number` (duplicates allowed), `vehicle_type`, `status` (`Active`, `In Service`, `Maintenance`, `Inactive`), optional `assignee` (`User`), optional `account` / `contact` (`SET_NULL`), `notes`.
+  - `Property`: `name` (required), `address`, `city`, `property_type`, `status` (`Available`, `Occupied`, `Under Construction`, `Maintenance`, `Sold`), optional `assignee` (`User`), optional `account` / `contact` (`SET_NULL`), `notes`.
+  - `Asset`: `name` (required), `serial_number` (duplicates allowed), `category`, `status` (`Active`, `In Use`, `Maintenance`, `Retired`), `location`, `purchase_date`, `value` (GHS), optional `assignee` (`User`), optional `account` / `contact` (`SET_NULL`), `notes`.
+- Migration: `mainapp/migrations/0050_asset_property_vehicle.py`.
+
+### Parity & Bidirectional Reverse Links
+- Wired bidirectional reverse links in `crm_service._build_linked_records`:
+  - `Account`: `shipments`, `bookings`, `memberships`, `vehicles`, `properties`, `assets`.
+  - `Contact`: `enrollments`, `memberships`, `bookings`, `vehicles`, `properties`, `assets`.
+  - `Invoice`: `shipments`.
+- Added `vehicle`, `property`, and `asset` to `bulk_action_service.ASSIGNEE_OBJECTS` (`set_assignee`) and `STATUS_OBJECTS` (`set_status`).
+- Retired `#pane-directory-preview` from `WorkspaceShell.jsx` so all 20 business-type workspaces render live API-backed panes with zero placeholder screens.
