@@ -342,6 +342,39 @@ PAYSTACK_HTTP_TIMEOUT = decouple.config(
     default='15.0',
     cast=lambda v: float(str(v).strip()) if v and str(v).strip() else 15.0,
 )
+PAYSTACK_PLAN_MONTHLY_CODE = _clean_env_str(
+    decouple.config('PAYSTACK_PLAN_MONTHLY_CODE', default='')
+)
+PAYSTACK_PLAN_YEARLY_CODE = _clean_env_str(
+    decouple.config('PAYSTACK_PLAN_YEARLY_CODE', default='')
+)
+
+# Seat Billing (S8.1; GHS per-seat pricing lives in configuration, fail closed when unset)
+SEAT_PRICE_MONTHLY_GHS = _clean_env_str(
+    decouple.config('SEAT_PRICE_MONTHLY_GHS', default='')
+)
+SEAT_PRICE_YEARLY_GHS = _clean_env_str(
+    decouple.config('SEAT_PRICE_YEARLY_GHS', default='')
+)
+SEAT_MINIMUM_BILLABLE_SEATS = decouple.config(
+    'SEAT_MINIMUM_BILLABLE_SEATS',
+    default='5',
+    cast=lambda v: max(1, int(str(v).strip())) if v and str(v).strip() else 5,
+)
+SEAT_TRIAL_DAYS = decouple.config(
+    'SEAT_TRIAL_DAYS',
+    default='60',
+    cast=lambda v: max(1, int(str(v).strip())) if v and str(v).strip() else 60,
+)
+SEAT_TRIAL_CARD_AUTH_AMOUNT_GHS = (
+    _clean_env_str(decouple.config('SEAT_TRIAL_CARD_AUTH_AMOUNT_GHS', default='1.00'))
+    or '1.00'
+)
+SEAT_TRIAL_CARD_AUTH_AUTO_REFUND = decouple.config(
+    'SEAT_TRIAL_CARD_AUTH_AUTO_REFUND',
+    default=True,
+    cast=bool,
+)
 
 SMS_RATE_PER_SEGMENT_GHS = _clean_env_str(
     decouple.config('SMS_RATE_PER_SEGMENT_GHS', default='')

@@ -157,6 +157,63 @@ def verify_paystack_transaction(reference: str) -> dict:
     return data
 
 
+def charge_paystack_authorization(
+    *,
+    authorization_code: str,
+    email: str,
+    amount_pesewas: int,
+    reference: str,
+    currency: str = 'GHS',
+    metadata: dict | None = None,
+) -> dict:
+    """Charge a previously authorized Paystack card token once (no automatic retries)."""
+    auth_code = (authorization_code or '').strip()
+    if not auth_code:
+        raise PaystackProviderError('No reusable card authorization code is on file.')
+
+    body: dict = {
+        'authorization_code': auth_code,
+        'email': email,
+        'amount': int(amount_pesewas),
+        'currency': (currency or 'GHS').upper(),
+        'reference': reference,
+    }
+    if metadata:
+        body['metadata'] = metadata
+
+    parsed = _paystack_request('POST', '/transaction/charge_authorization', body)
+    data = parsed.get('data')
+    if not isinstance(data, dict):
+        raise PaystackProviderError('Paystack charge authorization response did not include data.')
+    return data
+
+
+def refund_paystack_transaction(
+    *,
+    transaction_reference: str,
+    amount_pesewas: int | None = None,
+    merchant_note: str = '',
+) -> dict:
+    """Initiate a Paystack refund (used to reverse day-0 card verification charges)."""
+    ref = (transaction_reference or '').strip()
+    if not ref:
+        raise PaystackProviderError('Transaction reference is required for refund.')
+
+    body: dict = {
+        'transaction': ref,
+    }
+    if amount_pesewas is not None and int(amount_pesewas) > 0:
+        body['amount'] = int(amount_pesewas)
+    if merchant_note:
+        body['merchant_note'] = merchant_note[:255]
+
+    parsed = _paystack_request('POST', '/refund', body)
+    data = parsed.get('data')
+    if not isinstance(data, dict):
+        return {'status': 'pending'}
+    return data
+
+
 def verify_paystack_webhook_signature(
     raw_body: bytes,
     signature_header: str,

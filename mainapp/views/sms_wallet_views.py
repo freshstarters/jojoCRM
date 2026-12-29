@@ -9,12 +9,17 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from ..helpers.crm_errors import CrmDomainError
 from ..helpers.request_helpers import parse_json_object, require_workspace_member
 from ..integrations.arkesel import ArkeselError
-from ..integrations.paystack import PaystackError
+from ..integrations.paystack import PaystackError, verify_paystack_webhook_signature
+from ..service.seat_billing_service import (
+    handle_seat_billing_paystack_webhook,
+    is_seat_billing_webhook_payload,
+)
 from ..service.sms_wallet_service import (
     get_sms_wallet_overview,
     handle_arkesel_webhook,
     handle_paystack_webhook,
     initiate_wallet_topup,
+    json_loads_object,
     send_sms_to_recipients,
     submit_sender_id,
     update_wallet_opt_out_text,
@@ -142,15 +147,29 @@ def workspace_sms_wallet_send_view(request, slug: str):
 @csrf_exempt
 @require_POST
 def paystack_webhook_view(request):
-    """Receive and verify Paystack webhooks for SMS wallet top-ups."""
+    """Receive and verify Paystack webhooks for seat billing and SMS wallet top-ups."""
     legacy_signature = request.META.get('HTTP_X_PAYSTACK_SIGNATURE', '')
     v2_signature = request.META.get('HTTP_PAYSTACK_SIGNATURE', '')
+    raw_body = request.body or b''
     try:
-        result = handle_paystack_webhook(
-            request.body or b'',
+        verify_paystack_webhook_signature(
+            raw_body,
             legacy_signature,
             paystack_v2_signature_header=v2_signature,
         )
+        try:
+            payload = json_loads_object(raw_body)
+        except ValueError:
+            return JsonResponse({'error': 'Webhook body must be valid JSON.'}, status=400)
+
+        if is_seat_billing_webhook_payload(payload):
+            result = handle_seat_billing_paystack_webhook(payload)
+        else:
+            result = handle_paystack_webhook(
+                raw_body,
+                legacy_signature,
+                paystack_v2_signature_header=v2_signature,
+            )
         return JsonResponse(result, status=200)
     except PaystackError as exc:
         return JsonResponse({'error': str(exc)}, status=exc.status_code)

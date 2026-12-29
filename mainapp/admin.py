@@ -36,6 +36,7 @@ from .models import (
     Purchase,
     RecordTag,
     Role,
+    SeatBillingPayment,
     Shipment,
     SmsMessage,
     SmsWallet,
@@ -46,6 +47,7 @@ from .models import (
     Tag,
     Ticket,
     TicketStatus,
+    TrialEmailRegistry,
     UnattendedAgentRun,
     User,
     Vehicle,
@@ -55,6 +57,7 @@ from .models import (
     Workspace,
     WorkspaceInvite,
     WorkspacePack,
+    WorkspaceSeatSubscription,
     WorkspaceTable,
 )
 from .service.sms_wallet_service import resolve_sender_id_review
@@ -104,7 +107,25 @@ class SmsWalletAdmin(admin.ModelAdmin):
                 continue
         self.message_user(request, f'Rejected pending Sender ID for {rejected} workspace(s).')
 
+@admin.register(WorkspaceSeatSubscription)
+class WorkspaceSeatSubscriptionAdmin(admin.ModelAdmin):
+    list_display = (
+        'workspace',
+        'status',
+        'billing_interval',
+        'payment_method',
+        'auto_renew',
+        'last_charge_status',
+        'trial_ends_at',
+        'current_period_end',
+    )
+    list_filter = ('status', 'billing_interval', 'payment_method', 'auto_renew')
+    search_fields = ('workspace__slug', 'workspace__name', 'trial_email', 'paystack_customer_code')
+
+
 admin.site.register(Workspace)
+admin.site.register(TrialEmailRegistry)
+admin.site.register(SeatBillingPayment)
 admin.site.register(WorkspacePack)
 admin.site.register(WorkspaceTable)
 admin.site.register(AIAssistRun)

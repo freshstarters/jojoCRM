@@ -26,6 +26,7 @@ from ..service.role_service import (
     serialize_field_schemas,
     user_can_manage_users_and_roles,
 )
+from ..service.seat_billing_service import record_active_seat_high_water_mark
 from ..service.session_service import invalidate_user_sessions
 
 OWNER_PROTECTED_MESSAGE = 'The workspace Owner cannot be deactivated or removed.'
@@ -157,6 +158,7 @@ def workspace_member_reactivate_view(request, slug: str, member_id: int):
 
         member.is_active = True
         member.save(update_fields=['is_active'])
+        record_active_seat_high_water_mark(workspace)
         record_audit_event(
             workspace=workspace,
             object_type='user',

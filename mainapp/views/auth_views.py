@@ -40,6 +40,11 @@ from ..service.email_service import (
     send_verification_email,
 )
 from ..service.role_service import ensure_workspace_default_roles
+from ..service.seat_billing_service import (
+    get_or_create_seat_subscription,
+    get_seat_minimum_billable_seats,
+    record_active_seat_high_water_mark,
+)
 from ..service.session_service import invalidate_user_sessions
 
 RESERVED_SLUGS = frozenset(
@@ -178,6 +183,39 @@ def signup_view(request):
             status=400,
         )
 
+    raw_interval = payload.get("billing_interval")
+    billing_interval = "monthly"
+    if raw_interval not in (None, ""):
+        norm_interval = str(raw_interval).strip().lower()
+        if norm_interval not in ("monthly", "yearly"):
+            return JsonResponse(
+                {"error": "Billing interval must be monthly or yearly."},
+                status=400,
+            )
+        billing_interval = norm_interval
+
+    min_seats = get_seat_minimum_billable_seats()
+    raw_seat_count = payload.get("seat_count")
+    selected_seat_count = min_seats
+    if raw_seat_count not in (None, ""):
+        if isinstance(raw_seat_count, bool):
+            return JsonResponse({"error": "Seat count must be an integer."}, status=400)
+        try:
+            parsed_seats = int(raw_seat_count)
+        except (TypeError, ValueError):
+            return JsonResponse({"error": "Seat count must be an integer."}, status=400)
+        if parsed_seats < min_seats:
+            return JsonResponse(
+                {"error": f"Minimum seat count is {min_seats}."},
+                status=400,
+            )
+        if parsed_seats > 10000:
+            return JsonResponse(
+                {"error": "Seat count cannot exceed 10,000."},
+                status=400,
+            )
+        selected_seat_count = parsed_seats
+
     try:
         with transaction.atomic():
             workspace = Workspace.objects.create(
@@ -201,6 +239,11 @@ def signup_view(request):
             )
             workspace.created_by = user
             workspace.save(update_fields=["created_by"])
+            get_or_create_seat_subscription(
+                workspace,
+                default_interval=billing_interval,
+                default_seat_count=selected_seat_count,
+            )
             initialize_workspace_catalog(
                 workspace,
                 business_type_def.key,
@@ -303,6 +346,7 @@ def verify_email_view(request):
             user.email_verified = True
             user.email_verified_at = now
             user.save(update_fields=["email_verified", "email_verified_at"])
+            record_active_seat_high_water_mark(user.workspace)
             record_audit_event(
                 workspace=user.workspace,
                 object_type="user",
@@ -517,6 +561,7 @@ def password_reset_confirm_view(request):
         user.save(
             update_fields=["password", "email_verified", "email_verified_at"]
         )
+        record_active_seat_high_water_mark(user.workspace)
         record_audit_event(
             workspace=user.workspace,
             object_type="user",

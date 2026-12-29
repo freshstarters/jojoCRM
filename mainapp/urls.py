@@ -124,6 +124,14 @@ from .views.crm_views import (
     workspace_record_detail_view,
 )
 from .views.search_views import workspace_search_view
+from .views.seat_billing_views import (
+    public_seat_pricing_view,
+    workspace_seat_billing_card_payment_view,
+    workspace_seat_billing_mobile_money_view,
+    workspace_seat_billing_trial_view,
+    workspace_seat_billing_verify_view,
+    workspace_seat_billing_view,
+)
 from .views.sms_wallet_views import (
     arkesel_sms_webhook_view,
     paystack_webhook_view,
@@ -861,6 +869,32 @@ urlpatterns = [
         'workspaces/<slug:slug>/sms-wallet/send/',
         workspace_sms_wallet_send_view,
         name='workspace_sms_wallet_send',
+    ),
+    path('public/seat-pricing/', public_seat_pricing_view, name='public_seat_pricing'),
+    path(
+        'workspaces/<slug:slug>/billing/',
+        workspace_seat_billing_view,
+        name='workspace_seat_billing',
+    ),
+    path(
+        'workspaces/<slug:slug>/billing/trial/',
+        workspace_seat_billing_trial_view,
+        name='workspace_seat_billing_trial',
+    ),
+    path(
+        'workspaces/<slug:slug>/billing/card-payment/',
+        workspace_seat_billing_card_payment_view,
+        name='workspace_seat_billing_card_payment',
+    ),
+    path(
+        'workspaces/<slug:slug>/billing/mobile-money-prepay/',
+        workspace_seat_billing_mobile_money_view,
+        name='workspace_seat_billing_mobile_money',
+    ),
+    path(
+        'workspaces/<slug:slug>/billing/verify/',
+        workspace_seat_billing_verify_view,
+        name='workspace_seat_billing_verify',
     ),
     path('webhooks/paystack/', paystack_webhook_view, name='paystack_webhook'),
     path('webhooks/arkesel/sms/', arkesel_sms_webhook_view, name='arkesel_sms_webhook'),

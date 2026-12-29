@@ -65,6 +65,7 @@ def serialize_role(
 
 def serialize_workspace_and_user(workspace: Workspace, user: User) -> dict:
     """Serialize authenticated session context with workspace, catalog, user, role, and permissions."""
+    from .service.seat_billing_service import serialize_seat_billing_summary
     from .service.theme_service import build_user_avatar_url, serialize_theme_bundle
 
     is_owner = is_workspace_owner(user, workspace)
@@ -121,6 +122,7 @@ def serialize_workspace_and_user(workspace: Workspace, user: User) -> dict:
             'permissions_version': permissions_version,
         },
         'mailbox_connection': serialize_mailbox_connection(user),
+        'seat_billing': serialize_seat_billing_summary(workspace, is_owner=is_owner),
         'theme': serialize_theme_bundle(workspace, user),
     }
 

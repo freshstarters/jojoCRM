@@ -32,6 +32,7 @@ from ..service.role_service import (
     ensure_workspace_default_roles,
     user_can_manage_users_and_roles,
 )
+from ..service.seat_billing_service import record_active_seat_high_water_mark
 
 SINGLE_WORKSPACE_ERROR_MESSAGE = (
     "This email address already belongs to a workspace and cannot create or join a second workspace."
@@ -412,6 +413,7 @@ def invite_accept_view(request):
             invite.accepted_at = now
             invite.accepted_by = user
             invite.save(update_fields=["accepted_at", "accepted_by", "updated_at"])
+            record_active_seat_high_water_mark(invite.workspace)
             record_audit_event(
                 workspace=invite.workspace,
                 object_type="workspace_invite",

@@ -12,6 +12,11 @@ from .automations import (
     ReminderDismissal,
     UserNotificationPreference,
 )
+from .billing import (
+    SeatBillingPayment,
+    TrialEmailRegistry,
+    WorkspaceSeatSubscription,
+)
 from .core import (
     AuditLog,
     EmailActionToken,
@@ -146,6 +151,7 @@ __all__ = [
     'Role',
     'SavedView',
     'ScriptAllowedUrl',
+    'SeatBillingPayment',
     'Shipment',
     'SmsMessage',
     'SmsWallet',
@@ -156,6 +162,7 @@ __all__ = [
     'Tag',
     'Ticket',
     'TicketStatus',
+    'TrialEmailRegistry',
     'UnattendedAgentRun',
     'User',
     'UserAppearancePreference',
@@ -169,6 +176,7 @@ __all__ = [
     'WorkspaceInvite',
     'WorkspacePack',
     'WorkspaceRecordBase',
+    'WorkspaceSeatSubscription',
     'WorkspaceTable',
     'WorkspaceTheme',
     'WhatsAppConnection',
