@@ -75,8 +75,50 @@ WORKSPACE_UNPAID_MESSAGE = (
 )
 
 
+def get_pending_setup_grace_hours() -> int:
+    """Hours a newly created pending_setup workspace stays writable before locking to read-only."""
+    raw = getattr(settings, 'SEAT_PENDING_SETUP_GRACE_HOURS', 48)
+    try:
+        return max(0, int(48 if raw in (None, '') else raw))
+    except (TypeError, ValueError):
+        return 48
+
+
+def _is_demo_workspace(workspace: Workspace | None) -> bool:
+    slug = str(getattr(workspace, 'slug', '') or '').strip().lower()
+    return slug.startswith('demo-')
+
+
+def _get_setup_grace_ends_at(sub: WorkspaceSeatSubscription, workspace: Workspace | None) -> datetime | None:
+    if sub.status != WorkspaceSeatSubscription.STATUS_PENDING_SETUP:
+        return None
+    if _is_demo_workspace(workspace) or not sub.created_at:
+        return None
+    return sub.created_at + timedelta(hours=get_pending_setup_grace_hours())
+
+
+def _get_unpaid_reason(sub: WorkspaceSeatSubscription) -> str:
+    if sub.status != WorkspaceSeatSubscription.STATUS_UNPAID:
+        return ''
+    if (
+        sub.trial_started_at is None
+        and sub.current_period_end is None
+        and sub.last_charge_status != WorkspaceSeatSubscription.CHARGE_STATUS_FAILED
+    ):
+        return 'setup_grace_expired'
+    return 'payment_lapsed'
+
+
+def _has_active_paid_or_trial_coverage(sub: WorkspaceSeatSubscription, now: datetime) -> bool:
+    if sub.status == WorkspaceSeatSubscription.STATUS_TRIALING and sub.trial_ends_at and sub.trial_ends_at > now:
+        return True
+    if sub.status == WorkspaceSeatSubscription.STATUS_ACTIVE and sub.current_period_end and sub.current_period_end > now:
+        return True
+    return False
+
+
 def is_workspace_unpaid(workspace: Workspace | None, *, auto_expire: bool = True, now: datetime | None = None) -> bool:
-    """Return True if the workspace seat subscription is unpaid (lazily expiring non-renewing periods)."""
+    """Return True if the workspace seat subscription is unpaid (lazily expiring non-renewing periods and pending_setup grace)."""
     if workspace is None or not getattr(workspace, 'id', None):
         return False
     sub = WorkspaceSeatSubscription.objects.filter(workspace=workspace).only(
@@ -86,6 +128,7 @@ def is_workspace_unpaid(workspace: Workspace | None, *, auto_expire: bool = True
         'auto_renew',
         'payment_method',
         'current_period_end',
+        'created_at',
     ).first()
     if sub is None:
         return False
@@ -95,6 +138,40 @@ def is_workspace_unpaid(workspace: Workspace | None, *, auto_expire: bool = True
         return False
 
     current_time = now or timezone.now()
+    # Expire pending_setup workspaces once the configured setup grace window passes (demo-* exempt).
+    grace_ends_at = _get_setup_grace_ends_at(sub, workspace)
+    if (
+        sub.status == WorkspaceSeatSubscription.STATUS_PENDING_SETUP
+        and grace_ends_at is not None
+        and grace_ends_at <= current_time
+    ):
+        with transaction.atomic():
+            locked = WorkspaceSeatSubscription.objects.select_for_update().filter(pk=sub.pk).first()
+            locked_grace_end = _get_setup_grace_ends_at(locked, workspace) if locked is not None else None
+            if (
+                locked is not None
+                and locked.status == WorkspaceSeatSubscription.STATUS_PENDING_SETUP
+                and locked_grace_end is not None
+                and locked_grace_end <= current_time
+            ):
+                prev_status = locked.status
+                locked.status = WorkspaceSeatSubscription.STATUS_UNPAID
+                locked.save(update_fields=['status', 'updated_at'])
+                record_audit_event(
+                    workspace=workspace,
+                    object_type='seat_subscription',
+                    object_id=locked.id,
+                    record_label=workspace.name,
+                    action=AuditLog.ACTION_UPDATE,
+                    field_name='status',
+                    previous_value=prev_status,
+                    new_value=locked.status,
+                    actor_kind=AuditLog.ACTOR_KIND_PROVIDER,
+                    actor_label='Setup Grace Period Expiry',
+                )
+                return True
+            return locked is not None and locked.status == WorkspaceSeatSubscription.STATUS_UNPAID
+
     if (
         sub.status == WorkspaceSeatSubscription.STATUS_ACTIVE
         and (not sub.auto_renew or sub.payment_method != WorkspaceSeatSubscription.METHOD_CARD)
@@ -488,10 +565,14 @@ def serialize_seat_billing_summary(workspace: Workspace, *, is_owner: bool = Fal
         if sub.status == WorkspaceSeatSubscription.STATUS_TRIALING and sub.trial_ends_at
         else sub.current_period_end
     )
+    grace_ends_at = _get_setup_grace_ends_at(sub, workspace)
     return {
         'status': sub.status,
         'is_unpaid': is_unpaid,
         'read_only': is_unpaid,
+        'unpaid_reason': _get_unpaid_reason(sub),
+        'setup_grace_hours': get_pending_setup_grace_hours(),
+        'setup_grace_ends_at': grace_ends_at.isoformat() if grace_ends_at else None,
         'billing_interval': sub.billing_interval,
         'payment_method': sub.payment_method,
         'mobile_money_provider': sub.mobile_money_provider,
@@ -552,6 +633,11 @@ def get_seat_billing_overview(workspace: Workspace, user) -> dict:
         'status': sub.status,
         'is_unpaid': is_unpaid,
         'read_only': is_unpaid,
+        'unpaid_reason': _get_unpaid_reason(sub),
+        'setup_grace_hours': get_pending_setup_grace_hours(),
+        'setup_grace_ends_at': (
+            grace_end.isoformat() if (grace_end := _get_setup_grace_ends_at(sub, workspace)) else None
+        ),
         'billing_interval': sub.billing_interval,
         'payment_method': sub.payment_method,
         'mobile_money_provider': sub.mobile_money_provider,
@@ -715,7 +801,14 @@ def update_seat_billing_settings(workspace: Workspace, user, payload: dict) -> d
             except (TypeError, ValueError) as exc:
                 raise CrmDomainError('selected_seat_count must be an integer.', status_code=400) from exc
             min_seats = get_seat_minimum_billable_seats()
-            if parsed_seats < min_seats:
+            active_seats = count_active_seats(workspace)
+            floor_seats = max(min_seats, active_seats)
+            if parsed_seats < floor_seats:
+                if active_seats > min_seats:
+                    raise CrmDomainError(
+                        f'Selected seats cannot be lower than your {active_seats} active seat(s).',
+                        status_code=400,
+                    )
                 raise CrmDomainError(
                     f'Minimum seat count is {min_seats}.',
                     status_code=400,
@@ -1007,6 +1100,7 @@ def apply_seat_billing_payment_success(
 ) -> tuple[SeatBillingPayment, bool]:
     """Idempotently settle a verified Paystack charge.success for seat billing."""
     refund_needed_payment_id: int | None = None
+    trial_conflict_error: CrmDomainError | None = None
     now = timezone.now()
 
     with transaction.atomic():
@@ -1056,39 +1150,47 @@ def apply_seat_billing_payment_success(
                 )[:255]
                 payment.paystack_transaction_id = tx_id
                 payment.save(update_fields=['status', 'failure_reason', 'paystack_transaction_id', 'updated_at'])
-                raise CrmDomainError(
+                refund_needed_payment_id = payment.id
+                trial_conflict_error = CrmDomainError(
                     f'A 60-day trial has already been used for {owner_email}.',
                     status_code=409,
-                ) from exc
+                )
+            else:
+                trial_end = now + timedelta(days=get_seat_trial_days())
+                _apply_card_metadata_to_subscription(sub, card_meta)
+                sub.status = WorkspaceSeatSubscription.STATUS_TRIALING
+                sub.billing_interval = payment.billing_interval
+                sub.payment_method = WorkspaceSeatSubscription.METHOD_CARD
+                sub.mobile_money_provider = ''
+                sub.auto_renew = True
+                sub.trial_email = owner_email
+                sub.trial_started_at = now
+                sub.trial_ends_at = trial_end
+                sub.current_period_start = now
+                sub.current_period_end = trial_end
+                sub.period_peak_active_seats = max(
+                    sub.period_peak_active_seats,
+                    payment.workspace.users.filter(is_active=True, email_verified=True).count(),
+                )
+                sub.last_charge_status = WorkspaceSeatSubscription.CHARGE_STATUS_NONE
+                sub.last_charge_error = ''
+                sub.save()
 
-            trial_end = now + timedelta(days=get_seat_trial_days())
-            _apply_card_metadata_to_subscription(sub, card_meta)
-            sub.status = WorkspaceSeatSubscription.STATUS_TRIALING
-            sub.billing_interval = payment.billing_interval
-            sub.payment_method = WorkspaceSeatSubscription.METHOD_CARD
-            sub.mobile_money_provider = ''
-            sub.auto_renew = True
-            sub.trial_email = owner_email
-            sub.trial_started_at = now
-            sub.trial_ends_at = trial_end
-            sub.current_period_start = now
-            sub.current_period_end = trial_end
-            sub.period_peak_active_seats = max(
-                sub.period_peak_active_seats,
-                payment.workspace.users.filter(is_active=True, email_verified=True).count(),
-            )
-            sub.last_charge_status = WorkspaceSeatSubscription.CHARGE_STATUS_NONE
-            sub.last_charge_error = ''
-            sub.save()
-
-            payment.period_start = now
-            payment.period_end = trial_end
-            refund_needed_payment_id = payment.id
+                payment.period_start = now
+                payment.period_end = trial_end
+                refund_needed_payment_id = payment.id
 
         elif payment.kind == SeatBillingPayment.KIND_CARD_AUTH_UPDATE:
             _apply_card_metadata_to_subscription(sub, card_meta)
-            sub.payment_method = WorkspaceSeatSubscription.METHOD_CARD
-            sub.auto_renew = True
+            on_active_momo = (
+                sub.payment_method == WorkspaceSeatSubscription.METHOD_MOBILE_MONEY
+                and sub.status == WorkspaceSeatSubscription.STATUS_ACTIVE
+                and sub.current_period_end is not None
+                and sub.current_period_end > now
+            )
+            if not on_active_momo:
+                sub.payment_method = WorkspaceSeatSubscription.METHOD_CARD
+                sub.auto_renew = True
             sub.save()
             refund_needed_payment_id = payment.id
 
@@ -1096,7 +1198,12 @@ def apply_seat_billing_payment_success(
             _apply_card_metadata_to_subscription(sub, card_meta)
             base_start = (
                 sub.current_period_end
-                if sub.current_period_end and sub.current_period_end > now and sub.status == WorkspaceSeatSubscription.STATUS_ACTIVE
+                if sub.current_period_end
+                and sub.current_period_end > now
+                and sub.status in (
+                    WorkspaceSeatSubscription.STATUS_ACTIVE,
+                    WorkspaceSeatSubscription.STATUS_TRIALING,
+                )
                 else now
             )
             period_end = advance_billing_datetime(base_start, payment.billing_interval)
@@ -1151,32 +1258,36 @@ def apply_seat_billing_payment_success(
             payment.period_start = base_start
             payment.period_end = period_end
 
-        payment.status = SeatBillingPayment.STATUS_SUCCEEDED
-        payment.payment_channel = channel or payment.payment_channel
-        payment.paystack_transaction_id = tx_id
-        payment.paid_at = now
-        payment.failure_reason = ''
-        payment.save()
+        if trial_conflict_error is None:
+            payment.status = SeatBillingPayment.STATUS_SUCCEEDED
+            payment.payment_channel = channel or payment.payment_channel
+            payment.paystack_transaction_id = tx_id
+            payment.paid_at = now
+            payment.failure_reason = ''
+            payment.save()
 
-        record_audit_event(
-            workspace=payment.workspace,
-            object_type='seat_subscription',
-            object_id=sub.id,
-            record_label=payment.workspace.name,
-            action=AuditLog.ACTION_UPDATE,
-            field_name='status',
-            previous_value=prev_status,
-            new_value=sub.status,
-            actor_kind=AuditLog.ACTOR_KIND_PERSON if actor_user is not None else AuditLog.ACTOR_KIND_PROVIDER,
-            actor_user=actor_user,
-            actor_label='' if actor_user is not None else actor_label,
-        )
+            record_audit_event(
+                workspace=payment.workspace,
+                object_type='seat_subscription',
+                object_id=sub.id,
+                record_label=payment.workspace.name,
+                action=AuditLog.ACTION_UPDATE,
+                field_name='status',
+                previous_value=prev_status,
+                new_value=sub.status,
+                actor_kind=AuditLog.ACTOR_KIND_PERSON if actor_user is not None else AuditLog.ACTOR_KIND_PROVIDER,
+                actor_user=actor_user,
+                actor_label='' if actor_user is not None else actor_label,
+            )
 
     if refund_needed_payment_id is not None:
         fresh_payment = SeatBillingPayment.objects.filter(pk=refund_needed_payment_id).first()
         if fresh_payment is not None:
             _attempt_verification_auto_refund(fresh_payment)
             payment = fresh_payment
+
+    if trial_conflict_error is not None:
+        raise trial_conflict_error
 
     return payment, True
 
@@ -1320,14 +1431,27 @@ def handle_seat_billing_paystack_webhook(payload: dict) -> dict:
                 payment.status = SeatBillingPayment.STATUS_FAILED
                 payment.failure_reason = reason
                 payment.save(update_fields=['status', 'failure_reason', 'updated_at'])
-                _mark_subscription_unpaid_for_failure(
-                    payment.subscription,
-                    reason=reason,
-                    reference=payment.reference,
-                    amount_ghs=payment.amount_ghs,
-                    actor_label='Paystack Webhook',
+                now_ts = timezone.now()
+                should_mark_unpaid = (
+                    payment.kind == SeatBillingPayment.KIND_CARD_RENEWAL
+                    or not _has_active_paid_or_trial_coverage(payment.subscription, now_ts)
                 )
-                return {'ok': True, 'marked_unpaid': True, 'reference': payment.reference}
+                # Do not lock out an already-active/trialing workspace on a failed optional card update,
+                # early MoMo prepay, or trial auth attempt.
+                if should_mark_unpaid and payment.kind in (
+                    SeatBillingPayment.KIND_CARD_RENEWAL,
+                    SeatBillingPayment.KIND_CARD_PAYMENT,
+                ):
+                    _mark_subscription_unpaid_for_failure(
+                        payment.subscription,
+                        reason=reason,
+                        reference=payment.reference,
+                        amount_ghs=payment.amount_ghs,
+                        now=now_ts,
+                        actor_label='Paystack Webhook',
+                    )
+                    return {'ok': True, 'marked_unpaid': True, 'reference': payment.reference}
+                return {'ok': True, 'marked_unpaid': False, 'reference': payment.reference}
 
         # Fallback: match native Paystack subscription_code if configured
         sub_code = ''
@@ -1424,226 +1548,275 @@ def process_due_seat_billing(
     if workspace is not None:
         qs = qs.filter(workspace=workspace)
 
-    candidates = list(
+    candidate_ids = list(
         qs.filter(
             status__in=(
+                WorkspaceSeatSubscription.STATUS_PENDING_SETUP,
                 WorkspaceSeatSubscription.STATUS_TRIALING,
                 WorkspaceSeatSubscription.STATUS_ACTIVE,
             )
-        ).order_by('workspace_id')
+        )
+        .order_by('workspace_id')
+        .values_list('id', flat=True)
     )
 
-    for sub in candidates:
-        due_at = (
-            sub.trial_ends_at
-            if sub.status == WorkspaceSeatSubscription.STATUS_TRIALING and sub.trial_ends_at
-            else sub.current_period_end
-        )
-        if due_at is None or due_at > now:
-            continue
+    for sub_id in candidate_ids:
+        with transaction.atomic():
+            sub = (
+                WorkspaceSeatSubscription.objects.select_for_update(skip_locked=True)
+                .select_related('workspace')
+                .filter(pk=sub_id)
+                .first()
+            )
+            if sub is None:
+                continue
 
-        summary['checked'] += 1
+            if sub.status == WorkspaceSeatSubscription.STATUS_PENDING_SETUP:
+                grace_ends_at = _get_setup_grace_ends_at(sub, sub.workspace)
+                if grace_ends_at is None or grace_ends_at > now:
+                    continue
+                summary['checked'] += 1
+                prev_status = sub.status
+                sub.status = WorkspaceSeatSubscription.STATUS_UNPAID
+                sub.save(update_fields=['status', 'updated_at'])
+                record_audit_event(
+                    workspace=sub.workspace,
+                    object_type='seat_subscription',
+                    object_id=sub.id,
+                    record_label=sub.workspace.name,
+                    action=AuditLog.ACTION_UPDATE,
+                    field_name='status',
+                    previous_value=prev_status,
+                    new_value=sub.status,
+                    actor_kind=AuditLog.ACTOR_KIND_PROVIDER,
+                    actor_label='Seat Billing Scheduler',
+                )
+                summary['expired_to_unpaid'] += 1
+                summary['details'].append(
+                    {
+                        'workspace': sub.workspace.slug,
+                        'outcome': 'expired_to_unpaid',
+                        'reason': 'setup_grace_expired',
+                    }
+                )
+                continue
 
-        # Non-auto-renew (mobile money prepay or paused card) expires without charging.
-        if not sub.auto_renew or sub.payment_method != WorkspaceSeatSubscription.METHOD_CARD:
-            prev_status = sub.status
-            sub.status = WorkspaceSeatSubscription.STATUS_UNPAID
-            sub.save(update_fields=['status', 'updated_at'])
-            record_audit_event(
+            if sub.status not in (
+                WorkspaceSeatSubscription.STATUS_TRIALING,
+                WorkspaceSeatSubscription.STATUS_ACTIVE,
+            ):
+                continue
+
+            due_at = (
+                sub.trial_ends_at
+                if sub.status == WorkspaceSeatSubscription.STATUS_TRIALING and sub.trial_ends_at
+                else sub.current_period_end
+            )
+            if due_at is None or due_at > now:
+                continue
+
+            summary['checked'] += 1
+
+            # Non-auto-renew (mobile money prepay or paused card) expires without charging.
+            if not sub.auto_renew or sub.payment_method != WorkspaceSeatSubscription.METHOD_CARD:
+                prev_status = sub.status
+                sub.status = WorkspaceSeatSubscription.STATUS_UNPAID
+                sub.save(update_fields=['status', 'updated_at'])
+                record_audit_event(
+                    workspace=sub.workspace,
+                    object_type='seat_subscription',
+                    object_id=sub.id,
+                    record_label=sub.workspace.name,
+                    action=AuditLog.ACTION_UPDATE,
+                    field_name='status',
+                    previous_value=prev_status,
+                    new_value=sub.status,
+                    actor_kind=AuditLog.ACTOR_KIND_PROVIDER,
+                    actor_label='Seat Billing Scheduler',
+                )
+                summary['expired_to_unpaid'] += 1
+                summary['details'].append(
+                    {
+                        'workspace': sub.workspace.slug,
+                        'outcome': 'expired_to_unpaid',
+                        'reason': 'prepaid_or_auto_renew_disabled',
+                    }
+                )
+                continue
+
+            # Card auto-renew / day-60 charge: attempt once, fail closed on unconfigured gateway/price.
+            if not is_paystack_configured():
+                summary['skipped'] += 1
+                summary['details'].append(
+                    {
+                        'workspace': sub.workspace.slug,
+                        'outcome': 'skipped',
+                        'reason': 'paystack_not_configured',
+                    }
+                )
+                continue
+
+            try:
+                unit_price = _require_configured_price(sub.billing_interval)
+            except CrmDomainError:
+                summary['skipped'] += 1
+                summary['details'].append(
+                    {
+                        'workspace': sub.workspace.slug,
+                        'outcome': 'skipped',
+                        'reason': 'price_not_configured',
+                    }
+                )
+                continue
+
+            current_active = sub.workspace.users.filter(is_active=True, email_verified=True).count()
+            active_seats = get_billable_seat_count(
+                current_active,
+                selected_seat_count=sub.selected_seat_count,
+                peak_active_seats=sub.period_peak_active_seats,
+            )
+            amount_ghs = (unit_price * active_seats).quantize(Decimal('0.01'))
+            owner_email = sub.trial_email or _get_workspace_owner_email(sub.workspace)
+            reference = f'{SEAT_BILLING_REF_PREFIX}{sub.workspace_id}_ren_{secrets.token_hex(8)}'
+
+            payment = SeatBillingPayment.objects.create(
                 workspace=sub.workspace,
-                object_type='seat_subscription',
-                object_id=sub.id,
-                record_label=sub.workspace.name,
-                action=AuditLog.ACTION_UPDATE,
-                field_name='status',
-                previous_value=prev_status,
-                new_value=sub.status,
-                actor_kind=AuditLog.ACTOR_KIND_PROVIDER,
-                actor_label='Seat Billing Scheduler',
-            )
-            summary['expired_to_unpaid'] += 1
-            summary['details'].append(
-                {
-                    'workspace': sub.workspace.slug,
-                    'outcome': 'expired_to_unpaid',
-                    'reason': 'prepaid_or_auto_renew_disabled',
-                }
-            )
-            continue
-
-        # Card auto-renew / day-60 charge: attempt once, fail closed on unconfigured gateway/price.
-        if not is_paystack_configured():
-            summary['skipped'] += 1
-            summary['details'].append(
-                {
-                    'workspace': sub.workspace.slug,
-                    'outcome': 'skipped',
-                    'reason': 'paystack_not_configured',
-                }
-            )
-            continue
-
-        try:
-            unit_price = _require_configured_price(sub.billing_interval)
-        except CrmDomainError:
-            summary['skipped'] += 1
-            summary['details'].append(
-                {
-                    'workspace': sub.workspace.slug,
-                    'outcome': 'skipped',
-                    'reason': 'price_not_configured',
-                }
-            )
-            continue
-
-        current_active = sub.workspace.users.filter(is_active=True, email_verified=True).count()
-        active_seats = get_billable_seat_count(
-            current_active,
-            selected_seat_count=sub.selected_seat_count,
-            peak_active_seats=sub.period_peak_active_seats,
-        )
-        amount_ghs = (unit_price * active_seats).quantize(Decimal('0.01'))
-        owner_email = sub.trial_email or _get_workspace_owner_email(sub.workspace)
-        reference = f'{SEAT_BILLING_REF_PREFIX}{sub.workspace_id}_ren_{secrets.token_hex(8)}'
-
-        payment = SeatBillingPayment.objects.create(
-            workspace=sub.workspace,
-            subscription=sub,
-            reference=reference,
-            kind=SeatBillingPayment.KIND_CARD_RENEWAL,
-            billing_interval=sub.billing_interval,
-            payment_channel='card',
-            seat_count=active_seats,
-            unit_price_ghs=unit_price,
-            amount_ghs=amount_ghs,
-            currency='GHS',
-            status=SeatBillingPayment.STATUS_PENDING,
-        )
-
-        if not sub.paystack_authorization_code:
-            reason = 'No reusable card authorization is on file.'
-            payment.status = SeatBillingPayment.STATUS_FAILED
-            payment.failure_reason = reason
-            payment.save(update_fields=['status', 'failure_reason', 'updated_at'])
-            _mark_subscription_unpaid_for_failure(
-                sub,
-                reason=reason,
+                subscription=sub,
                 reference=reference,
+                kind=SeatBillingPayment.KIND_CARD_RENEWAL,
+                billing_interval=sub.billing_interval,
+                payment_channel='card',
+                seat_count=active_seats,
+                unit_price_ghs=unit_price,
                 amount_ghs=amount_ghs,
-                now=now,
-                actor_label='Seat Billing Scheduler',
-            )
-            summary['failed'] += 1
-            summary['details'].append(
-                {'workspace': sub.workspace.slug, 'outcome': 'failed', 'reason': reason}
-            )
-            continue
-
-        try:
-            charge_data = charge_paystack_authorization(
-                authorization_code=sub.paystack_authorization_code,
-                email=owner_email,
-                amount_pesewas=_to_pesewas(amount_ghs),
-                reference=reference,
                 currency='GHS',
-                metadata={
-                    'purpose': 'seat_card_renewal',
-                    'workspace_id': sub.workspace_id,
-                    'workspace_slug': sub.workspace.slug,
-                    'billing_interval': sub.billing_interval,
-                    'seat_count': active_seats,
-                },
+                status=SeatBillingPayment.STATUS_PENDING,
             )
-        except PaystackError as exc:
-            reason = str(exc)[:255]
-            payment.status = SeatBillingPayment.STATUS_FAILED
-            payment.failure_reason = reason
-            payment.save(update_fields=['status', 'failure_reason', 'updated_at'])
-            _mark_subscription_unpaid_for_failure(
-                sub,
-                reason=reason,
-                reference=reference,
-                amount_ghs=amount_ghs,
-                now=now,
-                actor_label='Seat Billing Scheduler',
-            )
-            summary['failed'] += 1
-            summary['details'].append(
-                {'workspace': sub.workspace.slug, 'outcome': 'failed', 'reason': reason}
-            )
-            continue
 
-        tx_status = str(charge_data.get('status') or '').strip().lower()
-        if tx_status == 'success':
-            period_end = advance_billing_datetime(now, sub.billing_interval)
-            prev_status = sub.status
-            sub.status = WorkspaceSeatSubscription.STATUS_ACTIVE
-            sub.payment_method = WorkspaceSeatSubscription.METHOD_CARD
-            sub.mobile_money_provider = ''
-            sub.auto_renew = True
-            sub.current_period_start = now
-            sub.current_period_end = period_end
-            sub.last_billed_seat_count = active_seats
-            sub.period_peak_active_seats = current_active
-            sub.last_charge_status = WorkspaceSeatSubscription.CHARGE_STATUS_SUCCEEDED
-            sub.last_charge_amount_ghs = amount_ghs
-            sub.last_charge_at = now
-            sub.last_charge_reference = reference
-            sub.last_charge_error = ''
-            sub.save()
+            if not sub.paystack_authorization_code:
+                reason = 'No reusable card authorization is on file.'
+                payment.status = SeatBillingPayment.STATUS_FAILED
+                payment.failure_reason = reason
+                payment.save(update_fields=['status', 'failure_reason', 'updated_at'])
+                _mark_subscription_unpaid_for_failure(
+                    sub,
+                    reason=reason,
+                    reference=reference,
+                    amount_ghs=amount_ghs,
+                    now=now,
+                    actor_label='Seat Billing Scheduler',
+                )
+                summary['failed'] += 1
+                summary['details'].append(
+                    {'workspace': sub.workspace.slug, 'outcome': 'failed', 'reason': reason}
+                )
+                continue
 
-            payment.status = SeatBillingPayment.STATUS_SUCCEEDED
-            payment.paystack_transaction_id = str(charge_data.get('id') or '').strip()[:128]
-            payment.period_start = now
-            payment.period_end = period_end
-            payment.paid_at = now
-            payment.save()
+            try:
+                charge_data = charge_paystack_authorization(
+                    authorization_code=sub.paystack_authorization_code,
+                    email=owner_email,
+                    amount_pesewas=_to_pesewas(amount_ghs),
+                    reference=reference,
+                    currency='GHS',
+                    metadata={
+                        'purpose': 'seat_card_renewal',
+                        'workspace_id': sub.workspace_id,
+                        'workspace_slug': sub.workspace.slug,
+                        'billing_interval': sub.billing_interval,
+                        'seat_count': active_seats,
+                    },
+                )
+            except PaystackError as exc:
+                reason = str(exc)[:255]
+                payment.status = SeatBillingPayment.STATUS_FAILED
+                payment.failure_reason = reason
+                payment.save(update_fields=['status', 'failure_reason', 'updated_at'])
+                _mark_subscription_unpaid_for_failure(
+                    sub,
+                    reason=reason,
+                    reference=reference,
+                    amount_ghs=amount_ghs,
+                    now=now,
+                    actor_label='Seat Billing Scheduler',
+                )
+                summary['failed'] += 1
+                summary['details'].append(
+                    {'workspace': sub.workspace.slug, 'outcome': 'failed', 'reason': reason}
+                )
+                continue
 
-            record_audit_event(
-                workspace=sub.workspace,
-                object_type='seat_subscription',
-                object_id=sub.id,
-                record_label=sub.workspace.name,
-                action=AuditLog.ACTION_UPDATE,
-                field_name='status',
-                previous_value=prev_status,
-                new_value=sub.status,
-                actor_kind=AuditLog.ACTOR_KIND_PROVIDER,
-                actor_label='Seat Billing Scheduler',
-            )
-            summary['charged'] += 1
-            summary['details'].append(
-                {
-                    'workspace': sub.workspace.slug,
-                    'outcome': 'charged',
-                    'amount_ghs': f'{amount_ghs:.2f}',
-                    'seat_count': active_seats,
-                    'reference': reference,
-                }
-            )
-        else:
-            reason = str(
-                charge_data.get('gateway_response')
-                or charge_data.get('message')
-                or f'Card charge {tx_status or "failed"}.'
-            )[:255]
-            payment.status = SeatBillingPayment.STATUS_FAILED
-            payment.failure_reason = reason
-            payment.paystack_transaction_id = str(charge_data.get('id') or '').strip()[:128]
-            payment.save(
-                update_fields=['status', 'failure_reason', 'paystack_transaction_id', 'updated_at']
-            )
-            _mark_subscription_unpaid_for_failure(
-                sub,
-                reason=reason,
-                reference=reference,
-                amount_ghs=amount_ghs,
-                now=now,
-                actor_label='Seat Billing Scheduler',
-            )
-            summary['failed'] += 1
-            summary['details'].append(
-                {'workspace': sub.workspace.slug, 'outcome': 'failed', 'reason': reason}
-            )
+            tx_status = str(charge_data.get('status') or '').strip().lower()
+            if tx_status == 'success':
+                period_end = advance_billing_datetime(now, sub.billing_interval)
+                prev_status = sub.status
+                sub.status = WorkspaceSeatSubscription.STATUS_ACTIVE
+                sub.payment_method = WorkspaceSeatSubscription.METHOD_CARD
+                sub.mobile_money_provider = ''
+                sub.auto_renew = True
+                sub.current_period_start = now
+                sub.current_period_end = period_end
+                sub.last_billed_seat_count = active_seats
+                sub.period_peak_active_seats = current_active
+                sub.last_charge_status = WorkspaceSeatSubscription.CHARGE_STATUS_SUCCEEDED
+                sub.last_charge_amount_ghs = amount_ghs
+                sub.last_charge_at = now
+                sub.last_charge_reference = reference
+                sub.last_charge_error = ''
+                sub.save()
+
+                payment.status = SeatBillingPayment.STATUS_SUCCEEDED
+                payment.paystack_transaction_id = str(charge_data.get('id') or '').strip()[:128]
+                payment.period_start = now
+                payment.period_end = period_end
+                payment.paid_at = now
+                payment.save()
+
+                record_audit_event(
+                    workspace=sub.workspace,
+                    object_type='seat_subscription',
+                    object_id=sub.id,
+                    record_label=sub.workspace.name,
+                    action=AuditLog.ACTION_UPDATE,
+                    field_name='status',
+                    previous_value=prev_status,
+                    new_value=sub.status,
+                    actor_kind=AuditLog.ACTOR_KIND_PROVIDER,
+                    actor_label='Seat Billing Scheduler',
+                )
+                summary['charged'] += 1
+                summary['details'].append(
+                    {
+                        'workspace': sub.workspace.slug,
+                        'outcome': 'charged',
+                        'amount_ghs': f'{amount_ghs:.2f}',
+                        'seat_count': active_seats,
+                        'reference': reference,
+                    }
+                )
+            else:
+                reason = str(
+                    charge_data.get('gateway_response')
+                    or charge_data.get('message')
+                    or f'Card charge {tx_status or "failed"}.'
+                )[:255]
+                payment.status = SeatBillingPayment.STATUS_FAILED
+                payment.failure_reason = reason
+                payment.paystack_transaction_id = str(charge_data.get('id') or '').strip()[:128]
+                payment.save(
+                    update_fields=['status', 'failure_reason', 'paystack_transaction_id', 'updated_at']
+                )
+                _mark_subscription_unpaid_for_failure(
+                    sub,
+                    reason=reason,
+                    reference=reference,
+                    amount_ghs=amount_ghs,
+                    now=now,
+                    actor_label='Seat Billing Scheduler',
+                )
+                summary['failed'] += 1
+                summary['details'].append(
+                    {'workspace': sub.workspace.slug, 'outcome': 'failed', 'reason': reason}
+                )
 
     return summary

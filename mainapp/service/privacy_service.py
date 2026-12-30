@@ -366,7 +366,7 @@ def build_privacy_notice_payload(
                 'name': ' & '.join(mailbox_providers),
                 'purpose': (
                     'Per-user OAuth mailbox sending from CRM records and optional two-way sync '
-                    'for messages matching a workspace Contact.'
+                    'for messages matching a workspace Contact or enabled Lead.'
                 ),
                 'enabled': True,
             }

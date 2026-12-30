@@ -294,3 +294,21 @@ class UnpaidWorkspaceTests(TestCase):
         self.assertEqual(edit_res.status_code, 200)
         self.account.refresh_from_db()
         self.assertEqual(self.account.name, 'Volta Steel Recovered')
+
+    def test_unpaid_workspace_skips_two_way_mailbox_sync(self):
+        from ..models import MailboxConnection
+        from ..service.mailbox_service import sync_mailbox_connection
+
+        conn = MailboxConnection.objects.create(
+            workspace=self.workspace,
+            user=self.owner,
+            provider=MailboxConnection.PROVIDER_GOOGLE,
+            email=self.owner.email,
+            mode=MailboxConnection.MODE_TWO_WAY,
+            status=MailboxConnection.STATUS_CONNECTED,
+            granted_scopes='https://www.googleapis.com/auth/gmail.readonly',
+            encrypted_access_token='dummy',
+        )
+        res = sync_mailbox_connection(conn, force=True)
+        self.assertTrue(res.get('skipped_unpaid'))
+        self.assertEqual(res.get('synced_count'), 0)

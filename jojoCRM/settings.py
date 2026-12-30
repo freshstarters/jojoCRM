@@ -376,6 +376,11 @@ SEAT_TRIAL_CARD_AUTH_AUTO_REFUND = decouple.config(
     default=True,
     cast=bool,
 )
+SEAT_PENDING_SETUP_GRACE_HOURS = decouple.config(
+    'SEAT_PENDING_SETUP_GRACE_HOURS',
+    default='48',
+    cast=lambda v: max(0, int(str(v).strip())) if v is not None and str(v).strip() != '' else 48,
+)
 
 SMS_RATE_PER_SEGMENT_GHS = _clean_env_str(
     decouple.config('SMS_RATE_PER_SEGMENT_GHS', default='')

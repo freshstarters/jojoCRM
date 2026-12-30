@@ -707,6 +707,17 @@ def sync_mailbox_connection(conn: MailboxConnection, *, force: bool = False) -> 
             'mailbox_connection': serialize_mailbox_connection(user),
         }
 
+    from .seat_billing_service import is_workspace_unpaid
+
+    if is_workspace_unpaid(workspace):
+        return {
+            'synced_count': 0,
+            'skipped_count': 0,
+            'throttled': False,
+            'skipped_unpaid': True,
+            'mailbox_connection': serialize_mailbox_connection(user),
+        }
+
     now = timezone.now()
     if (
         not force

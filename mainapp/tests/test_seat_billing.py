@@ -439,3 +439,180 @@ class SeatBillingTests(TestCase):
         # Peak resets to actual active count (4) for the next cycle
         self.assertEqual(sub.period_peak_active_seats, 4)
 
+    def test_failed_optional_checkout_does_not_lock_active_workspace(self):
+        from ..service.seat_billing_service import handle_seat_billing_paystack_webhook
+
+        now = timezone.now()
+        sub = WorkspaceSeatSubscription.objects.create(
+            workspace=self.workspace,
+            status=WorkspaceSeatSubscription.STATUS_ACTIVE,
+            billing_interval=WorkspaceSeatSubscription.INTERVAL_MONTHLY,
+            payment_method=WorkspaceSeatSubscription.METHOD_MOBILE_MONEY,
+            auto_renew=False,
+            current_period_start=now - timedelta(days=2),
+            current_period_end=now + timedelta(days=28),
+        )
+        momo_payment = SeatBillingPayment.objects.create(
+            workspace=self.workspace,
+            subscription=sub,
+            reference='seat_opt_momo_fail',
+            kind=SeatBillingPayment.KIND_MOBILE_MONEY_PREPAY,
+            billing_interval=WorkspaceSeatSubscription.INTERVAL_MONTHLY,
+            payment_channel='mobile_money',
+            seat_count=5,
+            unit_price_ghs=Decimal('40.00'),
+            amount_ghs=Decimal('200.00'),
+            status=SeatBillingPayment.STATUS_PENDING,
+        )
+        res = handle_seat_billing_paystack_webhook(
+            {
+                'event': 'charge.failed',
+                'data': {'reference': momo_payment.reference, 'gateway_response': 'Insufficient funds'},
+            }
+        )
+        self.assertTrue(res['ok'])
+        self.assertFalse(res['marked_unpaid'])
+        sub.refresh_from_db()
+        momo_payment.refresh_from_db()
+        self.assertEqual(sub.status, WorkspaceSeatSubscription.STATUS_ACTIVE)
+        self.assertEqual(momo_payment.status, SeatBillingPayment.STATUS_FAILED)
+
+    def test_early_card_payment_preserves_trial_days_and_momo_card_update_keeps_autorenew_off(self):
+        from ..service.seat_billing_service import apply_seat_billing_payment_success
+
+        now = timezone.now()
+        trial_end = now + timedelta(days=40)
+        sub = WorkspaceSeatSubscription.objects.create(
+            workspace=self.workspace,
+            status=WorkspaceSeatSubscription.STATUS_TRIALING,
+            billing_interval=WorkspaceSeatSubscription.INTERVAL_MONTHLY,
+            payment_method=WorkspaceSeatSubscription.METHOD_CARD,
+            auto_renew=True,
+            trial_started_at=now - timedelta(days=20),
+            trial_ends_at=trial_end,
+            current_period_start=now - timedelta(days=20),
+            current_period_end=trial_end,
+        )
+        card_pay = SeatBillingPayment.objects.create(
+            workspace=self.workspace,
+            subscription=sub,
+            reference='seat_early_card_pay',
+            kind=SeatBillingPayment.KIND_CARD_PAYMENT,
+            billing_interval=WorkspaceSeatSubscription.INTERVAL_MONTHLY,
+            payment_channel='card',
+            seat_count=5,
+            unit_price_ghs=Decimal('40.00'),
+            amount_ghs=Decimal('200.00'),
+            status=SeatBillingPayment.STATUS_PENDING,
+        )
+        apply_seat_billing_payment_success(
+            reference=card_pay.reference,
+            tx_data={
+                'id': 501,
+                'currency': 'GHS',
+                'amount': 20000,
+                'channel': 'card',
+                'authorization': {'authorization_code': 'AUTH_early', 'reusable': True, 'last4': '1111'},
+                'customer': {'customer_code': 'CUS_early'},
+            },
+        )
+        sub.refresh_from_db()
+        self.assertEqual(sub.status, WorkspaceSeatSubscription.STATUS_ACTIVE)
+        self.assertGreater(sub.current_period_end, trial_end + timedelta(days=25))
+
+        # Switch to active MoMo prepay, then update card -> auto_renew must remain False
+        sub.payment_method = WorkspaceSeatSubscription.METHOD_MOBILE_MONEY
+        sub.auto_renew = False
+        sub.current_period_end = now + timedelta(days=20)
+        sub.save()
+        upd = SeatBillingPayment.objects.create(
+            workspace=self.workspace,
+            subscription=sub,
+            reference='seat_momo_card_upd',
+            kind=SeatBillingPayment.KIND_CARD_AUTH_UPDATE,
+            billing_interval=WorkspaceSeatSubscription.INTERVAL_MONTHLY,
+            payment_channel='card',
+            seat_count=5,
+            unit_price_ghs=Decimal('40.00'),
+            amount_ghs=Decimal('1.00'),
+            status=SeatBillingPayment.STATUS_PENDING,
+        )
+        with patch('mainapp.service.seat_billing_service.refund_paystack_transaction', return_value={'status': 'pending', 'id': 1}):
+            apply_seat_billing_payment_success(
+                reference=upd.reference,
+                tx_data={
+                    'id': 502,
+                    'currency': 'GHS',
+                    'amount': 100,
+                    'channel': 'card',
+                    'authorization': {'authorization_code': 'AUTH_newcard', 'reusable': True, 'last4': '2222'},
+                    'customer': {'customer_code': 'CUS_early'},
+                },
+            )
+        sub.refresh_from_db()
+        self.assertEqual(sub.paystack_authorization_code, 'AUTH_newcard')
+        self.assertEqual(sub.payment_method, WorkspaceSeatSubscription.METHOD_MOBILE_MONEY)
+        self.assertFalse(sub.auto_renew)
+
+    def test_selected_seat_count_floor_respects_active_seats(self):
+        self._login(self.owner)
+        # 2 active seats, 5 min -> allowed to set 8
+        r_ok = self.client.patch(
+            f'/api/v1/workspaces/{self.workspace.slug}/billing/',
+            data=json.dumps({'selected_seat_count': 8}),
+            content_type='application/json',
+        )
+        self.assertEqual(r_ok.status_code, 200)
+        self.assertEqual(r_ok.json()['seats']['selected_seat_count'], 8)
+        self.assertEqual(r_ok.json()['seats']['billable_seat_count'], 8)
+
+        # Add 4 more verified users -> 6 active seats; setting 5 must fail (below active 6)
+        for idx in range(4):
+            User.objects.create_user(
+                email=f'floor{idx}@korabilling.example',
+                workspace=self.workspace,
+                role=self.staff_role,
+                password='StrongPassword123!',
+                email_verified=True,
+            )
+        r_bad = self.client.patch(
+            f'/api/v1/workspaces/{self.workspace.slug}/billing/',
+            data=json.dumps({'selected_seat_count': 5}),
+            content_type='application/json',
+        )
+        self.assertEqual(r_bad.status_code, 400)
+        r_min = self.client.patch(
+            f'/api/v1/workspaces/{self.workspace.slug}/billing/',
+            data=json.dumps({'selected_seat_count': 6}),
+            content_type='application/json',
+        )
+        self.assertEqual(r_min.status_code, 200)
+        self.assertEqual(r_min.json()['seats']['selected_seat_count'], 6)
+
+    @override_settings(SEAT_PENDING_SETUP_GRACE_HOURS=48)
+    def test_pending_setup_grace_expiry_marks_setup_grace_expired(self):
+        from ..service.seat_billing_service import is_workspace_unpaid, serialize_seat_billing_summary
+
+        sub = WorkspaceSeatSubscription.objects.create(
+            workspace=self.workspace,
+            status=WorkspaceSeatSubscription.STATUS_PENDING_SETUP,
+        )
+        # Within 48h -> still writable
+        self.assertFalse(is_workspace_unpaid(self.workspace))
+        # Past 48h -> locks to unpaid with setup_grace_expired reason
+        WorkspaceSeatSubscription.objects.filter(pk=sub.pk).update(
+            created_at=timezone.now() - timedelta(hours=49)
+        )
+        self.assertTrue(is_workspace_unpaid(self.workspace))
+        summary = serialize_seat_billing_summary(self.workspace, is_owner=True)
+        self.assertEqual(summary['status'], WorkspaceSeatSubscription.STATUS_UNPAID)
+        self.assertEqual(summary['unpaid_reason'], 'setup_grace_expired')
+        self.assertTrue(
+            AuditLog.objects.filter(
+                workspace=self.workspace,
+                object_type='seat_subscription',
+                previous_value='pending_setup',
+                new_value='unpaid',
+            ).exists()
+        )
+
