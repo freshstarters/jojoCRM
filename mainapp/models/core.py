@@ -614,3 +614,39 @@ class MailboxConnection(models.Model):
 
     def __str__(self):
         return f"{self.user_id}:{self.provider}:{self.email} ({self.status})"
+
+
+class UserSession(models.Model):
+    """Tracked active browser/device session belonging to a signed-in user (S8.4)."""
+
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='tracked_sessions',
+    )
+    workspace = models.ForeignKey(
+        Workspace,
+        on_delete=models.CASCADE,
+        related_name='tracked_user_sessions',
+    )
+    session_key = models.CharField(max_length=64, unique=True, db_index=True)
+    session_version = models.PositiveIntegerField(default=1)
+    user_agent = models.CharField(max_length=512, blank=True, default='')
+    device_label = models.CharField(max_length=120, blank=True, default='Browser session')
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_seen_at = models.DateTimeField(default=timezone.now, db_index=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-last_seen_at', '-id']
+        indexes = [
+            models.Index(
+                fields=['user', 'revoked_at', '-last_seen_at'],
+                name='user_sess_usr_rev_seen_idx',
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.user_id}:{self.device_label} ({'revoked' if self.revoked_at else 'active'})"

@@ -5,6 +5,9 @@ from .views.account_views import (
     account_password_change_view,
     account_password_set_view,
     account_profile_view,
+    account_session_revoke_view,
+    account_sessions_sign_out_others_view,
+    account_sessions_view,
     auth_methods_view,
     workspace_member_avatar_view,
 )
@@ -128,6 +131,7 @@ from .views.seat_billing_views import (
     public_seat_pricing_view,
     workspace_seat_billing_card_payment_view,
     workspace_seat_billing_mobile_money_view,
+    workspace_seat_billing_payment_receipt_view,
     workspace_seat_billing_trial_view,
     workspace_seat_billing_verify_view,
     workspace_seat_billing_view,
@@ -273,6 +277,17 @@ urlpatterns = [
     path('auth/methods/', auth_methods_view, name='auth_methods'),
     path('account/profile/', account_profile_view, name='account_profile'),
     path('account/avatar/', account_avatar_view, name='account_avatar'),
+    path('account/sessions/', account_sessions_view, name='account_sessions'),
+    path(
+        'account/sessions/sign-out-others/',
+        account_sessions_sign_out_others_view,
+        name='account_sessions_sign_out_others',
+    ),
+    path(
+        'account/sessions/<int:session_id>/',
+        account_session_revoke_view,
+        name='account_session_revoke',
+    ),
     path(
         'account/password/change/',
         account_password_change_view,
@@ -921,6 +936,11 @@ urlpatterns = [
         'workspaces/<slug:slug>/billing/verify/',
         workspace_seat_billing_verify_view,
         name='workspace_seat_billing_verify',
+    ),
+    path(
+        'workspaces/<slug:slug>/billing/payments/<int:payment_id>/receipt/',
+        workspace_seat_billing_payment_receipt_view,
+        name='workspace_seat_billing_payment_receipt',
     ),
     path('webhooks/paystack/', paystack_webhook_view, name='paystack_webhook'),
     path('webhooks/arkesel/sms/', arkesel_sms_webhook_view, name='arkesel_sms_webhook'),

@@ -17,7 +17,12 @@ from ..models import AuditLog, EmailActionToken, ExternalIdentity, User
 from ..serializers import serialize_passkey
 from ..service.audit_service import record_audit_event
 from ..service.mailbox_service import serialize_mailbox_connection
-from ..service.session_service import invalidate_user_sessions, sync_session_version
+from ..service.session_service import (
+    invalidate_user_sessions,
+    list_user_active_sessions,
+    revoke_single_user_session,
+    sync_session_version,
+)
 from ..service.theme_service import (
     delete_user_avatar,
     get_user_avatar_payload,
@@ -350,3 +355,86 @@ def account_password_set_view(request):
         },
         status=200,
     )
+
+
+@require_GET
+def account_sessions_view(request):
+    """List the signed-in verified user's own active browser/device sessions (S8.4)."""
+    user, error_response = require_verified_user(request)
+    if error_response is not None:
+        return error_response
+    return JsonResponse(list_user_active_sessions(request, user), status=200)
+
+
+@require_http_methods(['POST'])
+def account_sessions_sign_out_others_view(request):
+    """Sign out all other devices for the signed-in user while keeping this session active."""
+    user, error_response = require_verified_user(request)
+    if error_response is not None:
+        return error_response
+
+    current_key = getattr(request.session, 'session_key', None)
+    with transaction.atomic():
+        locked_user = (
+            User.objects.select_for_update(of=('self',))
+            .select_related('workspace')
+            .get(pk=user.pk)
+        )
+        revoked_count = invalidate_user_sessions(
+            locked_user,
+            exclude_session_key=current_key,
+        )
+        record_audit_event(
+            workspace=locked_user.workspace,
+            object_type='user',
+            object_id=locked_user.id,
+            record_label=locked_user.email,
+            action=AuditLog.ACTION_UPDATE,
+            field_name='active_sessions',
+            previous_value='Multiple sessions',
+            new_value=f'Signed out {revoked_count} other device(s)',
+            actor_kind=AuditLog.ACTOR_KIND_PERSON,
+            actor_user=locked_user,
+        )
+
+    user.session_version = locked_user.session_version
+    sync_session_version(request, user)
+    payload = list_user_active_sessions(request, user)
+    payload['revoked_count'] = revoked_count
+    payload['message'] = (
+        f'Signed out {revoked_count} other device(s).'
+        if revoked_count
+        else 'No other active devices were signed in.'
+    )
+    return JsonResponse(payload, status=200)
+
+
+@require_http_methods(['DELETE'])
+def account_session_revoke_view(request, session_id: int):
+    """Revoke one specific non-current session owned by the signed-in user."""
+    user, error_response = require_verified_user(request)
+    if error_response is not None:
+        return error_response
+
+    try:
+        with transaction.atomic():
+            result = revoke_single_user_session(request, user, session_id)
+            record_audit_event(
+                workspace=user.workspace,
+                object_type='user',
+                object_id=user.id,
+                record_label=user.email,
+                action=AuditLog.ACTION_UPDATE,
+                field_name='active_sessions',
+                previous_value=result['device_label'],
+                new_value='Signed out',
+                actor_kind=AuditLog.ACTOR_KIND_PERSON,
+                actor_user=user,
+            )
+    except CrmDomainError as exc:
+        return JsonResponse({'error': exc.message}, status=exc.status_code)
+
+    payload = list_user_active_sessions(request, user)
+    payload['revoked'] = result
+    payload['message'] = f'Signed out {result["device_label"]}.'
+    return JsonResponse(payload, status=200)

@@ -130,6 +130,7 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = 'static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
@@ -549,7 +550,101 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'mainapp.tasks.run_scheduled_automations_task',
         'schedule': 900.0,  # Every 15 minutes; daily deduplication prevents duplicate runs
     },
+    'process-due-seat-billing': {
+        'task': 'mainapp.tasks.process_due_seat_billing_task',
+        'schedule': 86400.0,  # Daily check for day-60 trial charges, renewals, prepay expiry, and warnings
+    },
 }
+
+
+# Production transport, cookie, and header hardening (env-overridable; secure defaults when DEBUG=False)
+_SECURE_PROD_DEFAULTS = (not DEBUG) and (not RUNNING_TESTS)
+
+SECURE_PROXY_SSL = decouple.config('SECURE_PROXY_SSL', default=_SECURE_PROD_DEFAULTS, cast=bool)
+if SECURE_PROXY_SSL:
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+SECURE_SSL_REDIRECT = decouple.config(
+    'SECURE_SSL_REDIRECT',
+    default=_SECURE_PROD_DEFAULTS,
+    cast=bool,
+)
+SESSION_COOKIE_SECURE = decouple.config(
+    'SESSION_COOKIE_SECURE',
+    default=_SECURE_PROD_DEFAULTS,
+    cast=bool,
+)
+CSRF_COOKIE_SECURE = decouple.config(
+    'CSRF_COOKIE_SECURE',
+    default=_SECURE_PROD_DEFAULTS,
+    cast=bool,
+)
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = 'Lax'
+CSRF_COOKIE_SAMESITE = 'Lax'
+
+SECURE_HSTS_SECONDS = decouple.config(
+    'SECURE_HSTS_SECONDS',
+    default='31536000' if _SECURE_PROD_DEFAULTS else '0',
+    cast=lambda v: max(0, int(str(v).strip())) if v and str(v).strip() else 0,
+)
+SECURE_HSTS_INCLUDE_SUBDOMAINS = decouple.config(
+    'SECURE_HSTS_INCLUDE_SUBDOMAINS',
+    default=bool(SECURE_HSTS_SECONDS > 0),
+    cast=bool,
+)
+SECURE_HSTS_PRELOAD = decouple.config(
+    'SECURE_HSTS_PRELOAD',
+    default=bool(SECURE_HSTS_SECONDS > 0),
+    cast=bool,
+)
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = 'same-origin'
+X_FRAME_OPTIONS = 'DENY'
+
+
+def validate_production_settings(
+    *,
+    debug: bool,
+    running_tests: bool = False,
+    secret_key: str = '',
+    allowed_hosts: list[str] | tuple[str, ...] = (),
+    bypass_geo_check: bool = False,
+) -> list[str]:
+    """Validate mandatory production security invariants, raising ImproperlyConfigured on violations."""
+    if debug or running_tests:
+        return []
+
+    errors: list[str] = []
+    clean_secret = str(secret_key or '').strip()
+    if not clean_secret or clean_secret.startswith('django-insecure-') or len(clean_secret) < 32:
+        errors.append(
+            'SECRET_KEY must be set to a non-insecure value of at least 32 characters when DEBUG=False.'
+        )
+
+    cleaned_hosts = [str(host or '').strip() for host in (allowed_hosts or ()) if str(host or '').strip()]
+    if not cleaned_hosts or '*' in cleaned_hosts:
+        errors.append(
+            'ALLOWED_HOSTS must contain explicit hostnames (no wildcard "*") when DEBUG=False.'
+        )
+
+    if bypass_geo_check:
+        errors.append(
+            'BYPASS_GEO_CHECK must be False when DEBUG=False.'
+        )
+
+    if errors:
+        raise ImproperlyConfigured(' '.join(errors))
+    return []
+
+
+validate_production_settings(
+    debug=DEBUG,
+    running_tests=RUNNING_TESTS,
+    secret_key=SECRET_KEY,
+    allowed_hosts=ALLOWED_HOSTS,
+    bypass_geo_check=BYPASS_GEO_CHECK,
+)
 
 
 

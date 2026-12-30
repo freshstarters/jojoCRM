@@ -5,7 +5,7 @@ from django.http import JsonResponse
 
 from .service.role_service import compute_user_permissions_version
 from .service.seat_billing_service import is_workspace_unpaid, workspace_unpaid_payload
-from .service.session_service import SESSION_VERSION_KEY
+from .service.session_service import SESSION_VERSION_KEY, touch_user_session
 
 SAFE_METHODS = frozenset({'GET', 'HEAD', 'OPTIONS'})
 
@@ -46,6 +46,11 @@ class ActiveSessionEnforcementMiddleware:
             user_ver = getattr(user, 'session_version', 1)
             if not getattr(user, 'is_active', False) or expected_ver != user_ver:
                 logout(request)
+            else:
+                try:
+                    touch_user_session(request, user)
+                except Exception:
+                    pass
 
         response = self.get_response(request)
 
