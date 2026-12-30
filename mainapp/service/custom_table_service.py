@@ -22,9 +22,14 @@ from .audit_service import record_audit_event
 from .cache_service import (
     DOMAIN_CATALOG,
     DOMAIN_LOOKUP_RECORDS,
+    DOMAIN_MEMBERS,
     DOMAIN_RECORDS,
     DOMAIN_ROLES,
+    build_caller_cache_scope,
+    compute_etag,
+    get_or_set_workspace_cache_bundle,
     invalidate_workspace_cache,
+    serialize_json_bytes,
 )
 from .file_service import get_record_files_list
 from .role_service import (
@@ -1257,6 +1262,78 @@ def list_custom_records(
             'has_previous': current_page > 1,
         },
     }
+
+
+def get_cached_custom_records_list_bundle(
+    workspace,
+    user,
+    table_key: str,
+    *,
+    query_params=None,
+    page: int = 1,
+    page_size: int = DEFAULT_PAGE_SIZE,
+    timeout: int = 120,
+) -> dict:
+    """Cache paginated/filtered/sorted custom table list responses (120s TTL), bypassing Redis for ?q= searches."""
+    import hashlib
+    import json
+
+    table = _get_table_or_404(workspace, table_key)
+    _ensure_record_right(user, workspace, table, 'read')
+    params = query_params or {}
+    raw_q = str(params.get('q') or '').strip()
+    caller_scope = build_caller_cache_scope(user, workspace)
+
+    if raw_q:
+        payload = list_custom_records(
+            workspace,
+            user,
+            table_key,
+            query_params=params,
+            page=page,
+            page_size=page_size,
+        )
+        body_bytes = serialize_json_bytes(payload)
+        return {
+            'payload': payload,
+            'body_text': body_bytes.decode('utf-8'),
+            'etag': compute_etag(
+                body_bytes,
+                scope=f'ws:{workspace.id}:list:{table.object_key}:{caller_scope}:search',
+            ),
+            'cache_hit': None,
+        }
+
+    items = []
+    if hasattr(params, 'lists'):
+        for key, vals in sorted(params.lists()):
+            if key in ('page', 'page_size'):
+                continue
+            items.append((key, [str(v) for v in vals]))
+    elif isinstance(params, dict):
+        for key, val in sorted(params.items()):
+            if key in ('page', 'page_size'):
+                continue
+            items.append((key, [str(val)]))
+    sig = hashlib.sha256(
+        json.dumps({'page': page, 'page_size': page_size, 'params': items}, separators=(',', ':')).encode('utf-8')
+    ).hexdigest()[:20]
+    suffix = f'list:{table.object_key}:{caller_scope}:{sig}'
+    return get_or_set_workspace_cache_bundle(
+        workspace.id,
+        domains=(DOMAIN_CATALOG, DOMAIN_RECORDS, DOMAIN_ROLES, DOMAIN_MEMBERS),
+        key_suffix=suffix,
+        scope=suffix,
+        timeout=timeout,
+        loader=lambda: list_custom_records(
+            workspace,
+            user,
+            table_key,
+            query_params=params,
+            page=page,
+            page_size=page_size,
+        ),
+    )
 
 
 def get_incoming_custom_record_links(

@@ -574,6 +574,17 @@ def acknowledge_reminder(user, workspace, payload: dict) -> dict:
 
 
 def get_notification_center_payload(user, workspace, *, as_of=None) -> dict:
+    effective_now = as_of or timezone.now()
+    # Lazily emit deduplicated 7d/3d billing expiry notifications for workspace Owners.
+    try:
+        from .role_service import is_workspace_owner
+        from .seat_billing_service import ensure_seat_billing_expiry_notifications
+
+        if is_workspace_owner(user, workspace):
+            ensure_seat_billing_expiry_notifications(workspace, now=effective_now)
+    except Exception:
+        pass
+
     pref = get_or_create_notification_preferences(user, workspace)
     notifications_qs = InAppNotification.objects.filter(
         workspace=workspace,
@@ -586,7 +597,6 @@ def get_notification_center_payload(user, workspace, *, as_of=None) -> dict:
         for item in notifications_qs[:MAX_IN_APP_NOTIFICATIONS]
     ]
     mailbox_alerts = _compute_mailbox_alerts(user)
-    effective_now = as_of or timezone.now()
     reminders = _filter_acknowledged_reminders(
         user,
         workspace,

@@ -171,6 +171,8 @@ class WorkspaceSeatSubscription(models.Model):
     last_charge_at = models.DateTimeField(null=True, blank=True)
     last_charge_reference = models.CharField(max_length=96, blank=True, default='')
     last_charge_error = models.CharField(max_length=255, blank=True, default='')
+    # Deduplicates proactive 7-day / 3-day Owner billing warning notifications (e.g., "<iso>:7d")
+    last_warning_milestone = models.CharField(max_length=64, blank=True, default='')
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

@@ -527,6 +527,11 @@ def _attempt_verification_auto_refund(payment: SeatBillingPayment) -> None:
 
 
 def serialize_seat_billing_payment(payment: SeatBillingPayment) -> dict:
+    is_verification = payment.kind in (
+        SeatBillingPayment.KIND_TRIAL_AUTH,
+        SeatBillingPayment.KIND_CARD_AUTH_UPDATE,
+    )
+    receipt_available = payment.status == SeatBillingPayment.STATUS_SUCCEEDED
     return {
         'id': payment.id,
         'reference': payment.reference,
@@ -544,6 +549,8 @@ def serialize_seat_billing_payment(payment: SeatBillingPayment) -> dict:
         'refund_status': payment.refund_status,
         'refund_error': payment.refund_error,
         'failure_reason': payment.failure_reason,
+        'is_verification_charge': is_verification,
+        'receipt_available': receipt_available,
         'period_start': payment.period_start.isoformat() if payment.period_start else None,
         'period_end': payment.period_end.isoformat() if payment.period_end else None,
         'initiated_by_email': (
@@ -552,6 +559,176 @@ def serialize_seat_billing_payment(payment: SeatBillingPayment) -> dict:
         'paid_at': payment.paid_at.isoformat() if payment.paid_at else None,
         'created_at': payment.created_at.isoformat() if payment.created_at else None,
     }
+
+
+def compute_seat_billing_expiry_warning(
+    sub: WorkspaceSeatSubscription | None,
+    workspace: Workspace | None,
+    *,
+    now: datetime | None = None,
+) -> dict | None:
+    """Return proactive Owner warning metadata at 7 days and 3 days before charge/expiry.
+
+    Applies to:
+    - trialing (ahead of day-60 card charge)
+    - active non-auto-renewing (mobile-money prepay OR paused-card auto_renew=False)
+    """
+    if sub is None or workspace is None:
+        return None
+    current_time = now or timezone.now()
+
+    kind = ''
+    due_at: datetime | None = None
+    if sub.status == WorkspaceSeatSubscription.STATUS_TRIALING and sub.trial_ends_at:
+        kind = 'trial_ending'
+        due_at = sub.trial_ends_at
+    elif (
+        sub.status == WorkspaceSeatSubscription.STATUS_ACTIVE
+        and (sub.payment_method == WorkspaceSeatSubscription.METHOD_MOBILE_MONEY or not sub.auto_renew)
+        and sub.current_period_end
+    ):
+        kind = (
+            'prepaid_expiring'
+            if sub.payment_method == WorkspaceSeatSubscription.METHOD_MOBILE_MONEY
+            else 'card_paused_expiring'
+        )
+        due_at = sub.current_period_end
+
+    if due_at is None or due_at <= current_time:
+        return None
+
+    remaining_seconds = (due_at - current_time).total_seconds()
+    days_remaining = int(-(-remaining_seconds // 86400))  # ceil to whole days
+    if days_remaining > 7:
+        return None
+
+    milestone = '3d' if days_remaining <= 3 else '7d'
+    severity = 'danger' if milestone == '3d' else 'warn'
+    dismissible = milestone == '7d'
+
+    pricing = get_seat_pricing_config()
+    unit_price_str = (
+        pricing['yearly_price_ghs']
+        if sub.billing_interval == WorkspaceSeatSubscription.INTERVAL_YEARLY
+        else pricing['monthly_price_ghs']
+    )
+    active_seats = count_active_seats(workspace)
+    billable_seats = get_billable_seat_count(
+        active_seats,
+        selected_seat_count=sub.selected_seat_count,
+        peak_active_seats=max(sub.period_peak_active_seats, active_seats),
+    )
+    estimated_amount_ghs = None
+    if unit_price_str is not None:
+        estimated_amount_ghs = f'{(Decimal(unit_price_str) * billable_seats).quantize(Decimal("0.01")):.2f}'
+
+    due_date_label = due_at.strftime('%Y-%m-%d')
+    day_word = 'day' if days_remaining == 1 else 'days'
+    if kind == 'trial_ending':
+        title = f'60-day trial ends in {days_remaining} {day_word}'
+        amount_clause = f' of GHS {estimated_amount_ghs}' if estimated_amount_ghs else ''
+        message = (
+            f'Your first seat billing charge{amount_clause} ({billable_seats} billable seat(s)) '
+            f'is scheduled for {due_date_label}. Review your card or seat count in Settings > Billing.'
+        )
+    elif kind == 'prepaid_expiring':
+        provider_label = MOMO_PROVIDER_LABELS.get(sub.mobile_money_provider, 'Mobile Money')
+        title = f'{provider_label} prepay expires in {days_remaining} {day_word}'
+        message = (
+            f'Prepaid access ends on {due_date_label} and does not auto-renew. '
+            'Renew via Mobile Money or card in Settings > Billing to avoid read-only lock.'
+        )
+    else:
+        title = f'Subscription expires in {days_remaining} {day_word}'
+        message = (
+            f'Card auto-renewal is paused and access ends on {due_date_label}. '
+            'Re-enable auto-renewal or complete payment in Settings > Billing to avoid read-only lock.'
+        )
+
+    return {
+        'kind': kind,
+        'milestone': milestone,
+        'milestone_key': f'{due_at.isoformat()}:{milestone}',
+        'severity': severity,
+        'dismissible': dismissible,
+        'days_remaining': days_remaining,
+        'due_at': due_at.isoformat(),
+        'billable_seat_count': billable_seats,
+        'estimated_amount_ghs': estimated_amount_ghs,
+        'title': title,
+        'message': message,
+    }
+
+
+def ensure_seat_billing_expiry_notifications(
+    workspace: Workspace | None,
+    *,
+    now: datetime | None = None,
+) -> dict | None:
+    """Create deduplicated InAppNotification rows for workspace Owners at 7d and 3d milestones."""
+    if workspace is None or not getattr(workspace, 'id', None):
+        return None
+    sub = WorkspaceSeatSubscription.objects.filter(workspace=workspace).first()
+    if sub is None:
+        return None
+    warning = compute_seat_billing_expiry_warning(sub, workspace, now=now)
+    if warning is None:
+        return None
+
+    milestone_key = warning['milestone_key'][:64]
+    if sub.last_warning_milestone == milestone_key:
+        return warning
+
+    from ..models import InAppNotification
+
+    with transaction.atomic():
+        locked = WorkspaceSeatSubscription.objects.select_for_update().filter(pk=sub.pk).first()
+        if locked is None or locked.last_warning_milestone == milestone_key:
+            return warning
+        owners = list(
+            User.objects.filter(
+                workspace=workspace,
+                is_active=True,
+                email_verified=True,
+                role__is_owner=True,
+            )
+        )
+        for owner in owners:
+            InAppNotification.objects.create(
+                workspace=workspace,
+                recipient=owner,
+                category=InAppNotification.CATEGORY_BILLING,
+                title=warning['title'][:180],
+                message=warning['message'],
+                target_object_type='seat_billing',
+                target_object_id=locked.id,
+                target_label='Billing',
+            )
+        locked.last_warning_milestone = milestone_key
+        locked.save(update_fields=['last_warning_milestone', 'updated_at'])
+    return warning
+
+
+def get_succeeded_seat_billing_payment_for_receipt(
+    workspace: Workspace,
+    user,
+    payment_id: int,
+) -> SeatBillingPayment:
+    """Validate Owner access and return a succeeded seat billing payment for receipt PDF export."""
+    _require_billing_owner(user, workspace)
+    payment = (
+        SeatBillingPayment.objects.select_related('subscription', 'initiated_by')
+        .filter(id=payment_id, workspace=workspace)
+        .first()
+    )
+    if payment is None:
+        raise CrmDomainError('Billing payment not found.', status_code=404)
+    if payment.status != SeatBillingPayment.STATUS_SUCCEEDED:
+        raise CrmDomainError(
+            'Payment receipts are only available for succeeded payments.',
+            status_code=400,
+        )
+    return payment
 
 
 def serialize_seat_billing_summary(workspace: Workspace, *, is_owner: bool = False) -> dict:
@@ -566,6 +743,11 @@ def serialize_seat_billing_summary(workspace: Workspace, *, is_owner: bool = Fal
         else sub.current_period_end
     )
     grace_ends_at = _get_setup_grace_ends_at(sub, workspace)
+    expiry_warning = (
+        compute_seat_billing_expiry_warning(sub, workspace)
+        if is_owner and not is_unpaid
+        else None
+    )
     return {
         'status': sub.status,
         'is_unpaid': is_unpaid,
@@ -587,6 +769,7 @@ def serialize_seat_billing_summary(workspace: Workspace, *, is_owner: bool = Fal
         'next_charge_at': next_charge_at.isoformat() if next_charge_at else None,
         'last_charge_status': sub.last_charge_status,
         'has_saved_card': bool(sub.paystack_authorization_code),
+        'expiry_warning': expiry_warning,
     }
 
 
@@ -724,8 +907,15 @@ def get_seat_billing_overview(workspace: Workspace, user) -> dict:
         .order_by('-created_at', '-id')[:25]
     ]
 
+    expiry_warning = (
+        ensure_seat_billing_expiry_notifications(workspace)
+        if not is_unpaid
+        else None
+    )
+
     return {
         'subscription': base_subscription,
+        'expiry_warning': expiry_warning,
         'seats': {
             'active_seat_count': active_seats,
             'pending_invite_count': pending_invites,
@@ -1613,6 +1803,8 @@ def process_due_seat_billing(
                 else sub.current_period_end
             )
             if due_at is None or due_at > now:
+                # Proactively record 7-day / 3-day Owner billing warning notifications.
+                ensure_seat_billing_expiry_notifications(sub.workspace, now=now)
                 continue
 
             summary['checked'] += 1

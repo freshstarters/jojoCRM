@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from ..helpers.crm_errors import CrmDomainError
 from ..helpers.request_helpers import parse_json_object, require_workspace_member
+from ..service.seat_billing_pdf_service import render_seat_billing_receipt_pdf
 from ..service.seat_billing_service import (
     get_seat_billing_overview,
     get_seat_pricing_config,
+    get_succeeded_seat_billing_payment_for_receipt,
     initiate_card_seat_payment,
     initiate_mobile_money_prepay,
     initiate_trial_card_authorization,
@@ -116,3 +118,25 @@ def workspace_seat_billing_verify_view(request, slug: str):
         )
     except CrmDomainError as exc:
         return JsonResponse({'error': exc.message}, status=exc.status_code)
+
+
+@require_GET
+def workspace_seat_billing_payment_receipt_view(request, slug: str, payment_id: int):
+    """Download a printable GHS PDF receipt for a succeeded seat billing payment (Owner-only)."""
+    user, workspace, error_response = require_workspace_member(request, slug)
+    if error_response is not None:
+        return error_response
+
+    try:
+        payment = get_succeeded_seat_billing_payment_for_receipt(workspace, user, payment_id)
+        pdf_bytes = render_seat_billing_receipt_pdf(payment, workspace)
+    except CrmDomainError as exc:
+        return JsonResponse({'error': exc.message}, status=exc.status_code)
+
+    safe_ref = ''.join(ch for ch in payment.reference if ch.isalnum() or ch in ('-', '_'))[:64] or str(payment.id)
+    disposition = 'inline' if request.GET.get('disposition') == 'inline' else 'attachment'
+    response = HttpResponse(pdf_bytes, content_type='application/pdf', status=200)
+    response['Content-Disposition'] = f'{disposition}; filename="jojocrm-receipt-{safe_ref}.pdf"'
+    response['Cache-Control'] = 'private, no-store'
+    response['X-Content-Type-Options'] = 'nosniff'
+    return response

@@ -8013,6 +8013,87 @@ def get_cached_dashboard_summary_bundle(
     )
 
 
+def _normalize_list_query_signature(query_params, *, page: int, page_size: int) -> str:
+    import hashlib
+    import json
+
+    items = []
+    if hasattr(query_params, 'lists'):
+        for key, vals in sorted(query_params.lists()):
+            if key in ('page', 'page_size'):
+                continue
+            items.append((key, [str(v) for v in vals]))
+    elif isinstance(query_params, dict):
+        for key, val in sorted(query_params.items()):
+            if key in ('page', 'page_size'):
+                continue
+            items.append((key, [str(val)]))
+    canonical = json.dumps(
+        {'page': page, 'page_size': page_size, 'params': items},
+        separators=(',', ':'),
+    )
+    return hashlib.sha256(canonical.encode('utf-8')).hexdigest()[:20]
+
+
+def get_cached_crm_records_list_bundle(
+    workspace,
+    user,
+    object_key: str,
+    *,
+    query_params,
+    page: int = 1,
+    page_size: int = DEFAULT_PAGE_SIZE,
+    timeout: int = 120,
+) -> dict:
+    """Cache paginated/filtered/sorted list_crm_records responses (120s TTL).
+
+    Free-text search queries (?q=...) intentionally bypass Redis to prevent
+    unbounded key cardinality while still enforcing permissions and returning
+    consistent ETag/Vary headers from the view.
+    """
+    # Always verify read access up front so unauthorized callers never hit cache.
+    ensure_object_permission(user, workspace, object_key, 'read')
+    raw_q = str((query_params or {}).get('q') or '').strip()
+    if raw_q:
+        from .cache_service import compute_etag, serialize_json_bytes
+
+        payload = list_crm_records(
+            workspace,
+            user,
+            object_key,
+            query_params=query_params,
+            page=page,
+            page_size=page_size,
+        )
+        body_bytes = serialize_json_bytes(payload)
+        caller_scope = build_caller_cache_scope(user, workspace)
+        return {
+            'payload': payload,
+            'body_text': body_bytes.decode('utf-8'),
+            'etag': compute_etag(body_bytes, scope=f'ws:{workspace.id}:list:{object_key}:{caller_scope}:search'),
+            'cache_hit': None,
+        }
+
+    caller_scope = build_caller_cache_scope(user, workspace)
+    sig = _normalize_list_query_signature(query_params, page=page, page_size=page_size)
+    suffix = f'list:{object_key}:{caller_scope}:{sig}'
+    return get_or_set_workspace_cache_bundle(
+        workspace.id,
+        domains=(DOMAIN_CATALOG, DOMAIN_RECORDS, DOMAIN_ROLES, DOMAIN_MEMBERS),
+        key_suffix=suffix,
+        scope=suffix,
+        timeout=timeout,
+        loader=lambda: list_crm_records(
+            workspace,
+            user,
+            object_key,
+            query_params=query_params,
+            page=page,
+            page_size=page_size,
+        ),
+    )
+
+
 def get_workspace_dashboard_summary(
     workspace,
     user,

@@ -183,9 +183,11 @@ class InAppNotification(models.Model):
 
     CATEGORY_AUTOMATION = 'automation'
     CATEGORY_SYSTEM = 'system'
+    CATEGORY_BILLING = 'billing'
     CATEGORY_CHOICES = [
         (CATEGORY_AUTOMATION, 'Automation'),
         (CATEGORY_SYSTEM, 'System'),
+        (CATEGORY_BILLING, 'Billing'),
     ]
 
     workspace = models.ForeignKey(

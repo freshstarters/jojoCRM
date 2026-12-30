@@ -25,6 +25,7 @@ from ..service.crm_service import (
     delete_crm_record,
     ensure_object_permission,
     get_cached_crm_options_bundle,
+    get_cached_crm_records_list_bundle,
     get_cached_dashboard_summary_bundle,
     get_crm_record_detail,
     get_deals_board,
@@ -36,6 +37,7 @@ from ..service.file_service import upload_record_file_bytes
 from ..service.custom_table_service import (
     create_custom_record,
     delete_custom_record,
+    get_cached_custom_records_list_bundle,
     get_custom_record_detail,
     get_custom_table_by_key,
     list_custom_records,
@@ -179,7 +181,7 @@ def workspace_record_collection_view(request, slug: str, object_key: str):
                 return size_error
 
             if custom_table is not None:
-                result = list_custom_records(
+                bundle = get_cached_custom_records_list_bundle(
                     workspace,
                     user,
                     canonical_key,
@@ -188,7 +190,7 @@ def workspace_record_collection_view(request, slug: str, object_key: str):
                     page_size=page_size,
                 )
             else:
-                result = list_crm_records(
+                bundle = get_cached_crm_records_list_bundle(
                     workspace,
                     user,
                     canonical_key,
@@ -196,7 +198,17 @@ def workspace_record_collection_view(request, slug: str, object_key: str):
                     page=page,
                     page_size=page_size,
                 )
-            return JsonResponse(result, status=200)
+            response = build_cached_json_response(
+                request,
+                body_text=bundle['body_text'],
+                etag=bundle['etag'],
+                cache_control='private, no-cache',
+                vary='Cookie',
+                cache_hit=bundle['cache_hit'],
+            )
+            if bundle['cache_hit'] is None:
+                response['X-Cache'] = 'BYPASS'
+            return response
 
         payload, parse_error = parse_json_object(request)
         if parse_error is not None:
