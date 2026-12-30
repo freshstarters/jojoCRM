@@ -311,6 +311,9 @@ def get_seat_pricing_config() -> dict:
     auto_refund = is_card_auth_auto_refund_enabled()
     paystack_ready = is_paystack_configured()
     pricing_configured = monthly is not None and yearly is not None
+    sms_rate = _parse_optional_positive_decimal(
+        getattr(settings, 'SMS_RATE_PER_SEGMENT_GHS', '')
+    )
 
     return {
         'currency': 'GHS',
@@ -335,9 +338,16 @@ def get_seat_pricing_config() -> dict:
         'trial_days': trial_days,
         'trial_card_auth_amount_ghs': f'{card_auth_amount:.2f}',
         'trial_card_auth_auto_refund': auto_refund,
+        'pending_setup_grace_hours': get_pending_setup_grace_hours(),
         'all_features_included': True,
         'free_plan_available': False,
+        'high_water_mark_policy': (
+            'Each billing cycle bills the higher of the minimum seat floor, '
+            'your selected seat count, active verified seats, and the highest '
+            'active verified seat count reached during that cycle.'
+        ),
         'card_retry_policy': 'Paystack does not retry a failed card charge.',
+        'sms_rate_per_segment_ghs': f'{sms_rate:.2f}' if sms_rate is not None else None,
         'mobile_money_providers': [
             {'key': key, 'label': MOMO_PROVIDER_LABELS[key]}
             for key in VALID_MOMO_PROVIDERS

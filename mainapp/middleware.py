@@ -14,6 +14,7 @@ PUBLIC_STATELESS_PATHS = frozenset(
         '/api/v1/catalog/business-types/',
         '/api/v1/hello/',
         '/api/v1/public/privacy-notice/',
+        '/api/v1/public/seat-pricing/',
     }
 )
 
