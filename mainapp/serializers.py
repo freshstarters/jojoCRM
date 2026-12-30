@@ -116,6 +116,8 @@ def serialize_workspace_and_user(workspace: Workspace, user: User) -> dict:
             'can_manage_sales_settings': can_manage_sales,
             'can_manage_seat_plan': is_owner,
             'can_manage_sms_wallet': is_owner,
+            'can_export_workspace': is_owner,
+            'can_delete_workspace': is_owner,
             'role_id': role_summary['id'],
             'role_name': role_summary['name'],
             'switches': switches,

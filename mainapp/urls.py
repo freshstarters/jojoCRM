@@ -212,6 +212,12 @@ from .views.passkey_views import (
     passkey_register_options_view,
     passkey_register_verify_view,
 )
+from .views.privacy_views import (
+    public_privacy_notice_view,
+    workspace_delete_view,
+    workspace_export_view,
+    workspace_privacy_view,
+)
 from .views.public_views import (
     business_type_catalog_view,
     csrf_token_view,
@@ -871,6 +877,26 @@ urlpatterns = [
         name='workspace_sms_wallet_send',
     ),
     path('public/seat-pricing/', public_seat_pricing_view, name='public_seat_pricing'),
+    path(
+        'public/privacy-notice/',
+        public_privacy_notice_view,
+        name='public_privacy_notice',
+    ),
+    path(
+        'workspaces/<slug:slug>/privacy/',
+        workspace_privacy_view,
+        name='workspace_privacy',
+    ),
+    path(
+        'workspaces/<slug:slug>/export/',
+        workspace_export_view,
+        name='workspace_export',
+    ),
+    path(
+        'workspaces/<slug:slug>/delete/',
+        workspace_delete_view,
+        name='workspace_delete',
+    ),
     path(
         'workspaces/<slug:slug>/billing/',
         workspace_seat_billing_view,

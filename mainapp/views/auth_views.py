@@ -1,5 +1,6 @@
 import re
 
+from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.db import IntegrityError, transaction
 from django.http import JsonResponse
@@ -60,6 +61,7 @@ RESERVED_SLUGS = frozenset(
         "reset-password",
         "accept-invite",
         "invite",
+        "privacy",
     }
 )
 SLUG_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -216,6 +218,27 @@ def signup_view(request):
             )
         selected_seat_count = parsed_seats
 
+    if payload.get("privacy_terms_accepted") is not True:
+        return JsonResponse(
+            {
+                "error": (
+                    "You must accept the Privacy Notice and Data Processing Terms "
+                    "to create a workspace."
+                )
+            },
+            status=400,
+        )
+
+    raw_terms_version = payload.get("privacy_terms_version")
+    default_terms_version = (
+        str(getattr(settings, "PRIVACY_NOTICE_VERSION", "2026-01") or "2026-01").strip()
+    )
+    accepted_terms_version = (
+        raw_terms_version.strip()[:32]
+        if isinstance(raw_terms_version, str) and raw_terms_version.strip()
+        else default_terms_version
+    )
+
     try:
         with transaction.atomic():
             workspace = Workspace.objects.create(
@@ -227,6 +250,8 @@ def signup_view(request):
                 setup_advisor_dismissed_at=(
                     timezone.now() if advisor_overrides["setup_advisor_applied"] else None
                 ),
+                privacy_terms_accepted_at=timezone.now(),
+                privacy_terms_version=accepted_terms_version,
             )
             owner_role, _staff_role = ensure_workspace_default_roles(workspace)
             user = User.objects.create_user(
@@ -286,6 +311,18 @@ def signup_view(request):
                 field_name="business_type",
                 previous_value=None,
                 new_value=business_type_def.label,
+                actor_kind=AuditLog.ACTOR_KIND_PERSON,
+                actor_user=user,
+            )
+            record_audit_event(
+                workspace=workspace,
+                object_type="workspace",
+                object_id=workspace.id,
+                record_label=workspace.name,
+                action=AuditLog.ACTION_CREATE,
+                field_name="privacy_terms_accepted",
+                previous_value=None,
+                new_value=accepted_terms_version,
                 actor_kind=AuditLog.ACTOR_KIND_PERSON,
                 actor_user=user,
             )

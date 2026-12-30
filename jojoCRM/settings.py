@@ -413,6 +413,27 @@ AI_ASSIST_RATE_LIMIT_PER_MINUTE = decouple.config(
     cast=lambda v: max(1, int(str(v).strip())) if v and str(v).strip() else 30,
 )
 
+# Privacy & Data Processing Notice (S8.3; notice endpoint fails closed when hosting locations are unset)
+DATABASE_HOSTING_COUNTRY = _clean_env_str(
+    decouple.config('DATABASE_HOSTING_COUNTRY', default='')
+)
+FILE_STORAGE_HOSTING_COUNTRY = _clean_env_str(
+    decouple.config('FILE_STORAGE_HOSTING_COUNTRY', default='')
+)
+DPC_REGISTRATION_NUMBER = _clean_env_str(
+    decouple.config('DPC_REGISTRATION_NUMBER', default='')
+)
+PRIVACY_MAIL_PROVIDER_NAME = _clean_env_str(
+    decouple.config('PRIVACY_MAIL_PROVIDER_NAME', default='')
+)
+PRIVACY_WHATSAPP_ENABLED = _clean_env_str(
+    decouple.config('PRIVACY_WHATSAPP_ENABLED', default='')
+)
+PRIVACY_NOTICE_VERSION = (
+    _clean_env_str(decouple.config('PRIVACY_NOTICE_VERSION', default='2026-01'))
+    or '2026-01'
+)
+
 
 # Caching (Redis default; fail closed in production if unconfigured)
 def _parse_positive_int_env(name: str, default: int) -> int:

@@ -93,6 +93,7 @@ def _s3_request(
     *,
     body: bytes = b'',
     content_type: str | None = None,
+    ignore_not_found: bool = False,
 ) -> tuple[int, bytes, dict[str, str]]:
     cfg = get_r2_config()
     now = datetime.datetime.now(datetime.timezone.utc)
@@ -170,6 +171,8 @@ def _s3_request(
             resp_headers = {k.lower(): v for k, v in resp.headers.items()}
             return int(getattr(resp, 'status', 200)), resp.read(), resp_headers
     except urllib.error.HTTPError as exc:
+        if ignore_not_found and exc.code == 404:
+            return 404, b'', {}
         detail = ''
         try:
             detail = exc.read().decode('utf-8', errors='replace')[:240]
@@ -197,6 +200,6 @@ def get_object(storage_key: str) -> tuple[bytes, str]:
     return data, headers.get('content-type', 'application/octet-stream')
 
 
-def delete_object(storage_key: str) -> None:
+def delete_object(storage_key: str, *, ignore_not_found: bool = False) -> None:
     """Delete an object from Cloudflare R2."""
-    _s3_request('DELETE', storage_key)
+    _s3_request('DELETE', storage_key, ignore_not_found=ignore_not_found)

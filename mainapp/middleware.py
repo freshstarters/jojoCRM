@@ -13,6 +13,7 @@ PUBLIC_STATELESS_PATHS = frozenset(
     {
         '/api/v1/catalog/business-types/',
         '/api/v1/hello/',
+        '/api/v1/public/privacy-notice/',
     }
 )
 
@@ -91,6 +92,9 @@ class UnpaidWorkspaceEnforcementMiddleware:
             return False
         # Allow personal light/dark appearance preference toggle.
         if rest == 'theme/personal' or rest == 'theme/personal/':
+            return False
+        # Allow permanent workspace deletion even while unpaid (S8.3).
+        if rest == 'delete' or rest == 'delete/':
             return False
         return True
 
