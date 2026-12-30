@@ -48,6 +48,7 @@ class FilesAndTagsTests(TestCase):
                 data=json.dumps(
                     {
                         'workspace_name': 'S43 Files & Tags Ltd',
+                        'privacy_terms_accepted': True,
                         'slug': slug,
                         'business_type': 'general_services',
                         'email': email,

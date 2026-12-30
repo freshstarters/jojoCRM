@@ -41,6 +41,7 @@ class ContractAndPolicyPdfTests(TestCase):
                 data=json.dumps(
                     {
                         'workspace_name': 'Kora Commercial Partners',
+                        'privacy_terms_accepted': True,
                         'slug': slug,
                         'business_type': 'financial_services',
                         'email': email,

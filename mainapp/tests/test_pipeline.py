@@ -50,6 +50,7 @@ class PipelineTests(TestCase):
                 data=json.dumps(
                     {
                         "workspace_name": workspace_name,
+                        "privacy_terms_accepted": True,
                         "business_type": business_type,
                         "email": email,
                         "password": password,

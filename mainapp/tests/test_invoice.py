@@ -55,6 +55,7 @@ class InvoiceStoryTests(TestCase):
                 data=json.dumps(
                     {
                         'workspace_name': workspace_name,
+                        'privacy_terms_accepted': True,
                         'slug': slug,
                         'business_type': business_type,
                         'email': email,

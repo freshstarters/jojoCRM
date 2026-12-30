@@ -40,6 +40,7 @@ class S47PipelinesAndOutcomesTests(TestCase):
                         "email": email,
                         "password": "StrongPassword123!",
                         "workspace_name": workspace_name,
+                        "privacy_terms_accepted": True,
                         "business_type": business_type,
                     }
                 ),

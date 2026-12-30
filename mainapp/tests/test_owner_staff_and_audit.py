@@ -49,6 +49,7 @@ class OwnerStaffAndAuditTests(TestCase):
                     data=json.dumps(
                         {
                             "workspace_name": workspace_name,
+                            "privacy_terms_accepted": True,
                             "business_type": "general_services",
                             "email": email,
                             "password": password,
@@ -834,6 +835,7 @@ class OwnerStaffAndAuditTests(TestCase):
                     data=json.dumps(
                         {
                             "workspace_name": "Pending Works",
+                            "privacy_terms_accepted": True,
                             "business_type": "general_services",
                             "email": "pending@works.example",
                             "password": "StrongPassword123!",
@@ -857,6 +859,7 @@ class OwnerStaffAndAuditTests(TestCase):
                     data=json.dumps(
                         {
                             "workspace_name": "Second Works",
+                            "privacy_terms_accepted": True,
                             "business_type": "general_services",
                             "email": "second@works.example",
                             "password": "StrongPassword123!",

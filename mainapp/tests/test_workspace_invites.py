@@ -60,6 +60,7 @@ class WorkspaceInvitesTests(TestCase):
                     data=json.dumps(
                         {
                             "workspace_name": workspace_name,
+                            "privacy_terms_accepted": True,
                             "business_type": "general_services",
                             "email": email,
                             "password": password,
@@ -232,6 +233,7 @@ class WorkspaceInvitesTests(TestCase):
                     data=json.dumps(
                         {
                             "workspace_name": "Rogue Second",
+                            "privacy_terms_accepted": True,
                             "business_type": "general_services",
                             "email": "brandnew@person.example",
                             "password": "StrongPassword123!",
@@ -274,6 +276,7 @@ class WorkspaceInvitesTests(TestCase):
                     data=json.dumps(
                         {
                             "workspace_name": "Another Co",
+                            "privacy_terms_accepted": True,
                             "business_type": "general_services",
                             "email": "shared@person.example",
                             "password": "StrongPassword123!",

@@ -457,6 +457,7 @@ class DemoSeedCommandTests(TestCase):
                 data=json.dumps(
                     {
                         'workspace_name': 'Fresh Ghana Startup',
+                        'privacy_terms_accepted': True,
                         'slug': 'fresh-ghana-startup',
                         'business_type': 'general_services',
                         'email': 'owner@freshghana.gh',

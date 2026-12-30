@@ -41,6 +41,7 @@ class CustomerSubscriptionStoryTests(TestCase):
                 data=json.dumps(
                     {
                         'workspace_name': f'{slug} Clinic',
+                        'privacy_terms_accepted': True,
                         'slug': slug,
                         'business_type': business_type,
                         'email': email,

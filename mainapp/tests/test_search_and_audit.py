@@ -54,6 +54,7 @@ class SearchAndAuditTests(TestCase):
                         "email": email,
                         "password": password,
                         "workspace_name": workspace_name,
+                        "privacy_terms_accepted": True,
                         "business_type": business_type,
                     }
                 ),

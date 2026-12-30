@@ -61,6 +61,7 @@ class BusinessTypeAndPacksTests(TestCase):
                 data=json.dumps(
                     {
                         "workspace_name": workspace_name,
+                        "privacy_terms_accepted": True,
                         "business_type": business_type,
                         "email": email,
                         "password": password,
@@ -123,6 +124,7 @@ class BusinessTypeAndPacksTests(TestCase):
                 data=json.dumps(
                     {
                         "workspace_name": "Missing Type Co",
+                        "privacy_terms_accepted": True,
                         "email": "geo@fail.example",
                         "password": "StrongPassword123!",
                     }
@@ -141,6 +143,7 @@ class BusinessTypeAndPacksTests(TestCase):
             for invalid_type in (None, "", "space_mining"):
                 payload = {
                     "workspace_name": "Invalid Type Co",
+                    "privacy_terms_accepted": True,
                     "email": "badtype@co.example",
                     "password": "StrongPassword123!",
                 }

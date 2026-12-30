@@ -33,6 +33,7 @@ class SignupLocationAndWorkspaceTests(TestCase):
             "business_type": "general_services",
             "email": "founder@accranorth.example",
             "password": "StrongPassword123!",
+            "privacy_terms_accepted": True,
         }
         if data is not None:
             payload.update(data)

@@ -45,6 +45,7 @@ class S46ActivitiesTests(TestCase):
                 '/api/v1/signup/',
                 data=json.dumps({
                     'workspace_name': workspace_name,
+                    'privacy_terms_accepted': True,
                     'slug': slug,
                     'business_type': business_type,
                     'email': email,
