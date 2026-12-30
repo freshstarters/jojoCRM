@@ -50,9 +50,13 @@ Cached surfaces:
 - **`GET /api/v1/workspaces/<slug>/inventory/`** ([`mainapp/views/inventory_views.py`](../mainapp/views/inventory_views.py) / `get_cached_inventory_overview_bundle` in [`mainapp/service/inventory_service.py`](../mainapp/service/inventory_service.py)) — domains: `catalog`, `records`, `roles`; scoped per caller and query signature (`warehouse_id`, `q`, `low_stock_only`, `include_inactive`).
 - **`GET /api/v1/workspaces/<slug>/customer-subscriptions/`** ([`mainapp/views/subscription_views.py`](../mainapp/views/subscription_views.py) / `get_cached_customer_subscriptions_bundle` in [`mainapp/service/subscription_service.py`](../mainapp/service/subscription_service.py)) — domains: `catalog`, `records`, `roles`; scoped per caller (`owner.<perm_hash>` or `user.<id>.<perm_hash>`) and query signature (`status`, `interval`, `account_id`, `product_id`, `visibility`, `q`).
 - **`GET /api/v1/workspaces/<slug>/crm/options/`** (`crm_views.py` / `get_cached_crm_options_bundle`) — domains: `catalog`, `lookup_records`, `members`, `roles`; scoped per caller (`owner.<perm_hash>` or `user.<id>.<perm_hash>`).
+- **`GET /api/v1/workspaces/<slug>/records/<object_key>/`** (`crm_views.py` / `get_cached_crm_records_list_bundle` and `get_cached_custom_records_list_bundle`) — domains: `catalog`, `records`, `roles`, `members`; 120s TTL scoped per caller + canonical pagination/filter/sort signature. Free-text search queries (`?q=...`) intentionally bypass Redis (`X-Cache: BYPASS`) to prevent unbounded key cardinality while preserving `ETag` / `Vary: Cookie`.
 - **`GET /api/v1/auth/session/`** ([`mainapp/views/auth_views.py`](../mainapp/views/auth_views.py)) — emits `Cache-Control: private, no-store` and `Vary: Cookie` while internally reusing cached workspace catalog summary and active seat count.
 
 All authenticated cached workspace GET endpoints emit `Cache-Control: private, no-cache`, `Vary: Cookie`, workspace+caller-scoped `ETag`, `X-Cache: HIT | MISS`, and `304 Not Modified` on `If-None-Match`.
+
+### S7.7 & Custom Platform Signal Invalidation
+`mainapp/signals.py` invalidates workspace cache domains on `post_save` / `post_delete` for all 10 S7.7 pack objects (`Supplier`, `Purchase`, `Shipment`, `Vehicle`, `Property`, `Booking`, `Program`, `Enrollment`, `Membership`, `Asset`), custom platform schema/row models (`CustomTable`, `CustomField`, `CustomRecord`), `SavedView`, and `AutomationRule`.
 
 ### Safe Runtime Degradation & Write Invalidation
 - Transient Redis/cache transport errors in `cache_service.py` log a warning and degrade cleanly to live PostgreSQL queries without bypassing authentication or permissions.

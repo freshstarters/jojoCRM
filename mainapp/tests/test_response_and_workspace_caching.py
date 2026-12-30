@@ -310,8 +310,10 @@ class ResponseAndWorkspaceCachingTests(TestCase):
             etag = miss_res["ETag"]
             self.assertTrue(etag, url)
 
-            # On cache hit, no domain SQL runs beyond session + user + workspace + role lookup.
-            with self.assertNumQueries(4):
+            # On cache hit, no domain SQL runs beyond session + user + workspace + role lookup
+            # plus 1-2 live unpaid-subscription checks (zero extra query for touch_user_session).
+            expected_q = 5 if url.endswith("/packs/") else 6
+            with self.assertNumQueries(expected_q):
                 hit_res = self.client.get(url)
             self.assertEqual(hit_res.status_code, 200, url)
             self.assertEqual(hit_res["X-Cache"], "HIT", url)

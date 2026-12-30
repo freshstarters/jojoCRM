@@ -63,7 +63,18 @@ When a card charge fails or a prepaid period ends without a new payment, the wor
 - `POST /api/v1/workspaces/<slug>/billing/card-payment/` — Owner-only card checkout (`mode: "pay"` for full period, or `mode: "update_card"` for refundable card replacement).
 - `POST /api/v1/workspaces/<slug>/billing/mobile-money-prepay/` — Owner-only one-time prepaid checkout (`provider`: `mtn` | `telecel` | `airteltigo`, `billing_interval`: `monthly` | `yearly`).
 - `POST /api/v1/workspaces/<slug>/billing/verify/` — Owner-only verification of Paystack redirect reference (`billing_reference`).
+- `GET /api/v1/workspaces/<slug>/billing/payments/<payment_id>/receipt/` — Owner-only printable GHS PDF receipt download for succeeded payments (`403` non-Owner, `404` cross-tenant, `400` non-succeeded; `?disposition=inline` supported). Auto-refunded verification charges are clearly labeled `Verification Charge (Refunded)`.
 - `POST /api/v1/webhooks/paystack/` — Unified HMAC-SHA512 verified Paystack webhook handling both seat billing (`charge.success`, `charge.failed`, `invoice.payment_failed`, `subscription.create`, `subscription.not_renew`, `subscription.disable`) and SMS wallet top-ups.
+
+## Proactive Expiry Warnings (S8.4)
+
+Workspace Owners receive advance in-app warning banners and deduplicated Notification Center (`category='billing'`) notifications at **7 days** (dismissible per browser session) and **3 days** (persistent/non-dismissible) ahead of:
+
+- Day-60 trial charge (`status='trialing'`, based on `trial_ends_at`)
+- Mobile-money prepaid expiry (`status='active'`, `payment_method='mobile_money'`)
+- Paused card expiry (`status='active'`, `auto_renew=False`)
+
+Warnings are deduplicated per subscription via `last_warning_milestone` (`<due_iso>:<7d|3d>`) and never expose sensitive billing metadata to non-Owners.
 
 ---
 
