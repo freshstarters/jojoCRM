@@ -440,6 +440,26 @@ PRIVACY_NOTICE_VERSION = (
     or '2026-01'
 )
 
+# Public Marketing Website & Contact Inquiries (S8.5)
+# Private forwarding inbox for /contact form notifications (blank -> record in DB only).
+CONTACT_INQUIRY_RECIPIENT_EMAIL = _clean_env_str(
+    decouple.config('CONTACT_INQUIRY_RECIPIENT_EMAIL', default='')
+)
+# Optional separate public mailto address displayed on /contact only when explicitly set.
+PUBLIC_SUPPORT_EMAIL = _clean_env_str(
+    decouple.config('PUBLIC_SUPPORT_EMAIL', default='')
+)
+CONTACT_INQUIRY_RATE_LIMIT_PER_WINDOW = decouple.config(
+    'CONTACT_INQUIRY_RATE_LIMIT_PER_WINDOW',
+    default='5',
+    cast=lambda v: max(1, int(str(v).strip())) if v and str(v).strip() else 5,
+)
+CONTACT_INQUIRY_RATE_LIMIT_WINDOW_SECONDS = decouple.config(
+    'CONTACT_INQUIRY_RATE_LIMIT_WINDOW_SECONDS',
+    default='900',
+    cast=lambda v: max(60, int(str(v).strip())) if v and str(v).strip() else 900,
+)
+
 
 # Caching (Redis default; fail closed in production if unconfigured)
 def _parse_positive_int_env(name: str, default: int) -> int:

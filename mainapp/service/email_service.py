@@ -4,7 +4,7 @@ import secrets
 from urllib.parse import urlencode
 
 from django.conf import settings
-from django.core.mail import send_mail
+from django.core.mail import EmailMessage, send_mail
 from django.utils import timezone
 
 from ..models import EmailActionToken, WorkspaceInvite
@@ -311,3 +311,61 @@ def send_workspace_invite_email(
         failure_message="Could not send workspace invite email.",
     )
     return invite, raw_token
+
+
+def send_contact_inquiry_email(inquiry, recipient_email: str) -> None:
+    """Forward a recorded public /contact inquiry to the configured support inbox.
+
+    Fails closed via EmailDeliveryError when SMTP credentials or recipient email
+    are missing or delivery fails.
+    """
+    clean_recipient = (recipient_email or "").strip()
+    if not clean_recipient:
+        raise EmailDeliveryError("Contact inquiry recipient email is not configured.")
+
+    ensure_email_provider_configured()
+
+    from_email = (
+        getattr(settings, "DEFAULT_FROM_EMAIL", "")
+        or getattr(settings, "EMAIL_HOST_USER", "")
+    ).strip()
+
+    topic_label = inquiry.get_topic_display() if hasattr(inquiry, "get_topic_display") else inquiry.topic
+    subject = f"[jojoCRM Contact {inquiry.reference_code}] {topic_label} — {inquiry.full_name}"
+    lines = [
+        f"Reference: {inquiry.reference_code}",
+        f"Name: {inquiry.full_name}",
+        f"Email: {inquiry.email}",
+    ]
+    if inquiry.company_name:
+        lines.append(f"Company / Organization: {inquiry.company_name}")
+    if inquiry.phone:
+        lines.append(f"Phone: {inquiry.phone}")
+    if inquiry.business_type:
+        lines.append(f"Business Type: {inquiry.business_type}")
+    if inquiry.team_size:
+        lines.append(f"Team Size: {inquiry.team_size}")
+    lines.extend(
+        [
+            f"Topic: {topic_label}",
+            "",
+            "Message:",
+            inquiry.message,
+        ]
+    )
+    body = "\n".join(lines)
+
+    try:
+        msg = EmailMessage(
+            subject=subject,
+            body=body,
+            from_email=from_email,
+            to=[clean_recipient],
+            reply_to=[inquiry.email],
+        )
+        sent_count = msg.send(fail_silently=False)
+    except Exception as exc:
+        raise EmailDeliveryError("Could not dispatch contact inquiry email.") from exc
+
+    if not sent_count:
+        raise EmailDeliveryError("Could not dispatch contact inquiry email.")

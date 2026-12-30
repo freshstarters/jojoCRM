@@ -89,6 +89,7 @@ from .pack_objects import (
     Supplier,
     Vehicle,
 )
+from .public import ContactInquiry
 from .sms import (
     SmsMessage,
     SmsWallet,
@@ -116,6 +117,7 @@ __all__ = [
     'Campaign',
     'CampaignMember',
     'Contact',
+    'ContactInquiry',
     'Contract',
     'CustomField',
     'CustomRecord',

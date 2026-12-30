@@ -226,6 +226,7 @@ from .views.public_views import (
     business_type_catalog_view,
     csrf_token_view,
     hello_world,
+    public_contact_inquiry_view,
     public_setup_advisor_view,
 )
 from .views.saved_view_views import (
@@ -892,6 +893,7 @@ urlpatterns = [
         name='workspace_sms_wallet_send',
     ),
     path('public/seat-pricing/', public_seat_pricing_view, name='public_seat_pricing'),
+    path('public/contact/', public_contact_inquiry_view, name='public_contact_inquiry'),
     path(
         'public/privacy-notice/',
         public_privacy_notice_view,

@@ -11,6 +11,7 @@ from .models import (
     Campaign,
     CampaignMember,
     Contact,
+    ContactInquiry,
     Contract,
     CustomerSubscription,
     Deal,
@@ -121,6 +122,29 @@ class WorkspaceSeatSubscriptionAdmin(admin.ModelAdmin):
     )
     list_filter = ('status', 'billing_interval', 'payment_method', 'auto_renew')
     search_fields = ('workspace__slug', 'workspace__name', 'trial_email', 'paystack_customer_code')
+
+
+@admin.register(ContactInquiry)
+class ContactInquiryAdmin(admin.ModelAdmin):
+    list_display = (
+        'reference_code',
+        'full_name',
+        'email',
+        'company_name',
+        'topic',
+        'email_dispatch_status',
+        'created_at',
+    )
+    list_filter = ('topic', 'email_dispatch_status', 'email_dispatched', 'created_at')
+    search_fields = ('reference_code', 'full_name', 'email', 'company_name', 'message')
+    readonly_fields = (
+        'reference_code',
+        'source_ip',
+        'email_dispatched',
+        'email_dispatch_status',
+        'email_dispatch_error',
+        'created_at',
+    )
 
 
 admin.site.register(Workspace)

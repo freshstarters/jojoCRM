@@ -14,6 +14,11 @@ from ..service.cache_service import (
     get_cached_business_type_catalog_bundle,
 )
 from ..service.catalog_service import serialize_business_type_catalog
+from ..service.contact_inquiry_service import (
+    ContactInquiryError,
+    get_public_contact_config,
+    submit_contact_inquiry,
+)
 from ..service.setup_advisor_service import run_public_setup_advisor
 
 
@@ -57,3 +62,24 @@ def public_setup_advisor_view(request):
 @ensure_csrf_cookie
 def csrf_token_view(request):
     return JsonResponse({"ok": True}, status=200)
+
+
+@require_http_methods(['GET', 'POST'])
+def public_contact_inquiry_view(request):
+    """Return safe public contact options (GET) or record/dispatch a /contact inquiry (POST)."""
+    if request.method == 'GET':
+        return JsonResponse(get_public_contact_config(), status=200)
+
+    payload, parse_error = parse_json_object(request)
+    if parse_error is not None:
+        return parse_error
+
+    client_ip = resolve_client_ip(request)
+    try:
+        result = submit_contact_inquiry(client_ip, payload)
+        return JsonResponse(result, status=201)
+    except ContactInquiryError as exc:
+        body = {'error': exc.message}
+        if exc.field_errors:
+            body['field_errors'] = exc.field_errors
+        return JsonResponse(body, status=exc.status_code)
