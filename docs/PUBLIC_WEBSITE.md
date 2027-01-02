@@ -14,13 +14,14 @@ All public routes render inside `PublicSiteShell` with a sticky frosted topbar, 
 | `/faq` | `PublicFaqScreen.jsx` | Searchable, category-filtered accordion aligned with `PRD.md` covering Ghana signup check vs global invited logins, no free plan, minimum seat floor, high-water mark, 60-day trial, no Paystack card retries, MoMo prepay, unpaid read-only state, SMS wallet/Arkesel, WhatsApp/mailbox sync, Jojo AI, and Act 843 privacy with `/privacy` link. |
 | `/contact` | `PublicContactScreen.jsx` | Globally accessible prospective-tenant inquiry form (required: full name, email, topic, message; optional: company, phone, business type, team size) with client/server validation, honeypot, rate limiting, and confirmation reference code. |
 | `/privacy` | `PrivacyNoticeScreen.jsx` | Live hosting regions, active sub-processors, Ghana Act 843 roles, and export/deletion disclosures inside the shared public navigation/footer shell. |
+| `/terms` | `PublicTermsScreen.jsx` | Terms and Agreement covering Ghana connection-location eligibility, per-seat GHS billing (minimum seat floor, cycle high-water mark, 60-day trial, MoMo prepay), unpaid read-only state, SMS/messaging rules, script/AI guardrails, commercial exclusions, and Act 843 data ownership/export/deletion. |
 
 ### Signed-In Behavior & Signup Handoff
 
-- **Signed-in visitors on marketing routes (`/`, `/about`, `/pricing`, `/faq`, `/contact`, `/privacy`)**: Can browse freely without forced redirects. The topbar replaces `Sign in` / `Create workspace` with a single primary **My Dashboard** button linking directly into `/{slug}` (with session state pre-warmed for immediate responsiveness).
+- **Signed-in visitors on marketing routes (`/`, `/about`, `/pricing`, `/faq`, `/contact`, `/privacy`, `/terms`)**: Can browse freely without forced redirects. The topbar replaces `Sign in` / `Create workspace` with a single primary **My Dashboard** button linking directly into `/{slug}` (with session state pre-warmed for immediate responsiveness).
 - **Signed-in visitors on `/login` or `/signup`**: Automatically resolve into `/{slug}`.
 - **Signup CTA query-param handoff**: CTAs from the Pricing calculator and 20-pack explorer pass `?seats=<n>&interval=<monthly|yearly>` and `?business_type=<key>` to `/signup`, where `SignupScreen.jsx` pre-populates the corresponding selections.
-- **Reserved workspace slugs**: `about`, `contact`, `pricing`, and `faq` are added to `RESERVED_SLUGS` in `mainapp/views/auth_views.py` so tenant workspace slugs cannot collide with public routes.
+- **Reserved workspace slugs**: `about`, `contact`, `pricing`, `faq`, and `terms` are added to `RESERVED_SLUGS` in `mainapp/views/auth_views.py` so tenant workspace slugs cannot collide with public routes.
 
 ## Backend API & Data Model
 

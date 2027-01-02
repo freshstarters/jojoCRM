@@ -215,7 +215,7 @@ class PublicWebsiteBackendTests(TestCase):
 
     @patch('mainapp.views.auth_views.check_request_connection_is_clearly_ghana', return_value=True)
     def test_marketing_routes_are_reserved_workspace_slugs(self, _mock_geo):
-        for slug in ('about', 'contact', 'pricing', 'faq'):
+        for slug in ('about', 'contact', 'pricing', 'faq', 'terms'):
             res = self.client.post(
                 '/api/v1/signup/',
                 data=json.dumps({

@@ -1,10 +1,13 @@
 from datetime import timedelta
+from email.message import MIMEPart
 import hashlib
+import html
+from pathlib import Path
 import secrets
 from urllib.parse import urlencode
 
 from django.conf import settings
-from django.core.mail import EmailMessage, send_mail
+from django.core.mail import EmailMultiAlternatives
 from django.utils import timezone
 
 from ..models import EmailActionToken, WorkspaceInvite
@@ -12,6 +15,8 @@ from ..models import EmailActionToken, WorkspaceInvite
 VERIFY_EMAIL_TTL = timedelta(hours=1)
 RESET_PASSWORD_TTL = timedelta(minutes=15)
 EMAIL_COOLDOWN = timedelta(seconds=60)
+LOGO_CONTENT_ID = "jojocrm-logo"
+LOGO_ASSET_PATH = Path(__file__).resolve().parent.parent / "assets" / "jojocrm-logo.png"
 
 
 class EmailDeliveryError(Exception):
@@ -136,11 +141,168 @@ def _build_app_url(path: str, token: str) -> str:
     return f"{base_url}/{path.lstrip('/')}?{query}"
 
 
+class _RelatedEmailMultiAlternatives(EmailMultiAlternatives):
+    """EmailMultiAlternatives that wraps text/html + inline CID images in multipart/related."""
+
+    def __init__(self, *args, inline_images=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._inline_images = list(inline_images or [])
+
+    def message(self, *, policy=None):
+        msg = super().message(policy=policy) if policy is not None else super().message()
+        if self._inline_images:
+            for parent in msg.walk():
+                if not parent.is_multipart():
+                    continue
+                payload = parent.get_payload()
+                for idx, part in enumerate(payload):
+                    if part.get_content_type() == "text/html":
+                        related = MIMEPart(policy=msg.policy)
+                        related.make_related()
+                        related.attach(part)
+                        for cid, data, maintype, subtype, filename in self._inline_images:
+                            related.add_related(
+                                data,
+                                maintype=maintype,
+                                subtype=subtype,
+                                cid=f"<{cid}>",
+                                filename=filename,
+                                disposition="inline",
+                            )
+                        payload[idx] = related
+                        return msg
+        return msg
+
+
+def _load_inline_logo() -> list[tuple[str, bytes, str, str, str]]:
+    if not LOGO_ASSET_PATH.is_file():
+        return []
+    return [
+        (LOGO_CONTENT_ID, LOGO_ASSET_PATH.read_bytes(), "image", "png", "jojocrm-logo.png")
+    ]
+
+
+def _render_transactional_email_html(
+    *,
+    heading: str,
+    paragraphs: list[str],
+    cta_label: str | None = None,
+    cta_url: str | None = None,
+    details: list[tuple[str, str]] | None = None,
+    quoted_message: str | None = None,
+    footer_note: str | None = None,
+) -> str:
+    safe_heading = html.escape(heading)
+    paragraph_html = "".join(
+        f'<p style="margin:0 0 14px 0;font-size:14px;line-height:1.55;color:#334155;">'
+        f"{html.escape(text)}</p>"
+        for text in paragraphs
+    )
+
+    details_html = ""
+    if details:
+        rows = "".join(
+            f'<tr>'
+            f'<td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;font-size:12px;'
+            f'font-weight:600;color:#475569;white-space:nowrap;vertical-align:top;">'
+            f"{html.escape(label)}</td>"
+            f'<td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;font-size:13px;'
+            f'color:#0f172a;vertical-align:top;">{html.escape(value)}</td>'
+            f"</tr>"
+            for label, value in details
+        )
+        details_html = (
+            '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+            'style="margin:12px 0 16px 0;border:1px solid #e2e8f0;border-radius:8px;'
+            'border-collapse:separate;overflow:hidden;background:#f8fafc;">'
+            f"{rows}</table>"
+        )
+
+    message_html = ""
+    if quoted_message is not None:
+        safe_msg = html.escape(quoted_message).replace("\n", "<br />")
+        message_html = (
+            '<div style="margin:0 0 16px 0;padding:12px 14px;border-radius:8px;'
+            'border:1px solid #e2e8f0;background:#f8fafc;">'
+            '<div style="font-size:11px;font-weight:600;text-transform:uppercase;'
+            'letter-spacing:0.04em;color:#64748b;margin-bottom:6px;">Message</div>'
+            f'<div style="font-size:13px;line-height:1.55;color:#0f172a;">{safe_msg}</div>'
+            "</div>"
+        )
+
+    cta_html = ""
+    if cta_label and cta_url:
+        safe_cta_label = html.escape(cta_label)
+        safe_cta_url = html.escape(cta_url, quote=True)
+        cta_html = (
+            '<div style="margin:22px 0 18px 0;">'
+            f'<a href="{safe_cta_url}" '
+            'style="display:inline-block;padding:11px 20px;border-radius:8px;'
+            'background-color:#2563eb;color:#ffffff;font-size:14px;font-weight:600;'
+            'text-decoration:none;">'
+            f"{safe_cta_label}</a>"
+            "</div>"
+            '<p style="margin:0 0 14px 0;font-size:12px;line-height:1.5;color:#64748b;'
+            'word-break:break-all;">Or open this link directly:<br />'
+            f'<a href="{safe_cta_url}" style="color:#2563eb;text-decoration:underline;">'
+            f"{safe_cta_url}</a></p>"
+        )
+
+    footer_html = ""
+    if footer_note:
+        footer_html = (
+            '<div style="margin-top:20px;padding-top:16px;border-top:1px solid #e2e8f0;">'
+            f'<p style="margin:0;font-size:12px;line-height:1.5;color:#64748b;">'
+            f"{html.escape(footer_note)}</p>"
+            "</div>"
+        )
+
+    return (
+        "<!doctype html>"
+        '<html lang="en"><head><meta charset="utf-8" />'
+        '<meta name="viewport" content="width=device-width,initial-scale=1.0" />'
+        f"<title>{safe_heading}</title></head>"
+        '<body style="margin:0;padding:24px 12px;background-color:#f1f5f9;'
+        'font-family:Inter,-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;'
+        'color:#0f172a;">'
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0">'
+        '<tr><td align="center">'
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+        'style="max-width:560px;background-color:#ffffff;border:1px solid #cbd5e1;'
+        'border-radius:12px;overflow:hidden;">'
+        '<tr><td style="padding:24px 28px 20px 28px;border-bottom:1px solid #e2e8f0;">'
+        '<table role="presentation" cellpadding="0" cellspacing="0"><tr>'
+        '<td style="padding-right:10px;vertical-align:middle;">'
+        f'<img src="cid:{LOGO_CONTENT_ID}" width="28" height="28" alt="jojoCRM" '
+        'style="display:block;border:0;outline:none;text-decoration:none;" />'
+        "</td>"
+        '<td style="vertical-align:middle;font-size:16px;font-weight:700;'
+        'letter-spacing:-0.01em;color:#0f172a;">jojoCRM</td>'
+        "</tr></table>"
+        "</td></tr>"
+        '<tr><td style="padding:26px 28px;">'
+        f'<h1 style="margin:0 0 14px 0;font-size:19px;font-weight:600;'
+        f'letter-spacing:-0.01em;color:#0f172a;">{safe_heading}</h1>'
+        f"{paragraph_html}"
+        f"{details_html}"
+        f"{message_html}"
+        f"{cta_html}"
+        f"{footer_html}"
+        "</td></tr>"
+        "</table>"
+        '<p style="margin:14px 0 0 0;font-size:11px;color:#64748b;">'
+        "Sent by jojoCRM</p>"
+        "</td></tr></table></body></html>"
+    )
+
+
 def _send_transactional_mail(
     *,
     subject: str,
     body: str,
+    html_body: str | None = None,
     recipient: str,
+    reply_to: list[str] | None = None,
     failure_message: str,
 ) -> None:
     from_email = (
@@ -149,13 +311,18 @@ def _send_transactional_mail(
     ).strip()
 
     try:
-        sent_count = send_mail(
+        inline_images = _load_inline_logo() if html_body else []
+        msg = _RelatedEmailMultiAlternatives(
             subject=subject,
-            message=body,
+            body=body,
             from_email=from_email,
-            recipient_list=[recipient],
-            fail_silently=False,
+            to=[recipient],
+            reply_to=reply_to,
+            inline_images=inline_images,
         )
+        if html_body:
+            msg.attach_alternative(html_body, "text/html")
+        sent_count = msg.send(fail_silently=False)
     except Exception as exc:
         raise EmailDeliveryError(failure_message) from exc
 
@@ -180,9 +347,20 @@ def send_verification_email(user, *, enforce_cooldown: bool = False) -> str:
         f"{verify_url}\n\n"
         f"If you did not create this account, you can ignore this message."
     )
+    html_body = _render_transactional_email_html(
+        heading=f"Verify your email for {workspace_name}",
+        paragraphs=[
+            f"Welcome to {workspace_name} on jojoCRM.",
+            "Your workspace stays closed until you verify your email address. Open the single-use verification link below within 1 hour:",
+        ],
+        cta_label="Verify email address",
+        cta_url=verify_url,
+        footer_note="If you did not create this account, you can ignore this message.",
+    )
     _send_transactional_mail(
         subject=subject,
         body=body,
+        html_body=html_body,
         recipient=user.email,
         failure_message="Could not send verification email.",
     )
@@ -205,9 +383,20 @@ def send_password_reset_email(user, *, enforce_cooldown: bool = False) -> str:
         f"{reset_url}\n\n"
         f"If you did not request a password reset, you can ignore this message."
     )
+    html_body = _render_transactional_email_html(
+        heading="Reset your jojoCRM password",
+        paragraphs=[
+            f"A password reset was requested for your jojoCRM account ({user.email}) in {workspace_name}.",
+            "Open the single-use link below within 15 minutes to set a new password:",
+        ],
+        cta_label="Reset password",
+        cta_url=reset_url,
+        footer_note="If you did not request a password reset, you can ignore this message.",
+    )
     _send_transactional_mail(
         subject=subject,
         body=body,
+        html_body=html_body,
         recipient=user.email,
         failure_message="Could not send password reset email.",
     )
@@ -304,9 +493,20 @@ def send_workspace_invite_email(
         f"{invite_url}\n\n"
         f"If you were not expecting this invitation, you can ignore this message."
     )
+    html_body = _render_transactional_email_html(
+        heading=f"Join {workspace.name} on jojoCRM",
+        paragraphs=[
+            f"{inviter_email} invited you to join {workspace.name} on jojoCRM.",
+            f"You can accept this invite from any country without a connection-location check. Open the single-use invite link below within {expiry_label} to set your password and join this workspace:",
+        ],
+        cta_label="Accept workspace invite",
+        cta_url=invite_url,
+        footer_note="If you were not expecting this invitation, you can ignore this message.",
+    )
     _send_transactional_mail(
         subject=subject,
         body=body,
+        html_body=html_body,
         recipient=normalized_email,
         failure_message="Could not send workspace invite email.",
     )
@@ -325,13 +525,13 @@ def send_contact_inquiry_email(inquiry, recipient_email: str) -> None:
 
     ensure_email_provider_configured()
 
-    from_email = (
-        getattr(settings, "DEFAULT_FROM_EMAIL", "")
-        or getattr(settings, "EMAIL_HOST_USER", "")
-    ).strip()
-
     topic_label = inquiry.get_topic_display() if hasattr(inquiry, "get_topic_display") else inquiry.topic
     subject = f"[jojoCRM Contact {inquiry.reference_code}] {topic_label} — {inquiry.full_name}"
+    details: list[tuple[str, str]] = [
+        ("Reference", inquiry.reference_code),
+        ("Name", inquiry.full_name),
+        ("Email", inquiry.email),
+    ]
     lines = [
         f"Reference: {inquiry.reference_code}",
         f"Name: {inquiry.full_name}",
@@ -339,12 +539,16 @@ def send_contact_inquiry_email(inquiry, recipient_email: str) -> None:
     ]
     if inquiry.company_name:
         lines.append(f"Company / Organization: {inquiry.company_name}")
+        details.append(("Company / Organization", inquiry.company_name))
     if inquiry.phone:
         lines.append(f"Phone: {inquiry.phone}")
+        details.append(("Phone", inquiry.phone))
     if inquiry.business_type:
         lines.append(f"Business Type: {inquiry.business_type}")
+        details.append(("Business Type", inquiry.business_type))
     if inquiry.team_size:
         lines.append(f"Team Size: {inquiry.team_size}")
+        details.append(("Team Size", inquiry.team_size))
     lines.extend(
         [
             f"Topic: {topic_label}",
@@ -353,19 +557,21 @@ def send_contact_inquiry_email(inquiry, recipient_email: str) -> None:
             inquiry.message,
         ]
     )
+    details.append(("Topic", topic_label))
     body = "\n".join(lines)
+    html_body = _render_transactional_email_html(
+        heading=f"New contact inquiry ({inquiry.reference_code})",
+        paragraphs=[f"A public contact inquiry was submitted by {inquiry.full_name}."],
+        details=details,
+        quoted_message=inquiry.message,
+        footer_note="Reply directly to this email to respond to the sender.",
+    )
 
-    try:
-        msg = EmailMessage(
-            subject=subject,
-            body=body,
-            from_email=from_email,
-            to=[clean_recipient],
-            reply_to=[inquiry.email],
-        )
-        sent_count = msg.send(fail_silently=False)
-    except Exception as exc:
-        raise EmailDeliveryError("Could not dispatch contact inquiry email.") from exc
-
-    if not sent_count:
-        raise EmailDeliveryError("Could not dispatch contact inquiry email.")
+    _send_transactional_mail(
+        subject=subject,
+        body=body,
+        html_body=html_body,
+        recipient=clean_recipient,
+        reply_to=[inquiry.email],
+        failure_message="Could not dispatch contact inquiry email.",
+    )

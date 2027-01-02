@@ -66,6 +66,7 @@ RESERVED_SLUGS = frozenset(
         "contact",
         "pricing",
         "faq",
+        "terms",
     }
 )
 SLUG_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")

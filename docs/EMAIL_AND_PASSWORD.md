@@ -23,6 +23,13 @@ Configured in `.env` (documented in `.env.example`):
 - During `POST /api/v1/signup/`: the database transaction rolls back atomically so no `Workspace` or `User` record is left behind, and the endpoint returns HTTP `503`.
 - During `POST /api/v1/resend-verification/` or `POST /api/v1/password-reset/request/`: the endpoint returns HTTP `503`.
 
+### Branded Multipart HTML + Inline Logo
+
+All four platform transactional emails (`send_verification_email`, `send_password_reset_email`, `send_workspace_invite_email`, and `send_contact_inquiry_email`) are sent as RFC-2387 `multipart/alternative` emails via `_RelatedEmailMultiAlternatives` (subclass of `EmailMultiAlternatives`):
+
+- The original plain-text body is preserved as the `text/plain` primary part.
+- A `multipart/related` alternative pairs the styled `text/html` card (`#2563eb` primary action buttons and HTML-escaped dynamic content) with `mainapp/assets/jojocrm-logo.png` (`128x128` transparent RGBA PNG) attached inline via `Content-ID: <jojocrm-logo>`, so email clients display the logo reliably without external image URLs or file-attachment clutter.
+
 ## 2. Data Model & Token Lifecycle
 
 1. **`User` fields** (`mainapp/models.py`):
